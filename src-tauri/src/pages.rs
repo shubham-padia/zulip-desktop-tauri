@@ -36,7 +36,7 @@ use crate::{
     app_state::{self, AppState, lock},
     bridge::{self, PageConnections},
     connections::{self, Connections},
-    dialogs, downloads,
+    custom_css, dialogs, downloads,
     i18n::tr,
     links,
     login::Logins,
@@ -349,6 +349,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
                     connections::update_page(app, organization_id, |page| {
                         page.page_loaded(content);
                     });
+                    custom_css::apply(&webview);
                     if let Err(error) = spelling::apply(&webview) {
                         log::error!("Could not turn spelling on or off: {error}");
                     }

@@ -520,6 +520,25 @@ impl State {
         self.save_settings(settings)
     }
 
+    /// Removes the setting for a custom CSS file that is gone. Returns whether
+    /// the user has to know that.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the change can't be saved.
+    pub fn forget_custom_css_file(&mut self, file: &Path) -> Result<bool, StateError> {
+        let settings = self.settings();
+        // The user could have chosen another file, and only an administrator can
+        // change what an administrator set.
+        if settings.settings.custom_css_file.as_deref() != Some(file)
+            || settings.locked.contains(&"custom_css_file")
+        {
+            return Ok(false);
+        }
+        self.change_setting("custom_css_file", Value::Null)?;
+        Ok(true)
+    }
+
     /// Saves a change that the user asked for. If that fails, nothing changes,
     /// so that the user doesn't rely on something that is gone after a restart.
     fn save_organizations(&mut self, saved: SavedOrganizations) -> Result<(), StateError> {
@@ -1204,6 +1223,29 @@ mod tests {
         assert_eq!(
             state.change_setting("update_automatically", json!(true)),
             Err(StateError::Managed)
+        );
+    }
+
+    #[test]
+    fn a_custom_css_file_that_is_gone_is_reported_once() {
+        let (gone, other) = (Path::new("/gone.css"), Path::new("/other.css"));
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        state
+            .change_setting("custom_css_file", json!(gone))
+            .unwrap();
+
+        assert_eq!(state.forget_custom_css_file(other), Ok(false));
+        assert_eq!(state.forget_custom_css_file(gone), Ok(true));
+        assert_eq!(fixture.load().settings().settings.custom_css_file, None);
+        assert_eq!(state.forget_custom_css_file(gone), Ok(false));
+
+        fixture.write("global_config.json", &json!({"customCSS": gone}));
+        let mut state = fixture.load();
+        assert_eq!(state.forget_custom_css_file(gone), Ok(false));
+        assert_eq!(
+            state.settings().settings.custom_css_file.as_deref(),
+            Some(gone)
         );
     }
 

@@ -41,6 +41,7 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
                 quit_on_close: false,
                 update_automatically: true,
                 install_beta_updates: false,
+                custom_css_file: null,
                 check_spelling: true,
                 ask_where_to_save: false,
                 downloads_folder: null,
