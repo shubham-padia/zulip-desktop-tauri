@@ -72,6 +72,12 @@ fn has_old_path(app: &AppHandle) -> bool {
         })
 }
 
+/// Removes the app's entry, whatever the setting says.
+pub(crate) fn turn_off(app: &AppHandle) -> Result {
+    app.try_state::<AutoLaunchManager>()
+        .map_or(Ok(()), |system| system.disable())
+}
+
 /// Tells the system when the setting changes.
 pub(crate) fn update(app: &AppHandle) -> Result {
     let is_on = app

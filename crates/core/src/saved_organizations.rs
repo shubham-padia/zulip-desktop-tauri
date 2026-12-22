@@ -22,6 +22,16 @@ pub struct SavedOrganizations {
 }
 
 impl SavedOrganizations {
+    pub(crate) const FILE_NAME: &str = "organizations.json";
+
+    /// What is left after a reset.
+    pub(crate) fn after_reset(removed_organization_ids: Vec<OrganizationId>) -> Self {
+        Self {
+            removed_organization_ids,
+            ..Self::default()
+        }
+    }
+
     /// Reads saved organizations. Also returns a description of each part that
     /// was not valid.
     ///

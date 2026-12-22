@@ -30,6 +30,7 @@ mod organization_menu;
 mod pages;
 mod platform;
 mod proxy;
+mod reset;
 mod restart;
 mod save_logs;
 mod shell;
@@ -117,6 +118,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::open_organization_settings,
             commands::place_page,
             commands::reload_page,
+            commands::reset_app,
             commands::restart,
             commands::retry_connection,
             commands::retry_unsaved_change,
@@ -168,6 +170,7 @@ fn context() -> Context {
 }
 
 fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
+    let reset_result = reset::finish(app.handle());
     let folders = app_state::folders(app, arguments.profile.is_some())?;
     let state = match State::load(&folders) {
         Ok(state) => state,
@@ -216,6 +219,9 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     // A dialog can come before the first update of everything.
     i18n::update(app.handle());
     shell::open(app.handle(), arguments)?;
+    if let Err(error) = reset_result {
+        reset::explain_failure(app.handle(), error.as_ref());
+    }
     if let Some(problem) = proxy_problem {
         log::error!("The app can't use the proxy settings: {problem:?}");
     }

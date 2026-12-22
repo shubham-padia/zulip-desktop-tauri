@@ -41,6 +41,7 @@
     "Connecting…": "Connecting…",
     "Copy": "Copy",
     "Copy Zulip URL": "Copy Zulip URL",
+    "Could not reset the app: {error}.": "Could not reset the app: {error}.",
     "Could not save {file_name}: {error}. Please choose another place.": "Could not save {file_name}: {error}. Please choose another place.",
     "Couldn't save the logs.": "Couldn't save the logs.",
     "Custom CSS file not found.": "Custom CSS file not found.",
@@ -94,6 +95,8 @@
     "Release notes": "Release notes",
     "Reload": "Reload",
     "Report an issue": "Report an issue",
+    "Reset app": "Reset app",
+    "Reset the app?": "Reset the app?",
     "Search": "Search",
     "Search results": "Search results",
     "Search settings": "Search settings",
@@ -123,6 +126,8 @@
     "The server may be down for a short time, it may have moved, or your network may need a proxy.": "The server may be down for a short time, it may have moved, or your network may need a proxy.",
     "Theme": "Theme",
     "This is taking longer than usual.": "This is taking longer than usual.",
+    "This logs you out of every organization and removes all app settings from this computer. You can't undo it.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it.",
+    "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.",
     "This system can't follow them, so Zulip didn't connect. Change them in the network settings.": "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
     "Toggle full screen": "Toggle full screen",
     "Tools": "Tools",
@@ -150,5 +155,6 @@
     "Zulip couldn't save your last change, because it isn't allowed to write to {folder}.": "Zulip couldn't save your last change, because it isn't allowed to write to {folder}.",
     "Zulip couldn't save your last change. Check that your disk isn't full, then try again.": "Zulip couldn't save your last change. Check that your disk isn't full, then try again.",
     "Zulip Desktop v{version}": "Zulip Desktop v{version}",
-    "Zulip stopped using {path}.": "Zulip stopped using {path}."
+    "Zulip stopped using {path}.": "Zulip stopped using {path}.",
+    "Zulip was reset, but it could not delete some files on this computer.": "Zulip was reset, but it could not delete some files on this computer."
 }

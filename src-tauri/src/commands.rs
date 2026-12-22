@@ -19,7 +19,7 @@ use crate::{
     downloads::{self, DownloadsFolder},
     organization_menu,
     pages::{self, PageInsets, PageLayout},
-    restart, save_logs, unsaved,
+    reset, restart, save_logs, unsaved,
 };
 
 /// Sends the state to the page now, and whenever it changes.
@@ -168,6 +168,12 @@ pub(crate) async fn save_logs(app: AppHandle) -> bool {
 #[tauri::command]
 pub(crate) fn show_saved_logs(app: AppHandle) {
     save_logs::show(&app);
+}
+
+/// Asks the user, and then deletes everything that the app saved.
+#[tauri::command]
+pub(crate) fn reset_app(app: AppHandle) {
+    reset::ask(&app);
 }
 
 /// Some settings take effect only when the app starts.
