@@ -86,6 +86,7 @@ test.each<[ConnectionProblem, string]>([
     ["server_error", "Server error"],
     [{invalid_certificate: "expired"}, "Can't connect securely"],
     ["crashed", "Stopped working"],
+    ["unresponsive", "Not responding"],
 ])("the page explains %j", (problem, title) => {
     show_problem(problem);
 
@@ -122,6 +123,18 @@ test("a page that crashed doesn't need a network to explain that", () => {
     show_problem("crashed");
 
     expect(text("h1")).toBe("Stopped working");
+});
+
+test("the user decides whether to reload a page that doesn't respond", () => {
+    show_problem("unresponsive", null);
+    expect(text(".retry")).toBe("");
+
+    const reload = document.querySelector<HTMLButtonElement>("main button")!;
+    expect(reload.textContent.trim()).toBe("Reload");
+    expect(reload.ariaDisabled).toBeNull();
+    reload.click();
+
+    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
 });
 
 test("the page counts down to the next attempt", () => {

@@ -219,10 +219,31 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
         }
         // There may be nothing to reload yet.
         Connection::Loading => load(app, organization_id),
+        Connection::Failed {
+            problem: ConnectionProblem::Unresponsive,
+            ..
+        } => {
+            stop(app, organization_id);
+            return;
+        }
         // The page loads when the server answers.
         Connection::Failed { .. } => {}
     }
     connections::check(app, organization_id);
+}
+
+/// Ends a page that doesn't respond, because nothing else can stop it. It loads
+/// again after that, as after a crash.
+fn stop(app: &AppHandle, organization_id: OrganizationId) {
+    #[cfg(target_os = "linux")]
+    if let Some(webview) = app.get_webview(&label(organization_id))
+        && let Err(error) = webview.with_webview(|webview| webview.inner().terminate_web_process())
+    {
+        log::error!("Could not stop the page of an organization: {error}");
+    }
+    // The other systems don't tell the app about such a page.
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, organization_id);
 }
 
 /// Loads the address again that the page is at.
@@ -562,6 +583,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     #[cfg(target_os = "linux")]
     watch_for_crash(&webview, organization_id)?;
     #[cfg(target_os = "linux")]
+    watch_for_hang(&webview, organization_id)?;
+    #[cfg(target_os = "linux")]
     spelling::choose_languages(&webview)?;
     zoom::apply(&webview, organization_id)?;
     webview.hide()
@@ -576,6 +599,23 @@ fn watch_for_crash(webview: &tauri::Webview, organization_id: OrganizationId) ->
         webview.inner().connect_web_process_terminated(move |_, _| {
             crashes::recover(&app, organization_id);
         });
+    })
+}
+
+/// Only WebKitGTK tells an app that a page doesn't respond, unless the app uses
+/// unsafe code.
+#[cfg(target_os = "linux")]
+fn watch_for_hang(webview: &tauri::Webview, organization_id: OrganizationId) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_is_web_process_responsive_notify(move |webview| {
+                let is_responsive = webview.is_web_process_responsive();
+                connections::update_page(&app, organization_id, |page| {
+                    page.responsiveness_changed(is_responsive);
+                });
+            });
     })
 }
 

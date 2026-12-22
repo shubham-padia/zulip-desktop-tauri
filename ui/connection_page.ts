@@ -94,15 +94,18 @@ export function connection_problem_page(
     next_attempt: number | null,
 ): TemplateResult {
     const {title, text, reason, offers_network_settings} = explain(organization, problem);
+    // The app never gives up such a page by itself, because the user could lose
+    // what they were writing.
+    const is_unresponsive = problem === "unresponsive";
     // The button keeps the focus while it is turned off.
-    const is_trying = next_attempt === null;
+    const is_trying = next_attempt === null && !is_unresponsive;
     return html`<main tabindex="-1" class="page">
         ${page_header(organization)}
         <div class="card">
             <h1>${title}</h1>
             <p>${text}</p>
             ${reason ? html`<p class="soft links">${reason}</p>` : nothing}
-            <p class="retry soft">${next_attempt_text(next_attempt)}</p>
+            <p class="retry soft">${is_unresponsive ? nothing : next_attempt_text(next_attempt)}</p>
             <div class="buttons">
                 <button
                     type="button"
@@ -114,7 +117,7 @@ export function connection_problem_page(
                         }
                     }}
                 >
-                    ${$t({defaultMessage: "Try now"})}</button
+                    ${is_unresponsive ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
                 >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
             </div>
         </div>
@@ -249,6 +252,19 @@ function explain({name, url}: OrganizationSnapshot, problem: PageProblem): Expla
         return {
             title: $t({defaultMessage: "Stopped working"}),
             text: $t({defaultMessage: "The page of {name} stopped working."}, {name}),
+            offers_network_settings: false,
+        };
+    }
+    if (problem === "unresponsive") {
+        return {
+            title: $t({defaultMessage: "Not responding"}),
+            text: $t(
+                {
+                    defaultMessage:
+                        "The page of {name} isn't responding. You can wait, or reload it and lose unsaved changes.",
+                },
+                {name},
+            ),
             offers_network_settings: false,
         };
     }
