@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use ts_rs::TS;
 
+use crate::{PacUrl, Proxy, ProxyBypass, ProxyMode, ProxyRules};
+
 /// Defines the settings once: each one's name, type and default.
 macro_rules! settings {
     ($($(#[$attribute:meta])* $name:ident: $type:ty = $default:expr,)*) => {
@@ -32,6 +34,7 @@ macro_rules! settings {
             pub fn apply(&mut self, values: &Map<String, Value>) -> Vec<&'static str> {
                 let mut invalid = Vec::new();
                 $(read(values, stringify!($name), &mut self.$name, &mut invalid);)*
+                self.forget_unclear_proxy(&invalid);
                 invalid
             }
         }
@@ -107,6 +110,16 @@ settings! {
     /// `None` is the system's folder for downloads.
     downloads_folder: Option<PathBuf> = None,
     theme: Theme = Theme::Automatic,
+    /// How the app connects to servers. A change to this or to the next three
+    /// takes effect when the app starts again.
+    proxy_mode: ProxyMode = ProxyMode::default(),
+    /// The address of a PAC file, which replaces the rules. macOS and Linux
+    /// support this only in the system's settings.
+    proxy_pac_url: Option<PacUrl> = None,
+    /// The proxy servers.
+    proxy_rules: Option<ProxyRules> = None,
+    /// The addresses that skip the proxy servers. Not on macOS.
+    proxy_bypass: ProxyBypass = ProxyBypass::default(),
     /// `None` is the system's language.
     language: Option<String> = None,
 }
@@ -152,6 +165,34 @@ impl Settings {
             .copied()
             .filter(|name| values[name] != defaults[name])
             .collect()
+    }
+
+    /// Leaves `Proxy::Missing` if what the user chose can't be read. Any other
+    /// proxy, or none, would send their address where they don't want it.
+    fn forget_unclear_proxy(&mut self, invalid: &[&str]) {
+        let is_unclear = |name| invalid.contains(&name);
+        let uses_servers = self.proxy_mode == ProxyMode::Manual;
+        if is_unclear("proxy_mode")
+            || uses_servers && (is_unclear("proxy_pac_url") || is_unclear("proxy_rules"))
+        {
+            self.proxy_mode = ProxyMode::Manual;
+            self.proxy_pac_url = None;
+            self.proxy_rules = None;
+        }
+    }
+
+    #[must_use]
+    pub fn proxy(&self) -> Proxy {
+        match (self.proxy_mode, &self.proxy_pac_url, &self.proxy_rules) {
+            (ProxyMode::Direct, ..) => Proxy::Direct,
+            (ProxyMode::Manual, Some(url), _) => Proxy::Pac(url.clone()),
+            (ProxyMode::Manual, None, Some(rules)) => Proxy::Servers {
+                rules: rules.clone(),
+                bypass: self.proxy_bypass.clone(),
+            },
+            (ProxyMode::Manual, None, None) => Proxy::Missing,
+            (ProxyMode::System, ..) => Proxy::System,
+        }
     }
 
     #[must_use]
@@ -261,6 +302,9 @@ mod tests {
         let settings = Settings {
             show_notifications: false,
             downloads_folder: Some("/home/iago/zulip".into()),
+            proxy_mode: ProxyMode::Manual,
+            proxy_rules: Some("socks5://proxy.test:1080".parse().unwrap()),
+            proxy_bypass: "*.test".parse().unwrap(),
             language: Some("hr".to_owned()),
             ..Settings::default()
         };
@@ -275,6 +319,41 @@ mod tests {
         for (_, name) in ELECTRON_NAMES {
             assert!(Settings::NAMES.contains(&name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_pac_file_replaces_the_proxy_rules() {
+        let mut settings = Settings {
+            proxy_mode: ProxyMode::Manual,
+            ..Settings::default()
+        };
+        assert_eq!(settings.proxy(), Proxy::Missing);
+
+        let rules: ProxyRules = "proxy.test:3128".parse().unwrap();
+        settings.proxy_rules = Some(rules.clone());
+        let bypass = ProxyBypass::default();
+        assert_eq!(settings.proxy(), Proxy::Servers { rules, bypass });
+
+        let url: PacUrl = "https://a.test/proxy.pac".parse().unwrap();
+        settings.proxy_pac_url = Some(url.clone());
+        assert_eq!(settings.proxy(), Proxy::Pac(url));
+
+        settings.proxy_mode = ProxyMode::System;
+        assert_eq!(settings.proxy(), Proxy::System);
+    }
+
+    #[test]
+    fn a_proxy_that_cannot_be_read_is_never_replaced_by_another() {
+        for values in [
+            json!({"proxy_mode": "manual", "proxy_rules": "http://iago:secret@a.test:1"}),
+            json!({"proxy_mode": "manual", "proxy_pac_url": "file:///a.pac", "proxy_rules": "a.test:1"}),
+            json!({"proxy_mode": "unknown", "proxy_rules": "a.test:1"}),
+        ] {
+            assert_eq!(apply(&values).0.proxy(), Proxy::Missing, "{values}");
+        }
+
+        let values = json!({"proxy_mode": "system", "proxy_rules": "a.test:1,direct://"});
+        assert_eq!(apply(&values).0.proxy(), Proxy::System);
     }
 
     #[test]
