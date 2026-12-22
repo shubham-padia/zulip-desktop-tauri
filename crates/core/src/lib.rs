@@ -4,6 +4,7 @@
 //! be tested quickly and offline. The `zulip-desktop` crate connects it to the
 //! operating system.
 
+mod backoff;
 mod downloads;
 mod electron_import;
 mod enterprise;
@@ -18,6 +19,7 @@ mod settings;
 mod unread_counts;
 mod user_agent;
 
+pub use backoff::Backoff;
 pub use downloads::download_path;
 pub use electron_import::{ElectronImport, ImportRecord};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
