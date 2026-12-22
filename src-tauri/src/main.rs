@@ -24,6 +24,7 @@ mod organization_menu;
 mod pages;
 mod platform;
 mod shell;
+mod sounds;
 mod unsaved;
 
 use std::{env, error::Error};
@@ -134,6 +135,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(crashes::Crashes::default());
     app.manage(RecentLinks::default());
     app.manage(shell::ShownColors::default());
+    app.manage(sounds::Sounds::default());
     app.manage(Language::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());

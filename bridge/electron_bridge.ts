@@ -5,6 +5,7 @@
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
 import {type NotificationData, PageNotifications} from "./notifications.ts";
+import {mute_notification_sounds} from "./sounds.ts";
 
 type Listener = () => void;
 
@@ -50,6 +51,9 @@ export function create_electron_bridge(): ElectronBridge {
                 break;
             case "notification_closed":
                 notifications.closed(message.number);
+                break;
+            case "sounds":
+                mute_notification_sounds(message.are_muted);
                 break;
         }
     });

@@ -1,10 +1,12 @@
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 import {hide_website_navigation} from "./login_page.ts";
+import {watch_sounds} from "./sounds.ts";
 
 vi.mock("./commands.ts");
 vi.mock("./history.ts");
 vi.mock("./login_page.ts");
+vi.mock("./sounds.ts");
 
 const origin = "https://zulip.example.com";
 
@@ -32,6 +34,7 @@ async function open_page(page: {origin: string; is_frame: boolean}): Promise<obj
 test("the page of the organization gets the bridge", async () => {
     expect(await open_page({origin, is_frame: false})).toHaveProperty("electron_bridge");
     expect(hide_website_navigation).toHaveBeenCalledOnce();
+    expect(watch_sounds).toHaveBeenCalledOnce();
 });
 
 test("another site gets nothing", async () => {
