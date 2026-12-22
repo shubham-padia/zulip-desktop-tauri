@@ -30,6 +30,11 @@ export async function disconnect_organization(organization_id: OrganizationId): 
     await invoke("disconnect_organization", {organizationId: organization_id});
 }
 
+// Without an organization, this tries every one that has a problem.
+export async function retry_connection(organization_id: OrganizationId | null): Promise<void> {
+    await invoke("retry_connection", {organizationId: organization_id});
+}
+
 export async function change_setting<Name extends keyof Settings>(
     name: Name,
     value: Settings[Name],

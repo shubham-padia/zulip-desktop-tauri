@@ -19,11 +19,12 @@ use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
-use zulip_desktop_core::{Organization, OrganizationId, State};
+use zulip_desktop_core::{Organization, OrganizationId, PageContent};
 
 use crate::{
     app_state::{self, AppState, lock},
     bridge::{self, PageConnections},
+    connections::{self, Connections},
     links,
     login::Logins,
     notifications::PageNotifications,
@@ -74,7 +75,7 @@ pub(crate) fn open_all(app: &AppHandle) {
     }
 }
 
-/// Loads the page of an organization, and shows it if it is the active one.
+/// Loads the page of an organization. It is shown when it is ready.
 ///
 /// On Windows, this deadlocks if the event loop waits for it.
 pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
@@ -87,7 +88,21 @@ pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
     if let Err(error) = add_webview(app, &organization) {
         log::error!("Could not open the page of organization {organization_id}: {error}");
     }
-    lay_out(app);
+    connections::check(app, organization_id);
+}
+
+/// Loads the web app again after a problem.
+pub(crate) fn load(app: &AppHandle, organization_id: OrganizationId) {
+    let url = app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id)?;
+        Some(organization.url.as_url().clone())
+    });
+    let webview = app.get_webview(&label(organization_id));
+    if let (Some(webview), Some(url)) = (webview, url)
+        && let Err(error) = webview.navigate(url)
+    {
+        log::error!("Could not load the page of an organization: {error}");
+    }
 }
 
 /// Closes the page of an organization, and deletes everything that it saved.
@@ -101,6 +116,7 @@ pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) {
             log::error!("Could not close the page of an organization: {error}");
         }
     }
+    app.state::<Connections>().forget(organization_id);
     app.state::<Logins>().stop(organization_id);
     app.state::<PageConnections>().forget(organization_id);
     app.state::<PageNotifications>().close_all(organization_id);
@@ -164,6 +180,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         return Ok(());
     };
     let organization_id = organization.organization_id;
+    let organization_url = organization.url.clone();
     let app_for_links = app.clone();
     let label = label(organization_id);
     app.add_capability(bridge::capability(&label, organization))?;
@@ -181,8 +198,16 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     .initialization_script(bridge::script(organization))
     .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
     .on_page_load(move |webview, payload| {
-        if payload.event() == PageLoadEvent::Started {
-            webview.state::<Logins>().stop(organization_id);
+        let app = webview.app_handle();
+        match payload.event() {
+            PageLoadEvent::Started => {
+                app.state::<Logins>().stop(organization_id);
+                connections::update_page(app, organization_id, |page| page.is_loading = true);
+            }
+            PageLoadEvent::Finished => {
+                let content = PageContent::at(&organization_url, payload.url());
+                connections::update_page(app, organization_id, |page| page.page_loaded(content));
+            }
         }
     })
     .on_new_window({
@@ -253,6 +278,7 @@ pub(crate) fn run_script(
 }
 
 /// Shows the page of the active organization in its place, and hides the rest.
+/// The shell shows what is wrong with a page that can't be used.
 ///
 /// This happens on the main thread. Elsewhere, the user could switch to another
 /// page between a look at the state and the change to the pages.
@@ -273,7 +299,11 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
     let insets = *lock(&app.state::<PageLayout>().0);
-    let active = app.state::<AppState>().read(State::active_organization_id);
+    let active = app.state::<AppState>().read(|state| {
+        state
+            .active_organization_id()
+            .filter(|organization_id| state.page(*organization_id).is_usable())
+    });
     let active_label = active.map(label);
     let size = room(&window)?;
 

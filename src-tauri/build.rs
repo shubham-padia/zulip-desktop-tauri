@@ -13,6 +13,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "disconnect_organization",
     "find_organization",
     "place_page",
+    "retry_connection",
     "send_web_app_event",
     "subscribe",
 ];
