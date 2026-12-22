@@ -32,7 +32,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    installation, pages, restart,
+    installation, restart,
 };
 
 /// People leave the app open for weeks, so checking when it starts is not
@@ -44,8 +44,6 @@ const RETRY_INTERVAL: Duration = Duration::from_mins(15);
 /// Without a limit, a server that stops answering would block every later check.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(30);
-/// How long the pages get to save what the user typed.
-const UNLOAD_TIME: Duration = Duration::from_millis(500);
 /// Far more than any package needs, and little enough for any computer.
 const LARGEST_PACKAGE: usize = 512 * 1024 * 1024;
 /// The name of the file with a downloaded update.
@@ -379,12 +377,7 @@ pub(crate) fn restart(app: &AppHandle) {
     app.state::<Updates>()
         .has_agreed
         .store(true, Ordering::Relaxed);
-    pages::unload_all(app);
-    let app = app.clone();
-    async_runtime::spawn(async move {
-        time::sleep(UNLOAD_TIME).await;
-        restart::restart(&app);
-    });
+    restart::restart(app);
 }
 
 /// Remembers why the app quits. Windows doesn't let the app know this if it

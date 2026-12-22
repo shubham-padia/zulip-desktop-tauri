@@ -70,6 +70,7 @@ use crate::{
     notifications::PageNotifications,
     pages::{Opening, PageLayout, WaitingMoves},
     print::PrintLimit,
+    restart::SavedDrafts,
     save_logs::SavedLogs,
     spelling::Spelling,
     start_at_login::StartAtLogin,
@@ -160,7 +161,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     builder.build(context)?.run(|app, event| match event {
         RunEvent::ExitRequested { code, .. } => updates::exit_requested(app, code),
-        RunEvent::Exit => updates::install(app),
+        RunEvent::Exit => {
+            #[cfg(target_os = "macos")]
+            restart::finish_pages(app);
+            updates::install(app);
+        }
         // The user clicked the icon in the Dock.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => shell::show(app),
@@ -202,6 +207,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     let proxy_problem = proxy.err();
     app.manage(ServerClient::new(&platform::user_agent(), proxy.ok()));
     app.manage(AppState::new(state));
+    app.manage(SavedDrafts::default());
     app.manage(Connections::default());
     #[cfg(not(windows))]
     app.manage(crashes::Crashes::default());

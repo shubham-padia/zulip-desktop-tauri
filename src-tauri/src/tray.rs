@@ -15,7 +15,7 @@ use zulip_desktop_core::View;
 use crate::{
     app_state::{AppState, Shown},
     i18n::{tr, tr_with},
-    menu, shell,
+    menu, restart, shell,
 };
 
 /// KDE shows this name in its settings, and remembers by it whether the user
@@ -87,7 +87,7 @@ fn run(app: &AppHandle, menu_id: &MenuId) {
     match menu_id.as_ref() {
         SHOW => shell::show(app),
         SETTINGS => menu::show_view(app, View::Settings),
-        QUIT => app.exit(0),
+        QUIT => restart::quit(app),
         _ => {}
     }
 }

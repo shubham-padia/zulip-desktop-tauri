@@ -24,7 +24,7 @@ use crate::{
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{tr, tr_with},
-    pages, print, save_logs, shell, unsaved,
+    pages, print, restart, save_logs, shell, unsaved,
     zoom::{self, Zoom},
 };
 
@@ -808,7 +808,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
                 window.close()?;
             }
         }
-        Command::Quit => app.exit(0),
+        Command::Quit => restart::quit(app),
     }
     Ok(())
 }
