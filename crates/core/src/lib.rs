@@ -26,7 +26,7 @@ pub use downloads::download_path;
 pub use electron_import::{ElectronImport, ImportRecord};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};
-pub use links::{LinkAction, link_page, may_navigate};
+pub use links::{LinkAction, is_for_another_page, link_page, may_navigate};
 pub use login_key::LoginKey;
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use saved_organizations::SavedOrganizations;

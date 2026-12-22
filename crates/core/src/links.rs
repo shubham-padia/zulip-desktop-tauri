@@ -31,11 +31,8 @@ impl LinkAction {
         organization: &Organization,
         url: &Url,
     ) -> Self {
-        let target = organizations
-            .iter()
-            .find(|organization| is_in_web_app(&organization.url, url));
-        if let Some(target) = target {
-            return Self::Show(target.organization_id);
+        if let Some(target_id) = organization_shown_at(organizations, url) {
+            return Self::Show(target_id);
         }
         match url.scheme() {
             "http" | "https" if is_uploaded_file(&organization.url, url) => Self::Download,
@@ -45,6 +42,13 @@ impl LinkAction {
             _ => Self::OfferInBrowser,
         }
     }
+}
+
+fn organization_shown_at(organizations: &OrganizationList, url: &Url) -> Option<OrganizationId> {
+    organizations
+        .iter()
+        .find(|organization| is_in_web_app(&organization.url, url))
+        .map(|organization| organization.organization_id)
 }
 
 /// Whether the link is to a message or another view of the web app, and not to
@@ -71,6 +75,17 @@ fn is_uploaded_file(organization_url: &ServerUrl, url: &Url) -> bool {
 #[must_use]
 pub fn may_navigate(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https" | "about" | "blob")
+}
+
+/// Whether an address belongs in the page of another organization than the one
+/// that goes there.
+#[must_use]
+pub fn is_for_another_page(
+    organizations: &OrganizationList,
+    organization_id: OrganizationId,
+    url: &Url,
+) -> bool {
+    organization_shown_at(organizations, url).is_some_and(|target_id| target_id != organization_id)
 }
 
 /// A page that goes to a link with an unusual scheme.
@@ -216,6 +231,25 @@ mod tests {
             "data:,a",
         ] {
             assert!(!may_navigate(&url.parse().unwrap()), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_page_does_not_turn_into_another_organization() {
+        let organizations = organizations();
+        let here = organizations.id_at(1).unwrap();
+        let is_elsewhere =
+            |url: &str| is_for_another_page(&organizations, here, &url.parse().unwrap());
+
+        assert!(is_elsewhere("https://chat.example.com/#narrow/channel/1"));
+        for url in [
+            "https://zulip.example.com/#narrow/channel/1",
+            "https://zulip.example.com/",
+            // A server can log in through another one.
+            "https://chat.example.com/login/",
+            "https://login.example.org/#a",
+        ] {
+            assert!(!is_elsewhere(url), "{url}");
         }
     }
 
