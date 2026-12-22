@@ -241,7 +241,7 @@ impl ElectronImport {
                 continue;
             };
             // zulip-desktop could save one organization twice.
-            let organization_id = match saved.organizations.with_url(&info.url) {
+            let organization_id = match saved.organizations.known_as(&info.url) {
                 Some(existing) => existing.organization_id,
                 None => saved.organizations.add(info),
             };

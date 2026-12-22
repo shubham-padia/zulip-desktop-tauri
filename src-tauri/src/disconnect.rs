@@ -15,10 +15,7 @@ use crate::{
 pub(crate) fn ask(app: &AppHandle, organization_id: OrganizationId) {
     let organization = app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
-        Some((
-            organization.name.clone(),
-            state.is_preset(&organization.url),
-        ))
+        Some((organization.name.clone(), state.is_preset(organization)))
     });
     match organization {
         Some((name, false)) => confirm(app, organization_id, &name),

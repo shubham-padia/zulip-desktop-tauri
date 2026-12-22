@@ -15,6 +15,7 @@ use tauri::{
 use tokio::time;
 use zulip_desktop_core::{
     Backoff, Connection, OrganizationId, OrganizationUpdate, PageState, Redirects, ServerClient,
+    ServerUrl,
 };
 
 use crate::{
@@ -81,9 +82,11 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
         });
         let Some(url) = url else { return };
 
+        let mut canonical_url = None;
         let client = app.state::<ServerClient>();
         let problem = match client.fetch_info(&url, Redirects::Encrypted).await {
             Ok(info) => {
+                canonical_url = Some(info.url.clone());
                 app_state::change(&app, |state| {
                     state.update_organization(organization_id, OrganizationUpdate::Info(info));
                 });
@@ -98,14 +101,47 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
             if update_page(&app, organization_id, PageState::server_answered) == Some(true) {
                 pages::load(&app, organization_id);
             }
+            if let Some(url) = canonical_url {
+                follow(&app, organization_id, &url).await;
+            }
             return;
         };
 
+        // The old address may never answer again.
+        if pages::finish_move(&app, organization_id) {
+            return;
+        }
         let delay = backoff.next_delay();
         update_page(&app, organization_id, |page| {
             page.attempt_failed(problem, milliseconds_since_1970(SystemTime::now() + delay));
         });
         time::sleep(delay).await;
+    }
+}
+
+/// Follows a server to the address that it gives, if that is another one and
+/// the same server answers there. It can be set up with a wrong address, or with
+/// one that only works in its own network.
+///
+/// The address itself has to answer. One that only leads back to the old address
+/// has no page to show.
+async fn follow(app: &AppHandle, organization_id: OrganizationId, url: &ServerUrl) {
+    let may_relocate = app
+        .state::<AppState>()
+        .read(|state| state.may_relocate(organization_id, url));
+    if !may_relocate {
+        return;
+    }
+    match app
+        .state::<ServerClient>()
+        .fetch_info(url, Redirects::None)
+        .await
+    {
+        Ok(info) if info.url == *url => {
+            pages::relocate(app, organization_id, info);
+        }
+        Ok(_) => log::warn!("Organization {organization_id}: the new address gives another one"),
+        Err(error) => log::warn!("Organization {organization_id}: the new address: {error}"),
     }
 }
 

@@ -135,6 +135,12 @@ impl PageState {
         )
     }
 
+    /// Whether the user can be writing a message in the page.
+    #[must_use]
+    pub const fn is_in_use(&self) -> bool {
+        matches!(self.connection(), Connection::Connected) && !self.is_loading
+    }
+
     /// The web view starts to load another page, or the same one again.
     pub fn loading_started(&mut self) {
         self.is_loading = true;
@@ -257,6 +263,21 @@ mod tests {
         page.page_loaded(PageContent::WebApp);
 
         assert!(!page.is_usable());
+    }
+
+    #[test]
+    fn a_page_is_in_use_from_when_it_has_loaded_until_it_loads_again() {
+        let mut page = PageState::default();
+        assert!(!page.is_in_use());
+        page.is_loading = true;
+        page.server_answered();
+        assert!(!page.is_in_use());
+        page.page_loaded(PageContent::WebApp);
+        assert!(page.is_in_use());
+        page.is_loading = true;
+        assert!(!page.is_in_use());
+        page.page_loaded(PageContent::Login);
+        assert!(!page.is_in_use());
     }
 
     #[test]
