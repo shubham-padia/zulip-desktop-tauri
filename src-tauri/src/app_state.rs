@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State};
 
-use crate::{pages, platform, shell};
+use crate::{i18n, pages, platform, shell};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -65,9 +65,31 @@ pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -
     let app_state = app.state::<AppState>();
     let result = change(&mut lock(&app_state.state));
     app_state.update_shell();
+    i18n::update(app);
     pages::lay_out(app);
-    shell::update(app);
+    shell::update_title(app);
+    shell::show_colors(app);
     result
+}
+
+/// What a part of the system shows now, to update it only when that changes.
+#[derive(Default)]
+pub(crate) struct Shown<T>(Mutex<Option<T>>);
+
+impl<T: PartialEq> Shown<T> {
+    /// Calls `show` if `new` is different. If that fails, the next change to
+    /// the state tries again.
+    pub(crate) fn update<E>(
+        &self,
+        new: T,
+        show: impl FnOnce(&T) -> Result<(), E>,
+    ) -> Result<(), E> {
+        if lock(&self.0).as_ref() != Some(&new) {
+            show(&new)?;
+            *lock(&self.0) = Some(new);
+        }
+        Ok(())
+    }
 }
 
 /// A panic elsewhere doesn't make the state invalid, because each change to it

@@ -1,1 +1,5 @@
-{}
+{
+    "Add organization": "Add organization",
+    "Settings": "Settings",
+    "Zulip can't start: {error}.": "Zulip can't start: {error}."
+}

@@ -40,7 +40,8 @@ pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{SavedSettings, Settings, Theme};
 pub use state::{
-    Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State, StateError, View,
+    Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State, StateError,
+    View, WindowContent,
 };
 pub use translation::Translation;
 pub use unread_counts::UnreadCounts;

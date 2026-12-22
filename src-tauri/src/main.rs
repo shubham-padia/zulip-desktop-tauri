@@ -10,6 +10,7 @@ mod commands;
 mod connections;
 #[cfg(not(windows))]
 mod crashes;
+mod i18n;
 mod idle;
 #[cfg(target_os = "macos")]
 mod keep_awake;
@@ -30,8 +31,15 @@ use tauri_plugin_log::RotationStrategy;
 use zulip_desktop_core::{JsonFileError, ServerClient, State};
 
 use crate::{
-    app_state::AppState, arguments::Arguments, bridge::PageConnections, connections::Connections,
-    links::RecentLinks, login::Logins, notifications::PageNotifications, pages::PageLayout,
+    app_state::AppState,
+    arguments::Arguments,
+    bridge::PageConnections,
+    connections::Connections,
+    i18n::{Language, tr_with},
+    links::RecentLinks,
+    login::Logins,
+    notifications::PageNotifications,
+    pages::PageLayout,
     unsaved::UnsavedChange,
 };
 
@@ -119,12 +127,15 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(crashes::Crashes::default());
     app.manage(RecentLinks::default());
     app.manage(shell::ShownColors::default());
+    app.manage(Language::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(PageLayout::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());
     app.manage(ServerClient::new(&platform::user_agent())?);
+    // A dialog can come before the first update of everything.
+    i18n::update(app.handle());
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
@@ -141,7 +152,10 @@ fn stop(app: &AppHandle, error: &JsonFileError) {
     log::error!("{error}");
     let app_to_exit = app.clone();
     app.dialog()
-        .message(format!("Zulip can't start: {error}."))
+        .message(tr_with(
+            "Zulip can't start: {error}.",
+            &[("error", &error.to_string())],
+        ))
         .kind(MessageDialogKind::Error)
         .show(move |_| app_to_exit.exit(1));
 }

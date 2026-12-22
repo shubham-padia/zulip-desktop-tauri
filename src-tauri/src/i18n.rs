@@ -1,0 +1,53 @@
+//! The text outside of the web views, in the language of the user.
+//!
+//! `tools/extract-strings.ts` collects the strings for the translators. It
+//! finds them by the names of `tr` and `tr_with`.
+
+use std::{
+    convert::Infallible,
+    sync::{LazyLock, Mutex},
+};
+
+use sys_locale::get_locales;
+use tauri::{AppHandle, Manager};
+use zulip_desktop_core::Translation;
+
+use crate::app_state::{AppState, Shown, lock};
+
+static TRANSLATION: LazyLock<Mutex<Translation>> =
+    LazyLock::new(|| Mutex::new(translation_for(None)));
+
+/// The language that the user chose, as the texts show it.
+#[derive(Default)]
+pub(crate) struct Language(Shown<Option<String>>);
+
+/// Translates a text.
+pub(crate) fn tr(english: &'static str) -> String {
+    tr_with(english, &[])
+}
+
+/// Translates a text, and replaces each `{name}` in it.
+pub(crate) fn tr_with(english: &'static str, values: &[(&str, &str)]) -> String {
+    lock(&TRANSLATION).text(english, values)
+}
+
+fn chosen_language(app: &AppHandle) -> Option<String> {
+    app.state::<AppState>()
+        .read(|state| state.settings().settings.language)
+}
+
+fn translation_for(language: Option<String>) -> Translation {
+    let languages: Vec<String> = language.into_iter().chain(get_locales()).collect();
+    Translation::for_languages(languages.iter().map(String::as_str))
+}
+
+/// Follows the setting.
+pub(crate) fn update(app: &AppHandle) {
+    let Ok(()) = app
+        .state::<Language>()
+        .0
+        .update(chosen_language(app), |language| {
+            *lock(&TRANSLATION) = translation_for(language.clone());
+            Ok::<_, Infallible>(())
+        });
+}
