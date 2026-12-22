@@ -53,9 +53,11 @@ test("a page that is slow to load can be loaded again", () => {
     expect(text("main [role=status]")).toBe("This is taking longer than usual.");
 
     const reload = document.querySelector<HTMLElement>("main button")!;
+    reload.focus();
     reload.click();
     expect(commands.reload_page).toHaveBeenCalledExactlyOnceWith("id-of-a");
     expect(text("main")).toBe("Loading a");
+    expect(document.activeElement).toBe(document.querySelector("main"));
 
     vi.advanceTimersByTime(15_000);
     expect(text("main [role=status]")).toBe("This is taking longer than usual.");

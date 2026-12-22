@@ -1,4 +1,5 @@
 {
+    "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.": "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
     "{count, number} more": "{count, number} more",
     "{count, number} more, {unread_count, number} unread": "{count, number} more, {unread_count, number} unread",
     "{name} can't be disconnected.": "{name} can't be disconnected.",
@@ -18,6 +19,7 @@
     "Cancel": "Cancel",
     "certificate problem": "certificate problem",
     "Certificate problem": "Certificate problem",
+    "Close": "Close",
     "Connect": "Connect",
     "Connect to an organization": "Connect to an organization",
     "Connect to your organization to get started.": "Connect to your organization to get started.",
