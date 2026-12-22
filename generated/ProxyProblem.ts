@@ -3,4 +3,4 @@
 /**
  * Which of the proxy settings the system's web view can't follow.
  */
-export type ProxyProblem = "pac_unsupported" | "direct_unsupported" | "no_usable_server" | "bypass_unsupported";
+export type ProxyProblem = "pac_unsupported" | "direct_unsupported" | "no_usable_server" | "no_https_server" | "https_skips_server" | "http_skips_server" | "bypass_unsupported";
