@@ -40,6 +40,7 @@ pub struct State {
     unread_counts: UnreadCounts,
     pages: HashMap<OrganizationId, PageState>,
     view: View,
+    save_error: Option<SaveError>,
 }
 
 /// What the window shows beside the list of organizations.
@@ -62,6 +63,8 @@ pub struct Snapshot {
     pub active_organization_id: Option<OrganizationId>,
     pub settings: EffectiveSettings,
     pub view: View,
+    /// Why the last change that the user made was undone.
+    pub save_error: Option<SaveError>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
@@ -144,6 +147,7 @@ impl State {
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
             view: View::default(),
+            save_error: None,
         };
         if let Some(folder) = &folders.electron_data {
             let record_file = JsonFile::new(folders.config.join("import.json"));
@@ -182,6 +186,7 @@ impl State {
             active_organization_id: self.saved.active_organization_id,
             settings: self.settings(),
             view: self.view,
+            save_error: self.save_error.clone(),
         }
     }
 
@@ -314,6 +319,12 @@ impl State {
         self.view = view;
     }
 
+    /// Tells the user that a change was undone, until they dismiss that or
+    /// another change is saved.
+    pub fn show_save_error(&mut self, error: Option<SaveError>) {
+        self.save_error = error;
+    }
+
     /// What a page says isn't saved until something else is. A page could say
     /// it all the time, and the app asks the server again when it starts.
     pub fn update_organization(
@@ -386,12 +397,14 @@ impl State {
     fn save_organizations(&mut self, saved: SavedOrganizations) -> Result<(), StateError> {
         save(&self.organizations_file, &saved)?;
         self.saved = saved;
+        self.save_error = None;
         Ok(())
     }
 
     fn save_settings(&mut self, settings: SavedSettings) -> Result<(), StateError> {
         save(&self.settings_file, &settings)?;
         self.settings = settings;
+        self.save_error = None;
         Ok(())
     }
 
@@ -963,6 +976,17 @@ mod tests {
         );
         assert_eq!(names(&state), ["a.test"]);
         assert!(!state.settings().settings.do_not_disturb);
+    }
+
+    #[test]
+    fn an_error_is_shown_until_a_change_is_saved() {
+        let mut state = Fixture::new().load();
+        state.show_save_error(Some(SaveError::Failed));
+        assert_eq!(state.snapshot().save_error, Some(SaveError::Failed));
+
+        state.change_setting("do_not_disturb", json!(true)).unwrap();
+
+        assert_eq!(state.snapshot().save_error, None);
     }
 
     #[cfg(unix)]

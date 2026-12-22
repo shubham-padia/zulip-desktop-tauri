@@ -58,6 +58,15 @@ export async function change_setting<Name extends keyof Settings>(
 // The other commands that can fail reject with this.
 export type {StateError} from "../generated/StateError.ts";
 
+// If a change can't be saved, the snapshot has a save_error.
+export async function retry_unsaved_change(): Promise<void> {
+    await invoke("retry_unsaved_change");
+}
+
+export async function dismiss_unsaved_change(): Promise<void> {
+    await invoke("dismiss_unsaved_change");
+}
+
 export async function place_page(insets: PageInsets | null): Promise<void> {
     await invoke("place_page", {insets});
 }
