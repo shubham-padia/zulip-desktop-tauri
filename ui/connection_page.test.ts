@@ -162,3 +162,39 @@ test("the user doesn't have to wait for the next attempt", () => {
     button("Try now").click();
     expect(commands.retry_connection).toHaveBeenCalledOnce();
 });
+
+test("only a problem that a proxy could solve offers the network settings", () => {
+    show_problem("unreachable");
+    button("Network settings").click();
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("settings");
+
+    show_problem("server_error");
+    expect(() => button("Network settings")).toThrow();
+});
+
+test("a proxy that the app can't use leads to the network settings", () => {
+    const snapshot = example_snapshot({
+        ...a,
+        connection: {type: "failed", problem: "proxy_unsupported", next_attempt: null},
+    });
+    shell.show({...snapshot, proxy_problem: "no_usable_server"});
+    expect(text("h1")).toBe("Can't use your proxy settings");
+
+    button("Network settings").click();
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("settings");
+    shell.show({...snapshot, view: "settings"});
+    expect(text("header h2")).toBe("Network");
+
+    // The new settings don't work either.
+    shell.show({...snapshot, proxy_problem: "no_usable_server", needs_restart: true});
+    expect(text("h1")).toBe("Can't use your proxy settings");
+
+    // These work, but not for every address.
+    shell.show({...snapshot, proxy_problem: "bypass_unsupported", needs_restart: true});
+    expect(text("h1")).toBe("Restart to connect");
+
+    shell.show({...snapshot, needs_restart: true});
+    expect(text("h1")).toBe("Restart to connect");
+    button("Restart Zulip").click();
+    expect(commands.restart).toHaveBeenCalledOnce();
+});

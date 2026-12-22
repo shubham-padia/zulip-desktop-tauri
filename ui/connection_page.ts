@@ -6,6 +6,8 @@ import {ifDefined} from "lit-html/directives/if-defined.js";
 import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
+import type {ProxyProblem} from "../generated/ProxyProblem.ts";
+import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {open_settings, run} from "./actions.ts";
 import * as commands from "./commands.ts";
@@ -14,6 +16,8 @@ import {$t} from "./i18n.ts";
 import {icon} from "./icons.ts";
 import {display_url, organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
+
+type PageProblem = Exclude<ConnectionProblem, "proxy_unsupported">;
 
 type Explanation = {
     title: string;
@@ -115,18 +119,14 @@ export function loading_page(organization: OrganizationSnapshot): TemplateResult
 
 export function connection_problem_page(
     organization: OrganizationSnapshot,
-    problem: ConnectionProblem,
+    problem: PageProblem,
     next_attempt: number | null,
 ): TemplateResult {
-    const {name, url} = organization;
     const {title, text, reason, offers_network_settings} = explain(organization, problem);
     // The button keeps the focus while it is turned off.
     const is_trying = next_attempt === null;
     return html`<main tabindex="-1" class="page">
-        <header class="page-header">
-            ${organization_icon(organization)}<b dir="auto">${name}</b
-            ><span class="address" dir="ltr">${display_url(url)}</span>
-        </header>
+        ${page_header(organization)}
         <div class="card">
             <h1>${title}</h1>
             <p>${text}</p>
@@ -144,25 +144,96 @@ export function connection_problem_page(
                     }}
                 >
                     ${$t({defaultMessage: "Try now"})}</button
-                >${
-                    offers_network_settings
-                        ? html`<button
-                              type="button"
-                              class="button"
-                              @click=${() => {
-                                  open_settings("network");
-                              }}
-                          >
-                              ${$t({defaultMessage: "Network settings"})}
-                          </button>`
-                        : nothing
-                }
+                >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
             </div>
         </div>
     </main>`;
 }
 
-function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem): Explanation {
+function prevents_connections(problem: ProxyProblem): boolean {
+    switch (problem) {
+        case "pac_unsupported":
+        case "direct_unsupported":
+        case "no_usable_server":
+        case "no_https_server":
+            return true;
+        case "https_skips_server":
+        case "http_skips_server":
+        case "bypass_unsupported":
+            return false;
+        default:
+            return true;
+    }
+}
+
+// The app connects to nothing until it starts with a proxy that it can use.
+export function proxy_problem_page(
+    organization: OrganizationSnapshot,
+    {needs_restart, proxy_problem}: Snapshot,
+): TemplateResult {
+    const is_solved =
+        needs_restart && (proxy_problem === null || !prevents_connections(proxy_problem));
+    return html`<main tabindex="-1" class="page">
+        ${page_header(organization)}
+        <div class="card">
+            ${
+                is_solved
+                    ? html`<h1>${$t({defaultMessage: "Restart to connect"})}</h1>
+                          <p>
+                              ${$t({
+                                  defaultMessage:
+                                      "Zulip uses your new proxy settings after it restarts.",
+                              })}
+                          </p>`
+                    : html`<h1>${$t({defaultMessage: "Can't use your proxy settings"})}</h1>
+                          <p>
+                              ${$t({
+                                  defaultMessage:
+                                      "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
+                              })}
+                          </p>`
+            }
+            <div class="buttons">
+                ${
+                    is_solved
+                        ? html`<button
+                              type="button"
+                              class="button is-primary"
+                              @click=${() => {
+                                  run(commands.restart());
+                              }}
+                          >
+                              ${$t({defaultMessage: "Restart Zulip"})}
+                          </button>`
+                        : nothing
+                }${network_settings_button({is_primary: !is_solved})}
+            </div>
+        </div>
+    </main>`;
+}
+
+// A text that is too long loses its end, also in a language with another
+// direction.
+function page_header(organization: OrganizationSnapshot): TemplateResult {
+    return html`<header class="page-header">
+        ${organization_icon(organization)}<b dir="auto">${organization.name}</b
+        ><span class="address" dir="ltr">${display_url(organization.url)}</span>
+    </header>`;
+}
+
+function network_settings_button({is_primary}: {is_primary: boolean}): TemplateResult {
+    return html`<button
+        type="button"
+        class="button ${is_primary ? "is-primary" : ""}"
+        @click=${() => {
+            open_settings("network");
+        }}
+    >
+        ${$t({defaultMessage: "Network settings"})}
+    </button>`;
+}
+
+function explain({name, url}: OrganizationSnapshot, problem: PageProblem): Explanation {
     if (!navigator.onLine) {
         return {
             title: $t({defaultMessage: "You're offline"}),
@@ -187,15 +258,6 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
                     defaultMessage: "The server answered, but Zulip isn't working there right now.",
                 }),
                 offers_network_settings: false,
-            };
-        case "proxy_unsupported":
-            return {
-                title: $t({defaultMessage: "Can't use your proxy settings"}),
-                text: $t({
-                    defaultMessage:
-                        "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
-                }),
-                offers_network_settings: true,
             };
         default:
             return {

@@ -106,3 +106,8 @@ a.link:hover {
 .settings > nav footer span {
     overflow-wrap: anywhere;
 }
+
+/* The message about the proxy has no line about the next attempt. */
+.card > p + .buttons {
+    margin-top: 18px;
+}
