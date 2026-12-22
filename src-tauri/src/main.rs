@@ -29,6 +29,7 @@ mod notifications;
 mod organization_menu;
 mod pages;
 mod platform;
+mod print;
 mod proxy;
 mod reset;
 mod restart;
@@ -65,6 +66,7 @@ use crate::{
     menu::AppMenu,
     notifications::PageNotifications,
     pages::PageLayout,
+    print::PrintLimit,
     save_logs::SavedLogs,
     spelling::Spelling,
     start_at_login::StartAtLogin,
@@ -202,6 +204,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(AppMenu::default());
     app.manage(PageLayout::default());
     app.manage(Tray::default());
+    app.manage(PrintLimit::default());
     app.manage(Badge::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());

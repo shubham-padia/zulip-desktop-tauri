@@ -24,7 +24,7 @@ use crate::{
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{tr, tr_with},
-    pages, save_logs, shell, unsaved,
+    pages, print, save_logs, shell, unsaved,
     zoom::{self, Zoom},
 };
 
@@ -661,6 +661,7 @@ pub(crate) fn follow_shortcut(
     let result = match shortcut {
         PageShortcut::Back => run(app, Command::Back),
         PageShortcut::Forward => run(app, Command::Forward),
+        PageShortcut::Print => print::print(app).map_err(Into::into),
         PageShortcut::ReloadAll => run(app, Command::ReloadAll),
         PageShortcut::ResetZoom => run(app, Command::ResetZoom),
         PageShortcut::ShowMenuBar => show_hidden_bar(app).map_err(Into::into),
