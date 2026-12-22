@@ -4,7 +4,7 @@
 
 use std::{
     collections::BTreeSet,
-    fs,
+    fs, mem,
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -31,6 +31,9 @@ const NOT_SETTINGS: [&str; 3] = ["dndPreviousSettings", "lastActiveTab", "window
 pub struct ImportRecord {
     organizations: bool,
     settings: BTreeSet<String>,
+    /// Whether the user knows that some organizations are missing.
+    #[serde(default)]
+    is_problem_known: bool,
 }
 
 impl ImportRecord {
@@ -53,6 +56,8 @@ pub struct ElectronImport {
     organizations: Option<SavedOrganizations>,
     /// The settings by their names here, or `None` if they can't be read.
     settings: Option<Map<String, Value>>,
+    /// Whether an organization can't be read.
+    is_incomplete: bool,
     /// What could not be read, to be logged.
     pub problems: Vec<String>,
 }
@@ -75,8 +80,18 @@ impl ElectronImport {
             .as_ref()
             .map_or(Value::Null, |json| json["lastActiveTab"].clone());
         import.settings = settings.map(|json| import.read_settings(&json));
+        import.is_incomplete = domains.is_none();
         import.organizations = domains.map(|json| import.read_domains(&json, &last_active_tab));
         Some(import)
+    }
+
+    /// Returns whether to tell the user that some organizations are missing, and
+    /// records it. Each start tries again to read a damaged file, but the user
+    /// only has to hear of it once.
+    pub(crate) const fn has_new_problem(&self, record: &mut ImportRecord) -> bool {
+        self.is_incomplete
+            && !record.organizations
+            && !mem::replace(&mut record.is_problem_known, true)
     }
 
     /// Adds what is not in `record` yet, and records it.
@@ -111,6 +126,11 @@ impl ElectronImport {
     /// Returns the content of a file, or null if there is none.
     fn report(&mut self, content: Result<Option<Value>, JsonFileError>) -> Option<Value> {
         match content {
+            Ok(Some(json)) if !json.is_object() => {
+                self.problems
+                    .push("a file does not contain a JSON object".to_owned());
+                None
+            }
             Ok(json) => Some(json.unwrap_or_default()),
             Err(error) => {
                 self.problems.push(error.to_string());
@@ -178,9 +198,15 @@ impl ElectronImport {
         let only_domain = json["domain"]
             .as_str()
             .map(|url| vec![json!({"url": url, "alias": "Zulip"})]);
+        if json.get("domains").is_some_and(|list| !list.is_array()) {
+            self.is_incomplete = true;
+            self.problems
+                .push("the organizations are not a list".to_owned());
+        }
         let domains = json["domains"].as_array().or(only_domain.as_ref());
         for (index, domain) in domains.into_iter().flatten().enumerate() {
             let Some(info) = read_domain(domain) else {
+                self.is_incomplete = true;
                 self.problems
                     .push(format!("organization {index} is not valid"));
                 continue;

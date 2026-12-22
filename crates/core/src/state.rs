@@ -43,6 +43,7 @@ pub struct State {
     pages: HashMap<OrganizationId, PageState>,
     /// The one that the app uses until it stops.
     proxy: Proxy,
+    unimported_organizations_folder: Option<PathBuf>,
     view: View,
     save_error: Option<SaveError>,
     is_full_screen: bool,
@@ -173,6 +174,7 @@ impl State {
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
             proxy: Proxy::System,
+            unimported_organizations_folder: None,
             view: View::default(),
             save_error: None,
             is_full_screen: false,
@@ -252,6 +254,13 @@ impl State {
             .path()
             .parent()
             .filter(|_| self.are_settings_damaged)
+    }
+
+    /// The folder with the list of zulip-desktop, if this start of the app
+    /// could not import all of it and the user doesn't know that yet.
+    #[must_use]
+    pub fn unimported_organizations_folder(&self) -> Option<&Path> {
+        self.unimported_organizations_folder.as_deref()
     }
 
     /// What the title of the window has to say.
@@ -561,6 +570,9 @@ impl State {
         };
 
         log::info!("Importing from {}", folder.display());
+        if import.has_new_problem(&mut record) {
+            self.unimported_organizations_folder = Some(folder.join("config"));
+        }
         // If the app stops before the end, the next start goes on.
         log_error(record_file.write(&record));
         let mut organizations = self.saved.clone();
@@ -746,6 +758,33 @@ mod tests {
         let organization_id = state.active_organization_id().unwrap();
         state.remove_organization(organization_id).unwrap();
         assert!(fixture.load().organizations().is_empty());
+    }
+
+    #[test]
+    fn it_tells_once_that_an_import_is_incomplete() {
+        let good = json!({"url": "https://a.test", "alias": "A"});
+        let all = json!({"domains": [good]}).to_string();
+        let some = json!({"domains": [good, {"alias": "No address"}]}).to_string();
+        for (content, is_incomplete) in [
+            (all, false),
+            ("{}".to_owned(), false),
+            (some, true),
+            (String::new(), true),
+            ("{".to_owned(), true),
+            ("[]".to_owned(), true),
+            (r#"{"domains": {}}"#.to_owned(), true),
+        ] {
+            let fixture = Fixture::new();
+            fixture.write("electron/config/domain.json", &json!({}));
+            let folder = fixture.folder.path().join("electron/config");
+            fs::write(folder.join("domain.json"), content).unwrap();
+
+            assert_eq!(
+                fixture.load().unimported_organizations_folder(),
+                is_incomplete.then_some(folder.as_path())
+            );
+            assert_eq!(fixture.load().unimported_organizations_folder(), None);
+        }
     }
 
     #[test]
