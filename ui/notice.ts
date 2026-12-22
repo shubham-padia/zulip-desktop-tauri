@@ -5,6 +5,9 @@ import {type TemplateResult, html, nothing} from "lit-html";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
+import {run} from "./actions.ts";
+import * as commands from "./commands.ts";
+import {save_error_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {icon} from "./icons.ts";
 import {display_url} from "./organization.ts";
@@ -22,6 +25,24 @@ const dismissed_organization_ids = new Set<OrganizationId>();
 
 export function notice(snapshot: Snapshot): TemplateResult | typeof nothing {
     follow_full_screen(snapshot);
+    if (snapshot.save_error !== null) {
+        return html`<div class="notice is-error" role="alert">
+            ${icon("exclamation-circle")}
+            <p>${save_error_text(snapshot.save_error)}</p>
+            <button
+                type="button"
+                class="button"
+                @click=${() => {
+                    run(commands.retry_unsaved_change());
+                }}
+            >
+                ${$t({defaultMessage: "Try again"})}
+            </button>
+            ${close_button(() => {
+                run(commands.dismiss_unsaved_change());
+            })}
+        </div>`;
+    }
     if (is_full_screen_notice_shown) {
         return full_screen_notice();
     }

@@ -29,6 +29,33 @@ test("without news, there is no notice", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
 
+test.each(["organization", "add_organization"] as const)(
+    "the user learns that a change wasn't saved while they see %s",
+    (view) => {
+        shell.show({...example_snapshot(a), view, save_error: "failed"});
+
+        expect(text(".notice[role=alert] p")).toBe(
+            "Zulip couldn't save your last change. Check that your disk isn't full, then try again.",
+        );
+    },
+);
+
+test("the user learns which folder the app can't write to", () => {
+    shell.show({...example_snapshot(a), save_error: {not_allowed: "/config"}});
+
+    expect(text(".notice p")).toContain("/config");
+});
+
+test("a change that wasn't saved can be tried again or given up", () => {
+    shell.show({...example_snapshot(a), save_error: "failed"});
+
+    button("Try again").click();
+    expect(commands.retry_unsaved_change).toHaveBeenCalledOnce();
+
+    button("Close").click();
+    expect(commands.dismiss_unsaved_change).toHaveBeenCalledOnce();
+});
+
 test("the user learns about an old server once", () => {
     const snapshot = example_snapshot({
         ...example_organization("old"),
@@ -67,6 +94,9 @@ test("the most important notice is shown first", () => {
     const old = {...example_organization("very-old"), outdated_version: "3.4"};
     const snapshot = {...example_snapshot(old), is_full_screen: true};
 
+    shell.show({...snapshot, save_error: "failed"});
+    expect(text(".notice")).toContain("couldn't save");
+
     shell.show(snapshot);
     expect(text(".notice")).toContain("full screen");
 
@@ -78,10 +108,15 @@ test("the most important notice is shown first", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
 
-test("closing a notice gives the keyboard to the page", () => {
-    shell.show(example_snapshot({...example_organization("older"), outdated_version: "3.4"}));
+test("closing a notice gives the keyboard to what is below it", () => {
+    shell.show({...example_snapshot(a), save_error: "failed"});
     button("Close").focus();
-    button("Close").click();
+    shell.show(example_snapshot(a));
+    expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
 
-    expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-older");
+    shell.show({...example_snapshot(a), view: "add_organization", save_error: "failed"});
+    button("Close").focus();
+    shell.show({...example_snapshot(a), view: "add_organization"});
+    expect(document.activeElement).toBe(document.querySelector("main"));
+    expect(commands.activate_organization).toHaveBeenCalledOnce();
 });
