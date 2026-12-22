@@ -1,8 +1,10 @@
 //! The options that the app takes on the command line.
 
-/// Start without showing the window. This is for starting at login, and for
-/// tests that must not interrupt whoever uses the computer.
+/// Start without showing the window. This is for starting at login.
 const HIDDEN: &str = "--hidden";
+/// Start without taking the focus. This is for tests, which must not interrupt
+/// whoever uses the computer.
+const UNFOCUSED: &str = "--unfocused";
 /// Keep settings, logs and the list of organizations apart from the normal app,
 /// under this name. On macOS, all copies keep the data of pages in one folder,
 /// but each organization in each copy has a part of its own there.
@@ -15,6 +17,7 @@ const INVALID_PROFILE: &str =
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Arguments {
     pub(crate) is_hidden: bool,
+    pub(crate) is_unfocused: bool,
     pub(crate) profile: Option<String>,
 }
 
@@ -24,6 +27,8 @@ impl Arguments {
         for argument in arguments {
             if argument == HIDDEN {
                 parsed.is_hidden = true;
+            } else if argument == UNFOCUSED {
+                parsed.is_unfocused = true;
             } else if let Some(rest) = argument.strip_prefix(PROFILE) {
                 let profile = rest
                     .strip_prefix('=')
@@ -33,6 +38,10 @@ impl Arguments {
             }
         }
         Ok(parsed)
+    }
+
+    pub(crate) const fn takes_focus(&self) -> bool {
+        !self.is_hidden && !self.is_unfocused
     }
 
     /// The identifier decides where the app keeps its data, and which other
@@ -67,10 +76,18 @@ mod tests {
 
     #[test]
     fn a_profile_has_its_own_identifier() {
-        let arguments = parse(&["zulip", "--hidden", "--profile=test1"]);
+        let arguments = parse(&["zulip", "--profile=test1"]);
 
-        assert!(arguments.is_hidden);
         assert_eq!(arguments.identifier("org.example"), "org.example.test1");
+    }
+
+    #[test]
+    fn the_window_can_be_hidden_or_unfocused() {
+        assert!(parse(&["zulip", "--hidden"]).is_hidden);
+        assert!(parse(&["zulip", "--unfocused"]).is_unfocused);
+        assert!(!parse(&["zulip", "--hidden"]).takes_focus());
+        assert!(!parse(&["zulip", "--unfocused"]).takes_focus());
+        assert!(parse(&["zulip"]).takes_focus());
     }
 
     #[test]

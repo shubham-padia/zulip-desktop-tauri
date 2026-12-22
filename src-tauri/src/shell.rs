@@ -2,13 +2,13 @@
 
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window, WindowEvent,
-    webview::WebviewBuilder, window::WindowBuilder,
+    utils::config::BackgroundThrottlingPolicy, webview::WebviewBuilder, window::WindowBuilder,
 };
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
 
-use crate::pages;
+use crate::{arguments::Arguments, pages};
 
 const WINDOW_LABEL: &str = "main";
 pub(crate) const WEBVIEW_LABEL: &str = "shell";
@@ -19,19 +19,23 @@ const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
 ///
 /// The window has no page of its own. The shell is a web view inside it, like
 /// the page of each organization, so that they can be placed side by side.
-pub(crate) fn open(app: &AppHandle, is_visible: bool) -> tauri::Result<()> {
+pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
         .title("Zulip")
         .inner_size(DEFAULT_SIZE.width, DEFAULT_SIZE.height)
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
-        .visible(is_visible);
+        .visible(!arguments.is_hidden)
+        .focused(!arguments.is_unfocused);
     // The other styles put the web views under the title bar.
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Transparent);
     let window = builder.build()?;
     let size = window.inner_size()?;
     window.add_child(
-        WebviewBuilder::new(WEBVIEW_LABEL, WebviewUrl::default()).auto_resize(),
+        // Without this, it isn't drawn while another app covers the window.
+        WebviewBuilder::new(WEBVIEW_LABEL, WebviewUrl::default())
+            .auto_resize()
+            .background_throttling(BackgroundThrottlingPolicy::Disabled),
         LogicalPosition::new(0, 0),
         size,
     )?;
