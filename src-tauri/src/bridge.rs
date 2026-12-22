@@ -21,7 +21,7 @@ use zulip_desktop_core::{LoginKey, Organization, OrganizationId, OrganizationUpd
 
 use crate::{
     app_state::{self, AppState, lock},
-    idle, login,
+    attention, idle, login,
     notifications::{self, Notification, PageNotifications},
     pages,
 };
@@ -190,9 +190,14 @@ pub(crate) fn connect_page(
 pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<(), BridgeError> {
     let organization = calling_organization(&webview)?;
     let organization_id = organization.organization_id;
-    app_state::change(webview.app_handle(), |state| match event {
+    let mut has_new_messages = false;
+    let app = webview.app_handle();
+    app_state::change(app, |state| match event {
         PageEvent::UnreadCount { count } => {
             state.set_unread_count(organization_id, count);
+            has_new_messages = state
+                .update_page(organization_id, |page| page.unread_count_reported(count))
+                .unwrap_or_default();
         }
         PageEvent::Name { name } => {
             state.update_organization(organization_id, OrganizationUpdate::Name(name));
@@ -206,6 +211,9 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
             }
         }
     });
+    if has_new_messages {
+        attention::ask(app);
+    }
     Ok(())
 }
 
