@@ -10,7 +10,7 @@
 
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
@@ -24,6 +24,7 @@ use tokio::time;
 use ts_rs::TS;
 use zulip_desktop_core::{
     LoginKey, Organization, OrganizationId, OrganizationUpdate, PageReport, PageReports, ServerUrl,
+    User,
 };
 
 use crate::{
@@ -47,8 +48,54 @@ const PERMISSIONS: &[&str] = &[
 /// Each report updates the whole app, and can write to the disk.
 const TIME_BETWEEN_REPORTS: Duration = Duration::from_millis(100);
 
+/// The name of a user can also change the title and the menus, and it hardly
+/// ever does.
+const TIME_BETWEEN_USERS: Duration = Duration::from_secs(3);
+
+/// The user waits apart from the rest, so that the unread count stays fast.
 #[derive(Default)]
-pub(crate) struct WaitingReports(Mutex<PageReports>);
+pub(crate) struct WaitingReports {
+    fast: Mutex<PageReports>,
+    slow: Mutex<PageReports>,
+}
+
+#[derive(Clone, Copy)]
+enum Pace {
+    Fast,
+    Slow,
+}
+
+impl Pace {
+    const fn of(report: &PageReport) -> Self {
+        if report.user.is_some() {
+            Self::Slow
+        } else {
+            Self::Fast
+        }
+    }
+
+    const fn pause(self) -> Duration {
+        match self {
+            Self::Fast => TIME_BETWEEN_REPORTS,
+            Self::Slow => TIME_BETWEEN_USERS,
+        }
+    }
+}
+
+impl WaitingReports {
+    fn at(&self, pace: Pace) -> MutexGuard<'_, PageReports> {
+        lock(match pace {
+            Pace::Fast => &self.fast,
+            Pace::Slow => &self.slow,
+        })
+    }
+
+    fn clear(&self, organization_id: OrganizationId) {
+        for pace in [Pace::Fast, Pace::Slow] {
+            self.at(pace).clear(organization_id);
+        }
+    }
+}
 
 /// A key that the user holds down comes about 30 times each second. Nobody
 /// notices if the zoom follows only every second one.
@@ -100,11 +147,27 @@ pub(crate) enum PageShortcut {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
 pub(crate) enum PageEvent {
-    UnreadCount { count: u32 },
-    Name { name: String },
-    IconUrl { url: String },
-    History { can_go_back: bool },
-    Shortcut { shortcut: PageShortcut },
+    UnreadCount {
+        count: u32,
+    },
+    Name {
+        name: String,
+    },
+    IconUrl {
+        url: String,
+    },
+    /// Who is logged in. Before Zulip 7.0, `delivery_email` isn't always there.
+    User {
+        full_name: String,
+        delivery_email: Option<String>,
+        email: String,
+    },
+    History {
+        can_go_back: bool,
+    },
+    Shortcut {
+        shortcut: PageShortcut,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, TS)]
@@ -220,7 +283,7 @@ pub(crate) fn connect_page(
     channel: Channel<PageMessage>,
 ) -> Result<(), BridgeError> {
     let organization_id = calling_organization(&webview)?.organization_id;
-    lock(&webview.state::<WaitingReports>().0).clear(organization_id);
+    webview.state::<WaitingReports>().clear(organization_id);
     // The page has just loaded. Without a user, such as after logging out, it
     // never reports a count. A page can connect as often as it wants, so this
     // updates the app only if there is something to change.
@@ -253,24 +316,33 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
         PageEvent::Name { name } => report.name = Some(name),
         PageEvent::History { can_go_back } => report.can_go_back = Some(can_go_back),
         PageEvent::IconUrl { url } => report.icon_url = organization.url.icon_url(&url),
+        PageEvent::User {
+            full_name,
+            delivery_email,
+            email,
+        } => report.user = User::new(&full_name, &[&delivery_email.unwrap_or_default(), &email]),
         PageEvent::Shortcut { shortcut } => {
             menu::follow_shortcut(app, organization_id, shortcut);
             return Ok(());
         }
     }
-    let ready = lock(&app.state::<WaitingReports>().0).add(organization_id, report);
+    let pace = Pace::of(&report);
+    let ready = app
+        .state::<WaitingReports>()
+        .at(pace)
+        .add(organization_id, report);
     if let Some(report) = ready {
         show_report(app, organization_id, report);
         let app = app.clone();
-        async_runtime::spawn(async move { show_later_reports(&app, organization_id).await });
+        async_runtime::spawn(async move { show_later_reports(&app, organization_id, pace).await });
     }
     Ok(())
 }
 
-async fn show_later_reports(app: &AppHandle, organization_id: OrganizationId) {
+async fn show_later_reports(app: &AppHandle, organization_id: OrganizationId, pace: Pace) {
     loop {
-        time::sleep(TIME_BETWEEN_REPORTS).await;
-        let next = lock(&app.state::<WaitingReports>().0).next(organization_id);
+        time::sleep(pace.pause()).await;
+        let next = app.state::<WaitingReports>().at(pace).next(organization_id);
         let Some(report) = next else { return };
         show_report(app, organization_id, report);
     }
@@ -293,6 +365,9 @@ fn show_report(app: &AppHandle, organization_id: OrganizationId, report: PageRep
         }
         if let Some(url) = report.icon_url {
             state.update_organization(organization_id, OrganizationUpdate::IconUrl(url));
+        }
+        if let Some(user) = report.user {
+            state.update_organization(organization_id, OrganizationUpdate::User(user));
         }
     });
     if has_new_messages {
@@ -367,6 +442,35 @@ mod tests {
         assert!(last.is_next_allowed(start));
         assert!(!last.is_next_allowed(soon));
         assert!(last.is_next_allowed(later));
+    }
+
+    #[test]
+    fn a_page_cannot_flood_the_app_with_names_of_its_user() {
+        let user = |name: &str| PageReport {
+            user: User::new(name, &["user@a.test"]),
+            ..PageReport::default()
+        };
+        let count = PageReport {
+            unread_count: Some(1),
+            ..PageReport::default()
+        };
+        let waiting = WaitingReports::default();
+        let organization_id = OrganizationId::generate();
+        let add = |report: PageReport| {
+            let pace = Pace::of(&report);
+            waiting.at(pace).add(organization_id, report)
+        };
+
+        let shown: Vec<_> = (0..100)
+            .filter_map(|number: u32| add(user(&number.to_string())))
+            .collect();
+
+        assert_eq!(shown, [user("0")]);
+        assert_eq!(add(count.clone()), Some(count));
+        let pace = Pace::of(&user("99"));
+        assert_eq!(pace.pause(), Duration::from_secs(3));
+        assert_eq!(waiting.at(pace).next(organization_id), Some(user("99")));
+        assert_eq!(waiting.at(pace).next(organization_id), None);
     }
 
     /// The commands of the app's own page, from its capability.

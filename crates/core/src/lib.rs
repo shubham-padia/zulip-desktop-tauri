@@ -49,7 +49,7 @@ pub use links::{
     LinkAction, address_in, is_for_another_page, is_uploaded_file, link_page, may_navigate,
 };
 pub use login_key::LoginKey;
-pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
+pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList, User};
 pub use page_reports::{PageReport, PageReports};
 pub use page_state::{CertificateProblem, Connection, ConnectionProblem, PageContent, PageState};
 pub use proxy::{PacUrl, Proxy, ProxyMode, ProxyProblem};
