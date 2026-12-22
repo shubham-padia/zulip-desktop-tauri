@@ -129,6 +129,8 @@
     "This logs you out of every organization and removes all app settings from this computer. You can't undo it.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it.",
     "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.",
     "This system can't follow them, so Zulip didn't connect. Change them in the network settings.": "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
+    "Toggle DevTools for active tab": "Toggle DevTools for active tab",
+    "Toggle DevTools for Zulip app": "Toggle DevTools for Zulip app",
     "Toggle full screen": "Toggle full screen",
     "Tools": "Tools",
     "Try again": "Try again",
