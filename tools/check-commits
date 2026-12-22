@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+
+# Check that a series of commits is ready for review.
+#
+#   tools/check-commits BASE                  # messages, authors, no merges
+#   tools/check-commits BASE 'COMMAND'        # also run COMMAND at each commit
+#   tools/check-commits --root 'COMMAND'      # the whole history
+#
+# Running a command checks out each commit in turn, so it needs a clean tree.
+#
+# Each commit has to be by the person in your Git settings, so this is for your
+# own commits, not for a review of someone else's.
+
+set -euo pipefail
+
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+    sed -n '3,12s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+fi
+
+base="$1"
+command="${2:-}"
+cd "$(git rev-parse --show-toplevel)"
+
+if [ "$base" = --root ]; then
+    range=(HEAD)
+else
+    range=("$(git rev-parse --verify "$base^{commit}")..HEAD")
+fi
+
+if [ "$(git rev-list --count "${range[@]}")" -eq 0 ]; then
+    echo "No commits to check." >&2
+    exit 1
+fi
+
+failed=0
+expected="$(git config user.name) <$(git config user.email)>"
+for commit in $(git rev-list --reverse "${range[@]}"); do
+    title="$(git log -1 --format='%h %s' "$commit")"
+    problems=""
+    if [ -n "$(git rev-list --merges --max-count=1 "$commit^!")" ]; then
+        problems+="  Is a merge commit; rebase instead."$'\n'
+    fi
+    case "$(git log -1 --format=%s "$commit")" in
+        "fixup! "* | "squash! "* | "amend! "*)
+            problems+="  Is waiting for an autosquash rebase."$'\n'
+            ;;
+    esac
+    for person in "author %an <%ae>" "committer %cn <%ce>"; do
+        actual="$(git log -1 --format="${person#* }" "$commit")"
+        if [ "$actual" != "$expected" ]; then
+            problems+="  The ${person%% *} is $actual, not $expected."$'\n'
+        fi
+    done
+    if ! lint="$(git log -1 --format=%B "$commit" | uvx --quiet --from gitlint-core==0.19.1 --with sh==1.14.3 gitlint 2>&1)"; then
+        problems+="$(printf '%s\n' "$lint" | sed 's/^/  /')"$'\n'
+    fi
+    if [ -n "$problems" ]; then
+        printf '%s\n%s' "$title" "$problems" >&2
+        failed=1
+    fi
+done
+
+if [ "$failed" -ne 0 ]; then
+    exit 1
+fi
+
+if [ -n "$command" ]; then
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+        echo "Commit or stash your changes first." >&2
+        exit 1
+    fi
+    start="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)"
+    trap 'git checkout --quiet "$start"' EXIT
+    for commit in $(git rev-list --reverse "${range[@]}"); do
+        git checkout --quiet --detach "$commit"
+        git log -1 --format='Checking %h %s'
+        if ! bash -c "$command"; then
+            git log -1 --format='Failed at %h %s' >&2
+            exit 1
+        fi
+    done
+fi
+
+echo "All commits pass."
