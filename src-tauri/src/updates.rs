@@ -102,6 +102,7 @@ pub(crate) fn start(app: &AppHandle) {
     // the next download works anyway.
     let _ = download_folder(app).map(fs::remove_dir_all);
     set_status(app, UpdateStatus::Idle);
+    update_messages::start(app);
     let app = app.clone();
     async_runtime::spawn(async move {
         loop {
