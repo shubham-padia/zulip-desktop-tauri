@@ -38,7 +38,8 @@ export function initialize_rail(): HTMLElement {
 
 export function render_rail(snapshot: Snapshot): void {
     last_snapshot = snapshot;
-    const {active_organization_id, view} = snapshot;
+    const {active_organization_id, view, settings} = snapshot;
+    element.hidden = !settings.settings.show_sidebar;
     element.classList.toggle("is-offline", !navigator.onLine);
     render(rail_template(snapshot), element);
     update_below();

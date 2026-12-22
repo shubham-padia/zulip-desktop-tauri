@@ -5,16 +5,75 @@ import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import type {Theme} from "../../generated/Theme.ts";
 import {change_setting} from "../actions.ts";
 import {$t} from "../i18n.ts";
+import {platform} from "../platform.ts";
 
 import {type SettingsIconName, settings_icon} from "./icons.ts";
-import {type Row, type Section, locked_line} from "./rows.ts";
+import {type Row, type Section, checkbox_row, locked_line} from "./rows.ts";
 
 export function general_section(settings: EffectiveSettings): Section {
+    const is_macos = platform() === "macos";
     return {
         section_id: "general",
         name: $t({defaultMessage: "General"}),
         icon_name: "settings",
-        groups: [{title: $t({defaultMessage: "Appearance"}), rows: [theme_row(settings)]}],
+        groups: [
+            {title: $t({defaultMessage: "Appearance"}), rows: [theme_row(settings)]},
+            {
+                title: $t({defaultMessage: "Startup"}),
+                rows: [
+                    checkbox_row(settings, "start_at_login", {
+                        label: $t({defaultMessage: "Start Zulip when you log in to your computer"}),
+                    }),
+                    checkbox_row(settings, "start_minimized", {
+                        label: $t({defaultMessage: "Start with the window hidden"}),
+                    }),
+                ],
+            },
+            {
+                title: $t({defaultMessage: "Window"}),
+                rows: [
+                    checkbox_row(settings, "show_sidebar", {
+                        label: $t({defaultMessage: "Show the organization list"}),
+                    }),
+                    checkbox_row(settings, "show_tray_icon", {
+                        label: is_macos
+                            ? $t({defaultMessage: "Show Zulip in the menu bar"})
+                            : $t({defaultMessage: "Show Zulip in the system tray"}),
+                    }),
+                    ...(is_macos
+                        ? []
+                        : [
+                              checkbox_row(settings, "hide_menu_bar", {
+                                  label: $t({
+                                      defaultMessage: "Hide the menu bar until you press Alt",
+                                  }),
+                              }),
+                          ]),
+                    checkbox_row(settings, "quit_on_close", {
+                        label: $t({defaultMessage: "Quit when you close the window"}),
+                        ...(settings.settings.quit_on_close && {
+                            hint: $t({
+                                defaultMessage:
+                                    "You won't get notifications while Zulip is closed.",
+                            }),
+                        }),
+                    }),
+                ],
+            },
+            {
+                title: $t({defaultMessage: "Spelling"}),
+                rows: [
+                    checkbox_row(settings, "check_spelling", {
+                        label: $t({defaultMessage: "Check spelling while you type"}),
+                        ...(is_macos && {
+                            hint: $t({
+                                defaultMessage: "Uses the languages chosen in System Settings.",
+                            }),
+                        }),
+                    }),
+                ],
+            },
+        ],
     };
 }
 

@@ -77,8 +77,11 @@ test("the search looks through every section", () => {
     expect(headings()).toEqual(["Organizations"]);
     expect(text("header h2")).toBe("Search results");
 
-    type_into(SEARCH, "e");
-    expect(headings()).toEqual(["General", "Organizations"]);
+    type_into(SEARCH, "menu bar");
+    expect(headings()).toEqual(["General"]);
+
+    type_into(SEARCH, "organization list");
+    expect(headings()).toEqual(["General"]);
 
     // The words can have others between them, and another order.
     type_into(SEARCH, "general theme");
@@ -112,6 +115,36 @@ test("the theme can be changed", () => {
     theme_options()[2]!.click();
 
     expect(commands.change_setting).toHaveBeenCalledExactlyOnceWith("theme", "dark");
+});
+
+function checkbox(name: keyof Settings): HTMLInputElement {
+    return document.querySelector<HTMLInputElement>(`#setting-${name}`)!;
+}
+
+test("a checkbox changes its setting", () => {
+    expect(checkbox("show_sidebar").checked).toBe(true);
+
+    checkbox("show_sidebar").click();
+
+    expect(commands.change_setting).toHaveBeenCalledExactlyOnceWith("show_sidebar", false);
+});
+
+test("the user learns what quitting means before it happens", () => {
+    shell.show(settings({quit_on_close: false}));
+    expect(document.querySelector("#setting-quit_on_close-hint")).toBeNull();
+
+    shell.show(settings({quit_on_close: true}));
+    expect(document.querySelector("#setting-quit_on_close-hint")!.textContent).toBe(
+        "You won't get notifications while Zulip is closed.",
+    );
+});
+
+test("a checkbox of the administrator can't be changed", () => {
+    shell.show(settings({start_at_login: true}, ["start_at_login"]));
+
+    expect(checkbox("start_at_login").checked).toBe(true);
+    expect(checkbox("start_at_login").disabled).toBe(true);
+    expect(text("#setting-start_at_login-lock")).toBe("Set by your administrator");
 });
 
 test("a change that fails is undone on the page", async () => {

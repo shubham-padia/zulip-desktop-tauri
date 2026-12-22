@@ -75,8 +75,8 @@ function draw(): void {
         // This also stops an attempt to connect.
         reset_add_organization_page();
     }
-    render_rail(snapshot);
     keep_focus(() => {
+        render_rail(snapshot);
         render(html`${notice(snapshot)}${page(snapshot)}`, pane);
     });
     follow_web_area();
@@ -85,18 +85,19 @@ function draw(): void {
     }
 }
 
-// The element with the focus can disappear, such as an organization in a list.
+// The element with the focus can disappear, such as an organization in a list,
+// or a button of the rail when the user hides that.
 // Then the next thing to use gets the focus, and not the start of the page.
 function keep_focus(change: () => void): void {
     const focused = document.activeElement;
-    if (focused === null || !pane.contains(focused)) {
+    if (focused === null || focused === document.body) {
         change();
         return;
     }
     const item = focused.closest(".organizations li");
     const neighbors = [item?.nextElementSibling, item?.previousElementSibling];
     change();
-    if (focused.isConnected) {
+    if (focused.isConnected && focused.closest("[hidden]") === null) {
         return;
     }
     if (pane.querySelector(".web-area") !== null) {

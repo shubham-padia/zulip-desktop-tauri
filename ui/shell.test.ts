@@ -77,6 +77,16 @@ test("Escape does nothing where there is nothing to leave", () => {
     expect(commands.show_view).not.toHaveBeenCalled();
 });
 
+test("the keyboard is at the organization after the rail is hidden", () => {
+    document.querySelector<HTMLElement>(".rail .org")!.focus();
+    const snapshot = example_snapshot(a);
+    snapshot.settings.settings.show_sidebar = false;
+
+    shell.show(snapshot);
+
+    expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
+});
+
 test("organizations with a problem are tried again when the network is back", () => {
     window.dispatchEvent(new Event("online"));
 
