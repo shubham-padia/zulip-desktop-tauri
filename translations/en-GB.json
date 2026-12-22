@@ -1,0 +1,22 @@
+{
+    "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>": "<accounts>Find your accounts by email</accounts> or <new>create an organisation</new>",
+    "A Zulip Cloud organization needs only its name, such as fernwood.": "A Zulip Cloud organisation needs only its name, such as fernwood.",
+    "Add organization": "Add organisation",
+    "Back to your organization": "Back to your organisation",
+    "Connect to an organization": "Connect to an organisation",
+    "Connect to your organization to get started.": "Connect to your organisation to get started.",
+    "Connected organizations": "Connected organisations",
+    "Disconnect organization": "Disconnect organisation",
+    "For the app's own screens. Each organization has its own theme setting.": "For the app's own screens. Each organisation has its own theme setting.",
+    "Log out of organization": "Log out of organisation",
+    "Minimize": "Minimise",
+    "No organizations yet.": "No organisations yet.",
+    "No Zulip organization found at {address}. Check the address and try again.": "No Zulip organisation found at {address}. Check the address and try again.",
+    "Organization URL": "Organisation URL",
+    "Organizations": "Organisations",
+    "Show organization list": "Show organisation list",
+    "Switch to next organization": "Switch to next organisation",
+    "Switch to previous organization": "Switch to previous organisation",
+    "This logs you out of every organization and removes all app settings from this computer. You can't undo it.": "This logs you out of every organisation and removes all app settings from this computer. You can't undo it.",
+    "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.": "This logs you out of every organisation and removes all app settings from this computer. You can't undo it. Your administrator's organisations and settings will come back."
+}
