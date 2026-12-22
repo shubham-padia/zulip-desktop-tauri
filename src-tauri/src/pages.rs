@@ -6,7 +6,7 @@
 use std::{
     collections::HashMap,
     mem,
-    sync::Mutex,
+    sync::{Arc, Mutex, Once},
     time::{Duration, Instant},
 };
 #[cfg(target_os = "linux")]
@@ -36,7 +36,9 @@ use crate::{
     app_state::{self, AppState, lock},
     bridge::{self, PageConnections},
     connections::{self, Connections},
-    downloads, links,
+    dialogs, downloads,
+    i18n::tr,
+    links,
     login::Logins,
     notifications::PageNotifications,
     platform, proxy, shell,
@@ -230,7 +232,7 @@ fn close(app: &AppHandle, organization_id: OrganizationId) {
     app.state::<ZoomLevels>().forget(organization_id);
     app.state::<PageConnections>().forget(organization_id);
     app.state::<PageNotifications>().close_all(organization_id);
-    delete_profile(app, organization_id);
+    delete_profile(app, organization_id, Arc::default());
 }
 
 /// Deletes what is left of organizations if the app stopped too early.
@@ -238,12 +240,23 @@ pub(crate) fn delete_removed_profiles(app: &AppHandle) {
     let organization_ids = app
         .state::<AppState>()
         .read(|state| state.removed_organization_ids().to_vec());
+    let explanation = Arc::default();
     for organization_id in organization_ids {
-        delete_profile(app, organization_id);
+        delete_profile(app, organization_id, Arc::clone(&explanation));
     }
 }
 
-fn delete_profile(app: &AppHandle, organization_id: OrganizationId) {
+/// Whether the user knows that something is left.
+struct Explanation(Once);
+
+impl Default for Explanation {
+    fn default() -> Self {
+        Self(Once::new())
+    }
+}
+
+/// One dialog is enough for all that have the same `explanation`.
+fn delete_profile(app: &AppHandle, organization_id: OrganizationId, explanation: Arc<Explanation>) {
     let app = app.clone();
     async_runtime::spawn(async move {
         // The system still uses the profile for a moment after the page closes.
@@ -258,8 +271,19 @@ fn delete_profile(app: &AppHandle, organization_id: OrganizationId) {
         }
         if let Err(error) = result {
             log::error!("Could not delete the profile of an organization: {error}");
+            explanation.0.call_once(|| explain_undeleted_login(&app));
         }
     });
+}
+
+/// Without this, the user would believe that they are logged out. Someone else
+/// can use the computer after them.
+fn explain_undeleted_login(app: &AppHandle) {
+    let title = tr("Zulip could not delete everything");
+    let text = tr(
+        "Some logins may still be on this computer. Zulip will try again the next time it starts.",
+    );
+    dialogs::report(app, title, text);
 }
 
 #[cfg(not(target_os = "linux"))]
