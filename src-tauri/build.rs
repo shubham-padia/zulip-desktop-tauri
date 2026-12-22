@@ -8,7 +8,9 @@ use tauri_build::{AppManifest, Attributes};
 /// an organization. A command that isn't listed is refused.
 const SHELL_COMMANDS: &[&str] = &[
     "activate_organization",
+    "add_organization",
     "change_setting",
+    "find_organization",
     "place_page",
     "send_web_app_event",
     "subscribe",

@@ -61,20 +61,31 @@ impl PageLayout {
 
 /// Loads the page of every organization.
 pub(crate) fn open_all(app: &AppHandle) {
-    let organizations: Vec<Organization> = app
+    let organization_ids = app
         .state::<AppState>()
-        .read(|state| state.organizations().iter().cloned().collect());
-    for organization in &organizations {
-        if let Err(error) = open(app, organization) {
-            log::error!("Could not open the page of {}: {error}", organization.url);
-        }
+        .read(|state| state.organizations().ids());
+    for organization_id in organization_ids {
+        open(app, organization_id);
     }
 }
 
-/// Loads the page of an organization, without showing it yet.
+/// Loads the page of an organization, and shows it if it is the active one.
 ///
 /// On Windows, this deadlocks if the event loop waits for it.
-fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
+pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
+    let organization = app
+        .state::<AppState>()
+        .read(|state| state.organizations().get(organization_id).cloned());
+    let Some(organization) = organization else {
+        return;
+    };
+    if let Err(error) = add_webview(app, &organization) {
+        log::error!("Could not open the page of organization {organization_id}: {error}");
+    }
+    lay_out(app);
+}
+
+fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     let Some(window) = shell::window(app) else {
         return Ok(());
     };

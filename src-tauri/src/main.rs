@@ -23,7 +23,7 @@ use log::LevelFilter;
 use tauri::{App, AppHandle, Context, Manager, plugin::TauriPlugin};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
-use zulip_desktop_core::{JsonFileError, State};
+use zulip_desktop_core::{JsonFileError, ServerClient, State};
 
 use crate::{
     app_state::AppState, arguments::Arguments, bridge::PageConnections, links::RecentLinks,
@@ -61,7 +61,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             bridge::show_notification,
             bridge::wait_for_login_token,
             commands::activate_organization,
+            commands::add_organization,
             commands::change_setting,
+            commands::find_organization,
             commands::place_page,
             commands::send_web_app_event,
             commands::subscribe,
@@ -93,6 +95,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(PageConnections::default());
     app.manage(PageLayout::default());
     app.manage(PageNotifications::default());
+    app.manage(ServerClient::new(&platform::user_agent())?);
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
     idle::watch(app.handle());

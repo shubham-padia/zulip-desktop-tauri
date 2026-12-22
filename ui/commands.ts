@@ -4,6 +4,7 @@ import {Channel, invoke} from "@tauri-apps/api/core";
 
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {PageInsets} from "../generated/PageInsets.ts";
+import type {ServerInfo} from "../generated/ServerInfo.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {WebAppEvent} from "../generated/WebAppEvent.ts";
@@ -16,6 +17,15 @@ export async function activate_organization(organization_id: OrganizationId): Pr
     await invoke("activate_organization", {organizationId: organization_id});
 }
 
+// Rejects with a FindOrganizationError.
+export async function find_organization(address: string): Promise<ServerInfo> {
+    return invoke("find_organization", {address});
+}
+
+export async function add_organization(info: ServerInfo): Promise<void> {
+    await invoke("add_organization", {info});
+}
+
 export async function change_setting<Name extends keyof Settings>(
     name: Name,
     value: Settings[Name],
@@ -23,7 +33,7 @@ export async function change_setting<Name extends keyof Settings>(
     await invoke("change_setting", {name, value});
 }
 
-// Every command that can fail rejects with this.
+// The other commands that can fail reject with this.
 export type {StateError} from "../generated/StateError.ts";
 
 export async function place_page(insets: PageInsets | null): Promise<void> {

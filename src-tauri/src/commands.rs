@@ -9,7 +9,9 @@
 
 use serde_json::Value;
 use tauri::{AppHandle, State, ipc::Channel};
-use zulip_desktop_core::{OrganizationId, Snapshot, StateError};
+use zulip_desktop_core::{
+    FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError,
+};
 
 use crate::{
     app_state::{self, AppState},
@@ -29,6 +31,23 @@ pub(crate) fn activate_organization(
     organization_id: OrganizationId,
 ) -> Result<(), StateError> {
     app_state::change(&app, |state| state.activate_organization(organization_id))
+}
+
+/// Finds the organization at an address that the user typed.
+#[tauri::command]
+pub(crate) async fn find_organization(
+    client: State<'_, ServerClient>,
+    address: String,
+) -> Result<ServerInfo, FindOrganizationError> {
+    zulip_desktop_core::find_organization(&client, &address).await
+}
+
+/// Adds an organization that `find_organization` found, and shows it.
+#[tauri::command]
+pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result<(), StateError> {
+    let organization_id = app_state::change(&app, |state| state.add_organization(info))?;
+    pages::open(&app, organization_id);
+    Ok(())
 }
 
 #[tauri::command]

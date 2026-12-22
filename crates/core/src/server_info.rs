@@ -1,5 +1,6 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use ts_rs::TS;
 use url::Url;
 
 use crate::ServerUrl;
@@ -9,7 +10,8 @@ use crate::ServerUrl;
 const LONGEST_TEXT: usize = 100;
 
 /// What a server says about an organization, from `GET /api/v1/server_settings`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, TS)]
+#[ts(export)]
 pub struct ServerInfo {
     /// The canonical address, which can differ from the one that was asked.
     pub url: ServerUrl,
