@@ -270,6 +270,10 @@ test.each<[FindOrganizationError, string]>([
         "proxy_unsupported",
         "Zulip can't use your proxy settings, so it didn't connect. Change them in the network settings.",
     ],
+    [
+        "unusable_enterprise_config",
+        "The file global_config.json is damaged, so Zulip didn't connect. Ask your administrator to repair it, and then restart Zulip.",
+    ],
     ["invalid_address", "Enter an address such as your-org.zulipchat.com."],
     [
         {not_found: "https://b.test"},

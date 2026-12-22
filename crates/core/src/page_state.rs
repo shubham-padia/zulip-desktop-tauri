@@ -41,6 +41,8 @@ pub enum ConnectionProblem {
     InvalidCertificate(CertificateProblem),
     /// The app can't use the proxy that it started with, so it doesn't try.
     ProxyUnsupported,
+    /// The file of the administrator can't be read, and it could choose a proxy.
+    UnusableEnterpriseConfig,
 }
 
 /// What is wrong with the certificate of a server.

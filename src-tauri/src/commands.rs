@@ -46,9 +46,13 @@ pub(crate) fn activate_organization(
 /// Finds the organization at an address that the user typed.
 #[tauri::command]
 pub(crate) async fn find_organization(
+    state: State<'_, AppState>,
     client: State<'_, ServerClient>,
     address: String,
 ) -> Result<ServerInfo, FindOrganizationError> {
+    if state.read(zulip_desktop_core::State::has_unusable_enterprise_config) {
+        return Err(FindOrganizationError::UnusableEnterpriseConfig);
+    }
     zulip_desktop_core::find_organization(&client, &address).await
 }
 

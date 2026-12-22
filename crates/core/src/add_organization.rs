@@ -14,6 +14,8 @@ pub enum FindOrganizationError {
     InvalidAddress,
     #[error("the app can't use the proxy settings for its own requests")]
     ProxyUnsupported,
+    #[error("the file of the administrator can't be read")]
+    UnusableEnterpriseConfig,
     #[error("there is no organization at {0}")]
     NotFound(ServerUrl),
     #[error("the certificate of {0} is not valid")]

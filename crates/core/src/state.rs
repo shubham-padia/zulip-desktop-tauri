@@ -243,7 +243,11 @@ impl State {
                         page.connection()
                     } else {
                         Connection::Failed {
-                            problem: ConnectionProblem::ProxyUnsupported,
+                            problem: if self.enterprise.is_unusable {
+                                ConnectionProblem::UnusableEnterpriseConfig
+                            } else {
+                                ConnectionProblem::ProxyUnsupported
+                            },
                             next_attempt: None,
                         }
                     },
@@ -1211,6 +1215,7 @@ mod tests {
     #[test]
     fn a_damaged_enterprise_config_does_not_stop_the_app() {
         let fixture = Fixture::new();
+        fixture.load().add_organization(info("a.test")).unwrap();
         fs::write(&fixture.folders.enterprise_config, "{").unwrap();
 
         let state = fixture.load();
@@ -1219,6 +1224,13 @@ mod tests {
         // file could have chosen.
         assert!(state.has_unusable_enterprise_config());
         assert_eq!(state.proxy(), Err(ProxyProblem::NoUsableServer));
+        assert_eq!(
+            state.snapshot().organizations[0].connection,
+            Connection::Failed {
+                problem: ConnectionProblem::UnusableEnterpriseConfig,
+                next_attempt: None,
+            }
+        );
         assert!(!state.settings().settings.update_automatically);
     }
 

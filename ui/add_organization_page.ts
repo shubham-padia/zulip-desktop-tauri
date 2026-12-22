@@ -6,10 +6,11 @@ import {live} from "lit-html/directives/live.js";
 
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
+import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {open_settings, run} from "./actions.ts";
 import * as commands from "./commands.ts";
-import {is_command_error, save_error_text} from "./errors.ts";
+import {is_command_error, save_error_text, unusable_enterprise_config_text} from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
 import {icon} from "./icons.ts";
 import {display_url, organization_icon} from "./organization.ts";
@@ -30,6 +31,8 @@ type Status =
 
 let address = "";
 let status: Status = {type: "typing"};
+// Whether an administrator chose the proxy.
+let is_proxy_locked = false;
 let lookup_timer: ReturnType<typeof setTimeout> | undefined;
 // An answer counts only if nothing happened since the question.
 let last_question = 0;
@@ -46,7 +49,8 @@ function set_status(new_status: Status): number {
     return last_question;
 }
 
-export function add_organization_page(organizations: OrganizationSnapshot[]): TemplateResult {
+export function add_organization_page({organizations, settings}: Snapshot): TemplateResult {
+    is_proxy_locked = settings.locked.includes("proxy_mode");
     const is_first = organizations.length === 0;
     const is_connecting = status.type === "connecting";
     const has_failed = status.type === "failed";
@@ -317,12 +321,20 @@ function explain(error: unknown): Problem {
             };
         }
     }
+    if (error === "unusable_enterprise_config") {
+        return {text: unusable_enterprise_config_text()};
+    }
     if (error === "proxy_unsupported") {
         return {
-            text: $t({
-                defaultMessage:
-                    "Zulip can't use your proxy settings, so it didn't connect. Change them in the network settings.",
-            }),
+            text: is_proxy_locked
+                ? $t({
+                      defaultMessage:
+                          "Zulip can't use the proxy that your administrator chose, so it didn't connect.",
+                  })
+                : $t({
+                      defaultMessage:
+                          "Zulip can't use your proxy settings, so it didn't connect. Change them in the network settings.",
+                  }),
         };
     }
     return {text: $t({defaultMessage: "Enter an address such as your-org.zulipchat.com."})};

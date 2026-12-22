@@ -18,6 +18,7 @@ import {
     follow_loading,
     loading_page,
     proxy_problem_page,
+    unusable_enterprise_config_page,
     usual_loading_time_left,
 } from "./connection_page.ts";
 import {notice} from "./notice.ts";
@@ -133,13 +134,13 @@ function show_theme({settings}: Snapshot): void {
 }
 
 function page(snapshot: Snapshot): unknown {
-    const {organizations, view} = snapshot;
+    const {view} = snapshot;
     const active = active_organization(snapshot);
     if (view === "settings") {
         return settings_page(snapshot);
     }
     if (view === "add_organization" || active === undefined) {
-        return add_organization_page(organizations);
+        return add_organization_page(snapshot);
     }
     // Another organization gets new elements, so that its loading page also
     // appears only after a moment.
@@ -157,6 +158,9 @@ function organization_page(organization: OrganizationSnapshot, snapshot: Snapsho
     }
     if (connection.type === "failed") {
         const {problem, next_attempt} = connection;
+        if (problem === "unusable_enterprise_config") {
+            return unusable_enterprise_config_page(organization);
+        }
         if (problem === "proxy_unsupported") {
             return proxy_problem_page(organization, snapshot);
         }
