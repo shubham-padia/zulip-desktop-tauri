@@ -128,6 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::is_custom_css_file_missing,
             commands::list_languages,
             commands::list_spelling_languages,
+            commands::move_organization,
             commands::open_organization_menu,
             commands::open_organization_settings,
             commands::place_page,

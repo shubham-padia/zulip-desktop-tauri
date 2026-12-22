@@ -29,6 +29,8 @@ element.className = "rail";
 let below: OrganizationId[] = [];
 let shown_organization_id: OrganizationId | null = null;
 let last_snapshot: Snapshot | undefined;
+// What a screen reader says after an organization has moved.
+let announcement = "";
 
 export function initialize_rail(): HTMLElement {
     new ResizeObserver(update_below).observe(element);
@@ -36,12 +38,17 @@ export function initialize_rail(): HTMLElement {
 }
 
 export function render_rail(snapshot: Snapshot): void {
+    if (last_snapshot !== undefined) {
+        announcement = describe_move(last_snapshot, snapshot) ?? announcement;
+    }
     last_snapshot = snapshot;
     element.ariaLabel = $t({defaultMessage: "Organizations"});
     const {active_organization_id, view, settings} = snapshot;
     element.hidden = !settings.settings.show_sidebar;
     element.classList.toggle("is-offline", !navigator.onLine);
-    render(rail_template(snapshot), element);
+    keep_focus(() => {
+        render(rail_template(snapshot), element);
+    });
     update_below();
     const current_id = view === "organization" ? active_organization_id : null;
     if (current_id !== shown_organization_id) {
@@ -51,6 +58,46 @@ export function render_rail(snapshot: Snapshot): void {
         element.querySelector('.org[aria-current="page"]')?.scrollIntoView({block: "nearest"});
         update_below();
     }
+}
+
+// A button that moves in the list loses the focus.
+function keep_focus(change: () => void): void {
+    const focused = document.hasFocus() ? document.activeElement : null;
+    change();
+    if (
+        focused instanceof HTMLElement &&
+        focused !== document.activeElement &&
+        element.contains(focused)
+    ) {
+        focused.focus();
+    }
+}
+
+// The user can also move an organization with its menu, so this can't be where
+// the shell asks for it. Returns null if none has moved.
+function describe_move(
+    old_snapshot: Snapshot,
+    {organizations, moved_organization_id}: Snapshot,
+): string | null {
+    const old_ids = old_snapshot.organizations.map(({organization_id}) => organization_id);
+    const new_ids = organizations.map(({organization_id}) => organization_id);
+    const has_new_order =
+        old_ids.every((organization_id) => new_ids.includes(organization_id)) &&
+        old_ids.some((organization_id, index) => organization_id !== new_ids[index]);
+    const moved = organizations.find(
+        ({organization_id}) => organization_id === moved_organization_id,
+    );
+    if (!has_new_order || moved === undefined) {
+        return null;
+    }
+    return $t(
+        {defaultMessage: "{name}: position {position, number} of {total, number}"},
+        {
+            name: moved.name,
+            position: organizations.indexOf(moved) + 1,
+            total: organizations.length,
+        },
+    );
 }
 
 // This needs the layout, so it runs after the list is drawn.
@@ -159,7 +206,8 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                     open_settings();
                 },
             })}
-        </div>`;
+        </div>
+        <p class="visually-hidden" aria-live="polite">${announcement}</p>`;
 }
 
 // While the app draws the page, there is nothing to go back in.
@@ -188,6 +236,16 @@ function organization_button(
         @click=${() => {
             run(commands.activate_organization(organization_id));
         }}
+        @keydown=${(event: KeyboardEvent) => {
+            const step = step_of_key(event);
+            if (step === null) {
+                return;
+            }
+            event.preventDefault();
+            // This list can be older than the last press of the key, so the app
+            // works out the position.
+            run(commands.move_organization(organization_id, step));
+        }}
         @contextmenu=${(event: MouseEvent) => {
             event.preventDefault();
             run(commands.open_organization_menu(organization_id, menu_position(event)));
@@ -200,6 +258,17 @@ function organization_button(
                 : nothing
         }<span class="org-shortcut">${digit === null ? "" : shown_shortcut(digit)}</span>
     </button>`;
+}
+
+// Alt with an arrow moves the organization that has the focus.
+function step_of_key({key, altKey, ctrlKey, metaKey, shiftKey}: KeyboardEvent): 1 | -1 | null {
+    if (!altKey || ctrlKey || metaKey || shiftKey) {
+        return null;
+    }
+    if (key === "ArrowUp") {
+        return -1;
+    }
+    return key === "ArrowDown" ? 1 : null;
 }
 
 // The menu opens at the mouse pointer, unless the user pressed a key. WebKitGTK

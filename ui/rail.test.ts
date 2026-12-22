@@ -82,6 +82,69 @@ test("a click activates an organization", () => {
     expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-b");
 });
 
+function press_with_alt(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", {
+        key,
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+    });
+    document.activeElement!.dispatchEvent(event);
+    return event;
+}
+
+test("Alt with an arrow moves the organization that has the focus", () => {
+    const c = example_organization("c");
+    shell.show(example_snapshot(a, b, c));
+    button("b").focus();
+
+    expect(press_with_alt("ArrowUp").defaultPrevented).toBe(true);
+    expect(commands.move_organization).toHaveBeenLastCalledWith("id-of-b", -1);
+    vi.clearAllMocks();
+
+    // The new list can come later than the next press.
+    press_with_alt("ArrowDown");
+    press_with_alt("ArrowDown");
+    expect(vi.mocked(commands.move_organization).mock.calls).toEqual([
+        ["id-of-b", 1],
+        ["id-of-b", 1],
+    ]);
+    vi.clearAllMocks();
+
+    press_with_alt("ArrowUp", {shiftKey: true});
+    press_with_alt("ArrowUp", {altKey: false});
+    press_with_alt("ArrowLeft");
+    expect(commands.move_organization).not.toHaveBeenCalled();
+});
+
+test("an organization that moves keeps the focus and tells its position", () => {
+    const c = example_organization("c");
+    const announcement = '.rail [aria-live="polite"]';
+    shell.show(example_snapshot(a, b, c));
+    expect(text(announcement)).toBe("");
+
+    for (const [moved, order, position] of [
+        [a, [b, a, c], 2],
+        [a, [b, c, a], 3],
+        [b, [c, b, a], 2],
+        [a, [a, c, b], 1],
+    ] as const) {
+        button(moved.name).focus();
+        shell.show({
+            ...example_snapshot(...order),
+            moved_organization_id: moved.organization_id,
+        });
+
+        expect(document.activeElement).toBe(button(moved.name));
+        expect(text(announcement)).toBe(`${moved.name}: position ${position} of 3`);
+    }
+
+    // Another one is gone, so this isn't a move.
+    shell.show({...example_snapshot(a, b), moved_organization_id: b.organization_id});
+    expect(text(announcement)).toBe("a: position 1 of 3");
+});
+
 test("a right-click opens the menu of an organization at the mouse pointer", () => {
     const event = new MouseEvent("contextmenu", {
         bubbles: true,

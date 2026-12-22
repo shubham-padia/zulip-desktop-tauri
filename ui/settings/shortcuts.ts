@@ -62,6 +62,11 @@ function organization_shortcuts(): Shortcut[] {
             macos: ["⇧", "⌘", "C"],
             other: ["Ctrl", "Shift", "C"],
         },
+        {
+            name: $t({defaultMessage: "Move an organization up or down"}),
+            macos: ["⌥", "↑ ↓"],
+            other: ["Alt", "↑ ↓"],
+        },
     ];
 }
 

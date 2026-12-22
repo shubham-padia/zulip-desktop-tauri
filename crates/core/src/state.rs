@@ -57,6 +57,7 @@ pub struct State {
     update: UpdateStatus,
     /// The one that the app uses until it stops.
     proxy: Proxy,
+    moved_organization_id: Option<OrganizationId>,
     unimported_organizations_folder: Option<PathBuf>,
     unimported_settings_folder: Option<PathBuf>,
     view: View,
@@ -92,6 +93,8 @@ pub enum WindowContent<'state> {
 pub struct Snapshot {
     pub organizations: Vec<OrganizationSnapshot>,
     pub active_organization_id: Option<OrganizationId>,
+    /// The one that the user moved last, for a screen reader to say where it is.
+    pub moved_organization_id: Option<OrganizationId>,
     pub settings: EffectiveSettings,
     pub app_version: String,
     pub updated_by_package_manager: bool,
@@ -203,6 +206,7 @@ impl State {
             relocated: HashSet::new(),
             update: UpdateStatus::default(),
             proxy: Proxy::System,
+            moved_organization_id: None,
             unimported_organizations_folder: None,
             unimported_settings_folder: None,
             view: View::default(),
@@ -261,6 +265,7 @@ impl State {
         Snapshot {
             organizations,
             active_organization_id: self.saved.active_organization_id,
+            moved_organization_id: self.moved_organization_id,
             settings,
             app_version: self.app.version.clone(),
             updated_by_package_manager: self.app.updated_by_package_manager,
@@ -443,6 +448,7 @@ impl State {
         // Saving nothing would hide that an earlier change could not be saved.
         if saved.organizations.move_to(organization_id, position) {
             self.save_organizations(saved)?;
+            self.moved_organization_id = Some(organization_id);
         }
         Ok(())
     }
@@ -1552,10 +1558,14 @@ mod tests {
         state.show_save_error(Some(SaveError::Failed));
 
         state.move_organization(ids[0], -1).unwrap();
-        assert_eq!(state.snapshot().save_error, Some(SaveError::Failed));
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot.save_error, Some(SaveError::Failed));
+        assert_eq!(snapshot.moved_organization_id, None);
 
         state.move_organization(ids[0], 1).unwrap();
-        assert_eq!(state.snapshot().save_error, None);
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot.save_error, None);
+        assert_eq!(snapshot.moved_organization_id, Some(ids[0]));
     }
 
     #[test]

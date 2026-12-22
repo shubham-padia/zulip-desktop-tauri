@@ -133,7 +133,7 @@ fn move_from_menu(app: &AppHandle, organization_id: OrganizationId, step_count: 
 }
 
 /// Moves an organization down the list, or up if the number is negative.
-fn move_by(
+pub(crate) fn move_by(
     app: &AppHandle,
     organization_id: OrganizationId,
     step_count: isize,

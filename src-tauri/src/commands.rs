@@ -70,6 +70,15 @@ pub(crate) fn focus_page(app: AppHandle) {
     pages::focus(&app);
 }
 
+#[tauri::command]
+pub(crate) fn move_organization(
+    app: AppHandle,
+    organization_id: OrganizationId,
+    step_count: isize,
+) -> Result<(), StateError> {
+    organization_menu::move_by(&app, organization_id, step_count)
+}
+
 /// Removes an organization, if the user confirms that.
 #[tauri::command]
 pub(crate) fn disconnect_organization(app: AppHandle, organization_id: OrganizationId) {
