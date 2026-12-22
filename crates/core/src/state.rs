@@ -6,6 +6,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
+use url::Url;
 
 use crate::{
     EffectiveSettings, ElectronImport, EnterpriseConfig, ImportRecord, JsonFile, JsonFileError,
@@ -33,6 +34,29 @@ pub struct State {
     saved: SavedOrganizations,
     settings: SavedSettings,
     enterprise: EnterpriseConfig,
+}
+
+/// A change to what the app shows for an organization.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OrganizationUpdate {
+    /// What its server says.
+    Info(ServerInfo),
+    /// The new name, from its page.
+    Name(String),
+    /// The new icon, from its page.
+    IconUrl(Url),
+}
+
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
+pub enum StateError {
+    #[error("this organization has already been added")]
+    AlreadyAdded(OrganizationId),
+    #[error("there is no such organization")]
+    UnknownOrganization,
+    #[error("the system administrator manages this")]
+    Managed,
+    #[error("the change could not be saved: {0}")]
+    NotSaved(#[from] SaveError),
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
@@ -89,15 +113,101 @@ impl State {
         self.saved.active_organization_id
     }
 
+    /// Adds an organization and makes it the active one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the list has this address, or can't be saved.
+    pub fn add_organization(&mut self, info: ServerInfo) -> Result<OrganizationId, StateError> {
+        let mut saved = self.saved.clone();
+        if let Some(existing) = saved.organizations.with_url(&info.url) {
+            return Err(StateError::AlreadyAdded(existing.organization_id));
+        }
+        let organization_id = saved.organizations.add(info);
+        saved.active_organization_id = Some(organization_id);
+        self.save_organizations(saved)?;
+        Ok(organization_id)
+    }
+
+    /// Removes an organization. If it was the active one, the one that takes
+    /// its place in the list becomes active, or the last one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an administrator added it, or the list can't be saved.
+    pub fn remove_organization(
+        &mut self,
+        organization_id: OrganizationId,
+    ) -> Result<(), StateError> {
+        let organization = self
+            .organizations()
+            .get(organization_id)
+            .ok_or(StateError::UnknownOrganization)?;
+        if self.enterprise.is_preset(&organization.url) {
+            return Err(StateError::Managed);
+        }
+
+        let mut saved = self.saved.clone();
+        let position = saved.organizations.position(organization_id);
+        saved.organizations.remove(organization_id);
+        if saved.active_organization_id == Some(organization_id) {
+            saved.active_organization_id = position
+                .and_then(|position| saved.organizations.id_at(position))
+                .or_else(|| saved.organizations.previous(None));
+        }
+        self.save_organizations(saved)?;
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Returns an error if there is no such organization.
+    pub fn activate_organization(
+        &mut self,
+        organization_id: OrganizationId,
+    ) -> Result<(), StateError> {
+        let mut saved = self.saved.clone();
+        saved
+            .organizations
+            .get(organization_id)
+            .ok_or(StateError::UnknownOrganization)?;
+        saved.active_organization_id = Some(organization_id);
+        self.keep_organizations(saved);
+        Ok(())
+    }
+
+    /// What a page says isn't saved until something else is. A page could say
+    /// it all the time, and the app asks the server again when it starts.
+    pub fn update_organization(
+        &mut self,
+        organization_id: OrganizationId,
+        update: OrganizationUpdate,
+    ) {
+        let organizations = &mut self.saved.organizations;
+        match update {
+            OrganizationUpdate::Info(info) => {
+                let mut saved = self.saved.clone();
+                saved.organizations.refresh(organization_id, info);
+                self.keep_organizations(saved);
+            }
+            OrganizationUpdate::Name(name) => {
+                organizations.rename(organization_id, &name);
+            }
+            OrganizationUpdate::IconUrl(url) => {
+                organizations.set_icon_url(organization_id, url);
+            }
+        }
+    }
+
     /// Saves a change that the user asked for. If that fails, nothing changes,
     /// so that the user doesn't rely on something that is gone after a restart.
-    fn save_organizations(&mut self, saved: SavedOrganizations) -> Result<(), SaveError> {
+    fn save_organizations(&mut self, saved: SavedOrganizations) -> Result<(), StateError> {
         save(&self.organizations_file, &saved)?;
         self.saved = saved;
         Ok(())
     }
 
-    fn save_settings(&mut self, settings: SavedSettings) -> Result<(), SaveError> {
+    fn save_settings(&mut self, settings: SavedSettings) -> Result<(), StateError> {
         save(&self.settings_file, &settings)?;
         self.settings = settings;
         Ok(())
@@ -248,7 +358,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::Settings;
+    use crate::{ServerUrl, Settings};
 
     struct Fixture {
         folder: TempDir,
@@ -270,6 +380,12 @@ mod tests {
             let path = self.folder.path().join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, json.to_string()).unwrap();
+        }
+
+        /// Nothing can be written if a file is in the place of the folder.
+        fn break_config_folder(&self) {
+            fs::remove_dir_all(&self.folders.config).unwrap();
+            fs::write(&self.folders.config, "").unwrap();
         }
 
         fn load(&self) -> State {
@@ -322,7 +438,11 @@ mod tests {
         let domains = json!({"domains": [{"url": "https://a.test", "alias": "A"}]});
         fixture.write("electron/config/domain.json", &domains);
 
-        assert_eq!(names(&fixture.load()), ["A"]);
+        let mut state = fixture.load();
+        assert_eq!(names(&state), ["A"]);
+        let organization_id = state.active_organization_id().unwrap();
+        state.remove_organization(organization_id).unwrap();
+        assert!(fixture.load().organizations().is_empty());
     }
 
     #[test]
@@ -353,6 +473,15 @@ mod tests {
 
             assert_eq!(names(&fixture.load()), ["A"]);
         }
+
+        // Nothing comes back that the user could have removed.
+        let mut state = fixture.load();
+        add(&mut state, &["b.test"]);
+        state
+            .remove_organization(state.organizations().id_at(0).unwrap())
+            .unwrap();
+        fs::write(fixture.folder.path().join("config/import.json"), "{").unwrap();
+        assert_eq!(names(&fixture.load()), ["b.test"]);
     }
 
     #[test]
@@ -386,5 +515,145 @@ mod tests {
         fs::create_dir_all(fixture.folders.config.join("settings.json")).unwrap();
 
         assert!(State::load(&fixture.folders).is_err());
+    }
+
+    fn info(address: &str) -> ServerInfo {
+        ServerInfo {
+            zulip_version: Some("12.0".to_owned()),
+            zulip_feature_level: 450,
+            ..ServerInfo::not_yet_known(ServerUrl::from_user_input(address).unwrap())
+        }
+    }
+
+    fn add(state: &mut State, addresses: &[&str]) -> Vec<OrganizationId> {
+        addresses
+            .iter()
+            .map(|address| state.add_organization(info(address)).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_new_organization_is_active_and_saved() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+
+        let ids = add(&mut state, &["a.test", "b.test"]);
+
+        let loaded = fixture.load();
+        assert_eq!(names(&loaded), ["a.test", "b.test"]);
+        assert_eq!(loaded.active_organization_id(), Some(ids[1]));
+    }
+
+    #[test]
+    fn an_address_is_added_only_once() {
+        let mut state = Fixture::new().load();
+        let ids = add(&mut state, &["a.test"]);
+
+        assert_eq!(
+            state.add_organization(info("a.test")),
+            Err(StateError::AlreadyAdded(ids[0]))
+        );
+        assert_eq!(state.organizations().len(), 1);
+    }
+
+    #[test]
+    fn removing_the_active_organization_activates_the_next() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test", "c.test"]);
+        state.activate_organization(ids[1]).unwrap();
+
+        state.remove_organization(ids[1]).unwrap();
+        assert_eq!(state.active_organization_id(), Some(ids[2]));
+        state.remove_organization(ids[2]).unwrap();
+        assert_eq!(state.active_organization_id(), Some(ids[0]));
+        state.remove_organization(ids[0]).unwrap();
+        assert_eq!(state.active_organization_id(), None);
+
+        assert!(fixture.load().organizations().is_empty());
+        assert_eq!(
+            state.remove_organization(ids[2]),
+            Err(StateError::UnknownOrganization)
+        );
+        assert_eq!(
+            state.activate_organization(ids[2]),
+            Err(StateError::UnknownOrganization)
+        );
+    }
+
+    #[test]
+    fn a_preset_organization_cannot_be_removed() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "global_config.json",
+            &json!({"presetOrganizations": ["a.test"]}),
+        );
+        let mut state = fixture.load();
+        let organization_id = state.organizations().id_at(0).unwrap();
+
+        assert_eq!(
+            state.remove_organization(organization_id),
+            Err(StateError::Managed)
+        );
+        assert_eq!(names(&state), ["a.test"]);
+    }
+
+    #[test]
+    fn what_a_server_says_is_saved() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+        let info = ServerInfo {
+            name: "A".to_owned(),
+            ..ServerInfo::not_yet_known("https://a.test".parse().unwrap())
+        };
+
+        state.update_organization(ids[0], OrganizationUpdate::Info(info));
+
+        assert_eq!(names(&fixture.load()), ["A", "b.test"]);
+    }
+
+    #[test]
+    fn what_a_page_says_is_saved_with_the_next_change() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+
+        state.update_organization(ids[0], OrganizationUpdate::Name("A".to_owned()));
+        assert_eq!(names(&state), ["A", "b.test"]);
+        assert_eq!(names(&fixture.load()), ["a.test", "b.test"]);
+
+        state.activate_organization(ids[0]).unwrap();
+        assert_eq!(names(&fixture.load()), ["A", "b.test"]);
+    }
+
+    #[test]
+    fn the_user_can_switch_even_if_nothing_can_be_saved() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+        fixture.break_config_folder();
+
+        state.activate_organization(ids[0]).unwrap();
+
+        assert_eq!(state.active_organization_id(), Some(ids[0]));
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_saved_is_undone() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let organization_id = state.add_organization(info("a.test")).unwrap();
+        fixture.break_config_folder();
+
+        assert_eq!(
+            state.add_organization(info("b.test")),
+            Err(SaveError::Failed.into())
+        );
+        assert_eq!(
+            state.remove_organization(organization_id),
+            Err(SaveError::Failed.into())
+        );
+        assert_eq!(names(&state), ["a.test"]);
     }
 }
