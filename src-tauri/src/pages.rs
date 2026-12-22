@@ -343,6 +343,18 @@ pub(crate) fn run_script(
         .eval(script)
 }
 
+/// The web app follows this part of its address. Before the user logs in, it
+/// means nothing.
+pub(crate) fn open_web_app_settings(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+) -> tauri::Result<()> {
+    if !is_at_home(app, organization_id) {
+        return Ok(());
+    }
+    run_script(app, organization_id, "location.hash = \"#settings\";")
+}
+
 /// Shows the page of the active organization in its place, and hides the rest.
 /// The shell shows what is wrong with a page that can't be used.
 ///

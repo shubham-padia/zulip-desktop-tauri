@@ -95,6 +95,19 @@ pub(crate) fn open_organization_menu(
     }
 }
 
+/// Shows the settings of an organization, which are in its web app.
+#[tauri::command]
+pub(crate) fn open_organization_settings(
+    app: AppHandle,
+    organization_id: OrganizationId,
+) -> Result<(), StateError> {
+    app_state::change(&app, |state| state.activate_organization(organization_id))?;
+    if let Err(error) = pages::open_web_app_settings(&app, organization_id) {
+        log::error!("Could not open the settings of an organization: {error}");
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn show_view(app: AppHandle, view: View) {
     app_state::change(&app, |state| state.show_view(view));

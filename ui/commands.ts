@@ -53,6 +53,11 @@ export async function retry_connection(organization_id: OrganizationId | null): 
     await invoke("retry_connection", {organizationId: organization_id});
 }
 
+// Opens the settings that belong to the organization, and not to this app.
+export async function open_organization_settings(organization_id: OrganizationId): Promise<void> {
+    await invoke("open_organization_settings", {organizationId: organization_id});
+}
+
 export async function show_view(view: View): Promise<void> {
     await invoke("show_view", {view});
 }
