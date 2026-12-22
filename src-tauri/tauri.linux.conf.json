@@ -4,7 +4,12 @@
         "category": "SocialNetworking",
         "linux": {
             "deb": {
-                "depends": ["ca-certificates", "libxss1", "xdg-utils"]
+                "depends": [
+                    "ca-certificates",
+                    "libwebkit2gtk-4.1-0 (>= 2.42)",
+                    "libxss1",
+                    "xdg-utils"
+                ]
             }
         }
     }
