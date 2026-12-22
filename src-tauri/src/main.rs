@@ -26,6 +26,7 @@ mod platform;
 mod shell;
 mod sounds;
 mod unsaved;
+mod window_place;
 
 use std::{env, error::Error};
 
@@ -46,6 +47,7 @@ use crate::{
     notifications::PageNotifications,
     pages::PageLayout,
     unsaved::UnsavedChange,
+    window_place::SavedPlace,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -143,6 +145,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(PageLayout::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());
+    app.manage(SavedPlace::load(app.handle(), &folders)?);
     app.manage(ServerClient::new(&platform::user_agent())?);
     // A dialog can come before the first update of everything.
     i18n::update(app.handle());
