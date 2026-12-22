@@ -13,6 +13,7 @@ export function is_command_error(error: unknown): error is CommandError {
     if (typeof error === "string") {
         return [
             "invalid_address",
+            "no_certificates",
             "proxy_unsupported",
             "unusable_enterprise_config",
             "unknown_organization",

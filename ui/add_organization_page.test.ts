@@ -274,6 +274,10 @@ test.each<[FindOrganizationError, string]>([
         "unusable_enterprise_config",
         "The file global_config.json is damaged, so Zulip didn't connect. Ask your administrator to repair it, and then restart Zulip.",
     ],
+    [
+        "no_certificates",
+        "This computer has no certificates, so Zulip didn't connect. Install the package ca-certificates, and then restart Zulip.",
+    ],
     ["invalid_address", "Enter an address such as your-org.zulipchat.com."],
     [
         {not_found: "https://b.test"},

@@ -16,6 +16,8 @@ pub enum FindOrganizationError {
     ProxyUnsupported,
     #[error("the file of the administrator can't be read")]
     UnusableEnterpriseConfig,
+    #[error("the system has no certificates to check a server with")]
+    NoCertificates,
     #[error("there is no organization at {0}")]
     NotFound(ServerUrl),
     #[error("the certificate of {0} is not valid")]
@@ -41,7 +43,8 @@ pub async fn find_organization(
             log::warn!("Could not find an organization: {error}");
             match error {
                 ServerError::UnsupportedProxy => FindOrganizationError::ProxyUnsupported,
-                ServerError::NoCertificates | ServerError::InvalidCertificate(..) => {
+                ServerError::NoCertificates => FindOrganizationError::NoCertificates,
+                ServerError::InvalidCertificate(..) => {
                     FindOrganizationError::InvalidCertificate(url)
                 }
                 ServerError::Unreachable(_)
