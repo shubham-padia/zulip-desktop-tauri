@@ -23,6 +23,7 @@
         "test": "vitest"
     },
     "dependencies": {
+        "@formatjs/intl": "^6.2.3",
         "@tauri-apps/api": "^2.13.0"
     },
     "devDependencies": {
@@ -33,6 +34,7 @@
         "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "eslint-import-resolver-typescript": "^4.4.6",
+        "eslint-plugin-formatjs": "^8.6.1",
         "eslint-plugin-import-x": "^4.20.4",
         "eslint-plugin-promise": "^7.3.0",
         "eslint-plugin-unicorn": "^81.0.2",
