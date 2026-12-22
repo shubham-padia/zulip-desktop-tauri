@@ -1,33 +1,21 @@
 // @vitest-environment jsdom
-import {beforeEach, expect, test, vi} from "vitest";
-
-import type {Snapshot} from "../generated/Snapshot.ts";
+import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {initialize} from "./shell.ts";
+import {button, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
-let on_resize: () => void;
-let render: (snapshot: Snapshot) => void;
+let shell: Awaited<ReturnType<typeof start_shell>>;
 
-beforeEach(async () => {
-    // jsdom doesn't lay out pages.
-    vi.stubGlobal(
-        "ResizeObserver",
-        class {
-            observe = vi.fn();
+beforeAll(async () => {
+    shell = await start_shell();
+});
 
-            constructor(callback: () => void) {
-                on_resize = callback;
-            }
-        },
-    );
-    document.body.innerHTML = '<nav id="organizations"></nav><main id="page"></main>';
-    await initialize();
-    [render] = vi.mocked(commands.subscribe).mock.lastCall!;
-    render(example_snapshot(example_organization("a"), example_organization("b")));
+beforeEach(() => {
+    shell.show(example_snapshot(example_organization("a"), example_organization("b")));
+    vi.clearAllMocks();
 });
 
 test("the active organization is marked", () => {
@@ -38,17 +26,16 @@ test("the active organization is marked", () => {
 });
 
 test("the focus stays where it is when something changes", () => {
-    const button = document.querySelectorAll("button")[1]!;
-    button.focus();
+    button("b").focus();
 
-    render(example_snapshot(example_organization("c"), example_organization("b")));
+    shell.show(example_snapshot(example_organization("c"), example_organization("b")));
 
-    expect(document.querySelector("#organizations")!.textContent).toBe("cb");
-    expect(document.activeElement).toBe(button);
+    expect(text("#organizations")).toBe("cb");
+    expect(document.activeElement).toBe(button("b"));
 });
 
 test("a click activates an organization", () => {
-    document.querySelectorAll("button")[1]!.click();
+    button("b").click();
 
     expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-b");
 });
@@ -58,7 +45,7 @@ test("the page of an organization covers its place in the window", () => {
     page.getBoundingClientRect = () =>
         new DOMRect(60, 30, window.innerWidth - 60, window.innerHeight - 30);
 
-    on_resize();
+    shell.resize();
 
     expect(commands.place_page).toHaveBeenCalledExactlyOnceWith({
         top: 30,

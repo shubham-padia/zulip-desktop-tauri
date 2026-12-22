@@ -1,0 +1,56 @@
+// Runs the shell in a test. The test has to mock ./commands.ts.
+
+import {vi} from "vitest";
+
+import type {Snapshot} from "../generated/Snapshot.ts";
+
+import * as commands from "./commands.ts";
+import {initialize} from "./shell.ts";
+
+type TestShell = {
+    show: (snapshot: Snapshot) => void;
+    // What happens when the size of something changes.
+    resize: () => void;
+};
+
+export async function start_shell(): Promise<TestShell> {
+    // jsdom doesn't lay out pages.
+    const resize_callbacks: (() => void)[] = [];
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe = vi.fn();
+            disconnect = vi.fn();
+
+            constructor(callback: () => void) {
+                resize_callbacks.push(callback);
+            }
+        },
+    );
+    document.body.innerHTML = '<nav id="organizations"></nav><main id="page"></main>';
+    await initialize();
+    const [show] = vi.mocked(commands.subscribe).mock.lastCall!;
+    return {
+        show,
+        resize() {
+            for (const callback of resize_callbacks) {
+                callback();
+            }
+        },
+    };
+}
+
+export function button(name: string): HTMLButtonElement {
+    const found = [...document.querySelectorAll("button")].find(
+        (each) => (each.ariaLabel ?? each.textContent).trim() === name,
+    );
+    if (found === undefined) {
+        throw new Error(`There is no button ${name}`);
+    }
+    return found;
+}
+
+export function text(selector: string): string | undefined {
+    const content = document.querySelector(selector)?.textContent;
+    return content === undefined ? undefined : content.replaceAll(/\s+/g, " ").trim();
+}
