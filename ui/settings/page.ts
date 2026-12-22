@@ -14,12 +14,18 @@ import {redraw} from "../redraw.ts";
 
 import {general_section} from "./general.ts";
 import {settings_icon} from "./icons.ts";
+import {notifications_section} from "./notifications.ts";
 import {organizations_section} from "./organizations.ts";
 import type {Group, Section} from "./rows.ts";
 import {settings_state, show_section} from "./state.ts";
 
 function all_sections(snapshot: Snapshot): Section[] {
-    return [general_section(snapshot.settings), organizations_section(snapshot)];
+    const {settings} = snapshot;
+    return [
+        general_section(settings),
+        notifications_section(settings),
+        organizations_section(snapshot),
+    ];
 }
 
 export function settings_page(snapshot: Snapshot): TemplateResult {
@@ -169,7 +175,7 @@ function matching_sections(sections: Section[], query: string): Section[] {
         .map((section) => ({
             ...section,
             groups: section.groups
-                .map((group) => ({
+                .map(({note: _, ...group}) => ({
                     ...group,
                     rows: group.rows.filter(({label, search_text = ""}) => {
                         const text = [label, search_text, group.title, section.name]
@@ -187,9 +193,10 @@ function section_content({groups}: Section): TemplateResult {
     return html`<section>${groups.map((group) => group_content(group))}</section>`;
 }
 
-function group_content({title, rows}: Group): TemplateResult {
+function group_content({title, is_title_hidden = false, rows, note}: Group): TemplateResult {
     return html`<div class="settings-group" role="group" aria-label=${title}>
-        <h3>${title}</h3>
-        ${rows.map(({content}) => content)}
+        ${is_title_hidden ? nothing : html`<h3>${title}</h3>`}${rows.map(
+            ({content}) => content,
+        )}${note === undefined ? nothing : html`<p class="note">${note}</p>`}
     </div>`;
 }

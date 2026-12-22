@@ -64,7 +64,7 @@ test("the arrow keys move between the sections", () => {
     button("General").focus();
 
     press("ArrowDown");
-    expect(document.activeElement).toBe(button("Organizations"));
+    expect(document.activeElement).toBe(button("Notifications"));
 
     press("ArrowUp");
     expect(document.activeElement).toBe(button("General"));
@@ -145,6 +145,22 @@ test("a checkbox of the administrator can't be changed", () => {
     expect(checkbox("start_at_login").checked).toBe(true);
     expect(checkbox("start_at_login").disabled).toBe(true);
     expect(text("#setting-start_at_login-lock")).toBe("Set by your administrator");
+});
+
+test("do not disturb decides about the alerts", () => {
+    show_section("notifications");
+    shell.show(settings({do_not_disturb: true, show_notifications: true, mute_sounds: false}));
+
+    expect(checkbox("show_notifications").checked).toBe(false);
+    expect(checkbox("show_notifications").disabled).toBe(true);
+    expect(checkbox("mute_sounds").checked).toBe(true);
+    expect(text("#setting-mute_sounds-hint")).toBe("Set by Do not disturb.");
+    expect(checkbox("show_unread_badge").disabled).toBe(false);
+
+    // Then the administrator is the reason.
+    shell.show(settings({do_not_disturb: true}, ["mute_sounds"]));
+    expect(text("#setting-mute_sounds-lock")).toBe("Set by your administrator");
+    expect(document.querySelector("#setting-mute_sounds-hint")).toBeNull();
 });
 
 test("a change that fails is undone on the page", async () => {

@@ -9,7 +9,7 @@ import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {run} from "./actions.ts";
+import {change_setting, run} from "./actions.ts";
 import {focus_address} from "./add_organization_page.ts";
 import * as commands from "./commands.ts";
 import {type ConnectionMark, connection_mark} from "./connection.ts";
@@ -85,11 +85,12 @@ function count_below(): boolean {
 }
 
 function rail_template(snapshot: Snapshot): TemplateResult {
-    const {organizations, active_organization_id, view} = snapshot;
+    const {organizations, active_organization_id, settings, view} = snapshot;
     const current_id = view === "organization" ? active_organization_id : null;
     const active = organizations.find((each) => each.organization_id === current_id);
     const is_loading =
         active !== undefined && (active.is_loading || active.connection.type === "loading");
+    const {do_not_disturb} = settings.settings;
     const is_adding =
         view === "add_organization" || (view === "organization" && active === undefined);
 
@@ -120,6 +121,17 @@ function rail_template(snapshot: Snapshot): TemplateResult {
             },
         })}
         <div class="rail-tools">
+            ${tool_button({
+                icon_name: do_not_disturb ? "mute" : "inherit",
+                label: $t({defaultMessage: "Do not disturb"}),
+                is_pressed: do_not_disturb,
+                is_disabled: settings.locked.includes("do_not_disturb"),
+                on_click() {
+                    change_setting("do_not_disturb", !do_not_disturb);
+                    // The user goes on typing, as after the next two buttons.
+                    run(commands.focus_page());
+                },
+            })}
             ${tool_button({
                 icon_name: "rotate-cw",
                 label: is_loading
@@ -285,6 +297,7 @@ function tool_button({
     is_spinning = false,
     is_disabled = false,
     is_current = false,
+    is_pressed,
 }: {
     icon_name: IconName;
     label: string;
@@ -292,6 +305,7 @@ function tool_button({
     is_spinning?: boolean;
     is_disabled?: boolean;
     is_current?: boolean;
+    is_pressed?: boolean;
 }): TemplateResult {
     return html`<button
         type="button"
@@ -300,6 +314,7 @@ function tool_button({
         aria-label=${label}
         aria-current=${ifDefined(is_current ? "page" : undefined)}
         aria-disabled=${ifDefined(is_disabled ? "true" : undefined)}
+        aria-pressed=${ifDefined(is_pressed)}
         @click=${() => {
             if (!is_disabled) {
                 on_click();

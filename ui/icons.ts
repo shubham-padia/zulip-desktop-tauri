@@ -7,8 +7,10 @@ export type IconName =
     | "close"
     | "exclamation-circle"
     | "gear"
+    | "inherit"
     | "loader-circle"
     | "log-in"
+    | "mute"
     | "plus"
     | "rotate-cw";
 
