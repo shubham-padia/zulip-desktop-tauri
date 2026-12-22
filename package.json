@@ -24,7 +24,8 @@
     },
     "dependencies": {
         "@formatjs/intl": "^6.2.3",
-        "@tauri-apps/api": "^2.13.0"
+        "@tauri-apps/api": "^2.13.0",
+        "lit-html": "^3.3.3"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
