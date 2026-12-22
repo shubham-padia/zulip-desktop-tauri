@@ -6,6 +6,10 @@
 //   node tools/release.ts collect BUNDLE_FOLDER ARCHITECTURE OUTPUT_FOLDER
 //   node tools/release.ts sign RELEASE_FOLDER
 //   node tools/release.ts write-manifest RELEASE_FOLDER REPOSITORY
+//
+// .github/workflows/offer-update.yml runs this:
+//
+//   node tools/release.ts offer MANIFEST FOLDER_OF_LISTS
 
 import {execFileSync} from "node:child_process";
 import * as fs from "node:fs";
@@ -16,6 +20,7 @@ import {javascript_packages, license_document, rust_packages} from "./lib/licens
 import {
     bundle_file_name,
     is_update,
+    lists_to_update,
     read_version,
     release_config,
     update_manifest,
@@ -110,7 +115,39 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
             JSON.stringify(manifest, undefined, 4),
         );
     },
+
+    offer(manifest_file, folder) {
+        const version = listed_version(manifest_file);
+        if (version === undefined) {
+            throw new Error(`${manifest_file} is missing.`);
+        }
+        const file_of = (list: string): string => path.join(folder, `${list}.json`);
+        const lists = lists_to_update(version, {
+            stable: listed_version(file_of("stable")),
+            beta: listed_version(file_of("beta")),
+        });
+        for (const list of lists) {
+            fs.copyFileSync(manifest_file, file_of(list));
+        }
+    },
 };
+
+/** Reads which version a manifest names. */
+function listed_version(file: string): string | undefined {
+    if (!fs.existsSync(file)) {
+        return undefined;
+    }
+    const manifest: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (
+        typeof manifest === "object" &&
+        manifest !== null &&
+        "version" in manifest &&
+        typeof manifest.version === "string"
+    ) {
+        return manifest.version;
+    }
+    throw new Error(`${file} names no version.`);
+}
 
 const [command = "", ...command_arguments] = process.argv.slice(2);
 const run = commands[command];

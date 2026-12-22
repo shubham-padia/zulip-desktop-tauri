@@ -1,6 +1,12 @@
 import {expect, test} from "vitest";
 
-import {bundle_file_name, is_update, release_config, update_manifest} from "./release_files.ts";
+import {
+    bundle_file_name,
+    is_update,
+    lists_to_update,
+    release_config,
+    update_manifest,
+} from "./release_files.ts";
 
 const files = [
     "Zulip_1.2.3_aarch64.app.tar.gz",
@@ -78,4 +84,43 @@ test("the app follows its channel and refuses an old version with a new number",
 
 test("a build without a key never looks for updates", () => {
     expect(release_config("zulip/app", "")).not.toHaveProperty("plugins");
+});
+
+// Publishes versions one after the other, and returns what each list names then.
+function publish(...versions: string[]): {
+    stable: string | undefined;
+    beta: string | undefined;
+} {
+    const listed: ReturnType<typeof publish> = {stable: undefined, beta: undefined};
+    for (const version of versions) {
+        for (const list of lists_to_update(version, listed)) {
+            listed[list] = version;
+        }
+    }
+    return listed;
+}
+
+test("a stable release is offered to everyone", () => {
+    expect(publish("1.2.0")).toEqual({stable: "1.2.0", beta: "1.2.0"});
+    expect(publish("1.9.0", "1.10.0")).toEqual({stable: "1.10.0", beta: "1.10.0"});
+    expect(publish("1.3.0-2", "1.3.0")).toEqual({stable: "1.3.0", beta: "1.3.0"});
+});
+
+test("a beta is offered only to people who chose that", () => {
+    expect(publish("1.2.0", "1.3.0-1")).toEqual({stable: "1.2.0", beta: "1.3.0-1"});
+    expect(publish("1.3.0-9", "1.3.0-10").beta).toBe("1.3.0-10");
+});
+
+test("an older release never replaces a newer one", () => {
+    expect(publish("1.2.0", "1.3.0-1", "1.2.1")).toEqual({stable: "1.2.1", beta: "1.3.0-1"});
+    expect(publish("1.2.1", "1.1.5")).toEqual({stable: "1.2.1", beta: "1.2.1"});
+    expect(publish("1.3.0", "1.3.0-2")).toEqual({stable: "1.3.0", beta: "1.3.0"});
+});
+
+test("a release can be offered again after its files changed", () => {
+    expect(lists_to_update("1.2.0", {stable: "1.2.0", beta: "1.2.0"})).toEqual(["stable", "beta"]);
+});
+
+test("a version with another form is refused", () => {
+    expect(() => publish("1.2.0-beta")).toThrow("1.2.0-beta is not a version");
 });
