@@ -35,6 +35,10 @@ flash_taskbar: boolean, show_tray_icon: boolean, show_sidebar: boolean,
  */
 hide_menu_bar: boolean, start_at_login: boolean, start_minimized: boolean, quit_on_close: boolean, update_automatically: boolean, install_beta_updates: boolean, 
 /**
+ * Mark words that are not spelled correctly.
+ */
+check_spelling: boolean, 
+/**
  * Ask where to save each download.
  */
 ask_where_to_save: boolean, 

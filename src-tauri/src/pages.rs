@@ -14,7 +14,7 @@ use std::{io::ErrorKind, path::PathBuf};
 
 use serde::Deserialize;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Window, Wry, async_runtime,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Webview, Window, Wry, async_runtime,
     utils::config::BackgroundThrottlingPolicy,
     webview::{
         NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
@@ -41,7 +41,7 @@ use crate::{
     links,
     login::Logins,
     notifications::PageNotifications,
-    platform, proxy, shell,
+    platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
 };
 
@@ -349,6 +349,9 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
                     connections::update_page(app, organization_id, |page| {
                         page.page_loaded(content);
                     });
+                    if let Err(error) = spelling::apply(&webview) {
+                        log::error!("Could not turn spelling on or off: {error}");
+                    }
                 }
             }
         })
@@ -387,6 +390,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     })?;
     #[cfg(target_os = "linux")]
     watch_for_crash(&webview, organization_id)?;
+    #[cfg(target_os = "linux")]
+    spelling::choose_languages(&webview)?;
     zoom::apply(&webview, organization_id)?;
     webview.hide()
 }
@@ -461,6 +466,17 @@ pub(crate) fn run_script_in_active(app: &AppHandle, script: &str) -> tauri::Resu
     organization_id.map_or(Ok(()), |organization_id| {
         run_script(app, organization_id, script)
     })
+}
+
+/// An error in one page doesn't keep this from the others.
+pub(crate) fn for_each(app: &AppHandle, act: impl Fn(&Webview) -> tauri::Result<()>) {
+    for webview in app.webviews().values() {
+        if organization_id(webview.label()).is_some()
+            && let Err(error) = act(webview)
+        {
+            log::error!("Could not change {}: {error}", webview.label());
+        }
+    }
 }
 
 /// Shows the page of the active organization in its place, and hides the rest.

@@ -32,6 +32,7 @@ mod proxy;
 mod restart;
 mod shell;
 mod sounds;
+mod spelling;
 mod tray;
 mod unsaved;
 mod window_place;
@@ -59,6 +60,7 @@ use crate::{
     menu::AppMenu,
     notifications::PageNotifications,
     pages::PageLayout,
+    spelling::Spelling,
     tray::Tray,
     unsaved::UnsavedChange,
     window_place::SavedPlace,
@@ -166,6 +168,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(shell::ShownColors::default());
     app.manage(sounds::Sounds::default());
     app.manage(Language::default());
+    app.manage(Spelling::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
@@ -183,6 +186,8 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     if let Err(error) = downloads::delete_unfinished(app.handle()) {
         log::warn!("Could not delete unfinished downloads: {error}");
     }
+    #[cfg(target_os = "macos")]
+    spelling::turn_on_in_system();
     // A dialog can come before the first update of everything.
     i18n::update(app.handle());
     shell::open(app.handle(), arguments)?;

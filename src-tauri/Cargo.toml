@@ -29,6 +29,7 @@ zulip-desktop-core = { path = "../crates/core" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-usernotifications = { version = "0.3.1", default-features = false }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSString", "NSUserDefaults"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19.0"
