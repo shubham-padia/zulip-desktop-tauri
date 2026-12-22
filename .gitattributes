@@ -4,4 +4,5 @@
 *.ico binary
 *.ogg binary
 *.png binary
+*.ttf binary
 /generated/** linguist-generated
