@@ -47,15 +47,19 @@ pub(crate) struct ShownColors(Mutex<Option<bool>>);
 /// The window has no page of its own. The shell is a web view inside it, like
 /// the page of each organization, so that they can be placed side by side.
 pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
+    let starts_hidden = arguments.is_hidden
+        || app
+            .state::<AppState>()
+            .read(|state| state.settings().settings.start_minimized);
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
         .title(title(app))
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
-        .visible(!arguments.is_hidden)
+        .visible(!starts_hidden)
         .focused(!arguments.is_unfocused);
     // The other styles put the web views under the title bar.
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Transparent);
-    let window = window_place::build(app, builder, arguments.is_hidden)?;
+    let window = window_place::build(app, builder, starts_hidden)?;
     let size = window.inner_size()?;
     window.add_child(
         // Without this, it isn't drawn while another app covers the window.
@@ -75,6 +79,11 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     {
         follow_size(app)?;
         watch_for_crash(app)?;
+    }
+    // The app took the focus before it read this setting.
+    #[cfg(target_os = "macos")]
+    if starts_hidden {
+        hide(app)?;
     }
     let app = app.clone();
     let focus_events = FocusEvents::default();
