@@ -1,0 +1,20 @@
+{
+    "name": "zulip-desktop-tauri",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Zulip desktop app, built on Tauri",
+    "license": "Apache-2.0",
+    "author": "Kandra Labs, Inc. <support@zulip.com>",
+    "type": "module",
+    "packageManager": "pnpm@10.28.2",
+    "engines": {
+        "node": ">=22.12"
+    },
+    "scripts": {
+        "format": "prettier --write .",
+        "lint:prettier": "prettier --check --log-level=warn ."
+    },
+    "devDependencies": {
+        "prettier": "^3.10.3"
+    }
+}

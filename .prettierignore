@@ -1,0 +1,7 @@
+# Generated files
+/pnpm-lock.yaml
+/target/
+/src-tauri/gen/
+
+# The text of the license is not ours to format
+/LICENSE
