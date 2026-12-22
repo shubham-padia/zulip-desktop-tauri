@@ -7,6 +7,7 @@ import type {PageInsets} from "../generated/PageInsets.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
+import type {View} from "../generated/View.ts";
 import type {WebAppEvent} from "../generated/WebAppEvent.ts";
 
 export async function subscribe(on_snapshot: (snapshot: Snapshot) => void): Promise<void> {
@@ -41,6 +42,10 @@ export async function go_back(organization_id: OrganizationId): Promise<void> {
 // Without an organization, this tries every one that has a problem.
 export async function retry_connection(organization_id: OrganizationId | null): Promise<void> {
     await invoke("retry_connection", {organizationId: organization_id});
+}
+
+export async function show_view(view: View): Promise<void> {
+    await invoke("show_view", {view});
 }
 
 export async function change_setting<Name extends keyof Settings>(

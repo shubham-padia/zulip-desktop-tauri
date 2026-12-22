@@ -39,6 +39,19 @@ pub struct State {
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
     pages: HashMap<OrganizationId, PageState>,
+    view: View,
+}
+
+/// What the window shows beside the list of organizations.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum View {
+    /// The active organization.
+    #[default]
+    Organization,
+    AddOrganization,
+    Settings,
 }
 
 /// What the app's own page needs in order to draw itself.
@@ -48,6 +61,7 @@ pub struct Snapshot {
     pub organizations: Vec<OrganizationSnapshot>,
     pub active_organization_id: Option<OrganizationId>,
     pub settings: EffectiveSettings,
+    pub view: View,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
@@ -129,6 +143,7 @@ impl State {
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
+            view: View::default(),
         };
         if let Some(folder) = &folders.electron_data {
             let record_file = JsonFile::new(folders.config.join("import.json"));
@@ -166,6 +181,7 @@ impl State {
             organizations,
             active_organization_id: self.saved.active_organization_id,
             settings: self.settings(),
+            view: self.view,
         }
     }
 
@@ -210,6 +226,7 @@ impl State {
         let organization_id = saved.organizations.add(info);
         saved.active_organization_id = Some(organization_id);
         self.save_organizations(saved)?;
+        self.view = View::Organization;
         Ok(organization_id)
     }
 
@@ -275,7 +292,12 @@ impl State {
             .ok_or(StateError::UnknownOrganization)?;
         saved.active_organization_id = Some(organization_id);
         self.keep_organizations(saved);
+        self.view = View::Organization;
         Ok(())
+    }
+
+    pub const fn show_view(&mut self, view: View) {
+        self.view = view;
     }
 
     /// What a page says isn't saved until something else is. A page could say
@@ -947,5 +969,15 @@ mod tests {
         let result = state.change_setting("do_not_disturb", json!(true));
 
         assert_eq!(result, Err(SaveError::NotAllowed(folder.clone()).into()));
+    }
+
+    #[test]
+    fn a_new_organization_is_shown_at_once() {
+        let mut state = Fixture::new().load();
+        state.show_view(View::AddOrganization);
+
+        state.add_organization(info("a.test")).unwrap();
+
+        assert_eq!(state.snapshot().view, View::Organization);
     }
 }
