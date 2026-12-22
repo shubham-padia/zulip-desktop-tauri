@@ -193,6 +193,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     {
         explain_enterprise_config(app.handle());
     }
+    explain_missing_organizations(app.handle());
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
     connections::watch_for_wake(app.handle());
@@ -210,6 +211,21 @@ fn explain_enterprise_config(app: &AppHandle) {
         "We encountered an error while reading global_config.json, please make sure the file \
          contains valid JSON and valid values. Zulip won't connect to any server until this is \
          fixed.",
+    );
+    dialogs::report(app, title, text);
+}
+
+fn explain_missing_organizations(app: &AppHandle) {
+    let folder = app.state::<AppState>().read(|state| {
+        let folder = state.damaged_organizations_folder()?;
+        Some(folder.display().to_string())
+    });
+    let Some(folder) = folder else { return };
+    let title = tr("Some of your organizations are missing");
+    let text = tr_with(
+        "The list of your organizations is damaged. You may have to add your previous \
+         organizations again. The damaged list is still in {directory}.",
+        &[("directory", &folder)],
     );
     dialogs::report(app, title, text);
 }

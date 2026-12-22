@@ -16,6 +16,9 @@ pub struct SavedOrganizations {
     /// who goes back to that version.
     #[serde(flatten)]
     unknown: Map<String, Value>,
+    /// Whether an organization in the file could not be read.
+    #[serde(skip)]
+    pub(crate) is_incomplete: bool,
 }
 
 impl SavedOrganizations {
@@ -39,6 +42,7 @@ impl SavedOrganizations {
             }
             None => problems.push("organizations is not a list".to_owned()),
         }
+        saved.is_incomplete = !problems.is_empty();
 
         saved.active_organization_id = json
             .get("active_organization_id")
@@ -131,6 +135,7 @@ mod tests {
 
         assert_eq!(saved.removed_organization_ids, [organization_id]);
         assert_eq!(problems.len(), 1);
+        assert!(!saved.is_incomplete);
     }
 
     #[test]
@@ -191,7 +196,13 @@ mod tests {
         for json in [json!(null), json!([]), json!({"organizations": {}})] {
             let (read, problems) = SavedOrganizations::from_json(&json);
 
-            assert_eq!(read, SavedOrganizations::default());
+            assert_eq!(
+                read,
+                SavedOrganizations {
+                    is_incomplete: true,
+                    ..SavedOrganizations::default()
+                }
+            );
             assert_eq!(problems, ["organizations is not a list"]);
         }
     }
