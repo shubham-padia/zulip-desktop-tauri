@@ -31,6 +31,7 @@ mod pages;
 mod platform;
 mod proxy;
 mod restart;
+mod save_logs;
 mod shell;
 mod sounds;
 mod spelling;
@@ -63,6 +64,7 @@ use crate::{
     menu::AppMenu,
     notifications::PageNotifications,
     pages::PageLayout,
+    save_logs::SavedLogs,
     spelling::Spelling,
     start_at_login::StartAtLogin,
     tray::Tray,
@@ -118,6 +120,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::restart,
             commands::retry_connection,
             commands::retry_unsaved_change,
+            commands::save_logs,
+            commands::show_saved_logs,
             commands::show_view,
             commands::subscribe,
         ])
@@ -185,6 +189,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(Language::default());
     app.manage(Spelling::default());
     app.manage(CustomCss::default());
+    app.manage(SavedLogs::default());
     app.manage(StartAtLogin::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());

@@ -18,7 +18,7 @@ use tempfile::{NamedTempFile, TempPath};
 use tokio::sync::OwnedMutexGuard;
 use ts_rs::TS;
 use zulip_desktop_core::{
-    Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, StateError,
+    Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, Settings, StateError,
     asks_where_to_save, is_uploaded_file, reserve_path, safe_file_name,
 };
 
@@ -222,11 +222,7 @@ fn start(app: &AppHandle, source: DownloadSource, file: &mut PathBuf) -> tauri::
         log::warn!("Ignored a download of a page that the user doesn't see");
         return Ok(false);
     };
-    let folder = match settings.downloads_folder {
-        // It can be on a disk that isn't connected.
-        Some(folder) if is_usable(&folder) => folder,
-        _ => system_folder(app)?,
-    };
+    let folder = folder(app, &settings)?;
     let turn = if asks || !is_usable(&folder) {
         let Some(turn) = take_turn(app, organization_id) else {
             log::warn!("Ignored a download, because the page asks for too many");
@@ -266,6 +262,15 @@ fn start(app: &AppHandle, source: DownloadSource, file: &mut PathBuf) -> tauri::
     Ok(true)
 }
 
+/// Where to save files now.
+fn folder(app: &AppHandle, settings: &Settings) -> tauri::Result<PathBuf> {
+    match &settings.downloads_folder {
+        // It can be on a disk that isn't connected.
+        Some(folder) if is_usable(folder) => Ok(folder.clone()),
+        _ => system_folder(app),
+    }
+}
+
 /// A small Linux system often has no folder for downloads, or doesn't say which
 /// one it is. Browsers then use this one too.
 fn system_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
@@ -277,6 +282,16 @@ fn system_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
         log::warn!("Could not create the folder for downloads: {error}");
     }
     Ok(folder)
+}
+
+/// Where to save a file that the app itself makes.
+pub(crate) fn unused_path(app: &AppHandle, name: &str) -> tauri::Result<PathBuf> {
+    let settings = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings);
+    let folder = folder(app, &settings)?;
+    let state = app.state::<DownloadsState>();
+    Ok(lock(&state.downloads).unused_path(&folder, name))
 }
 
 fn is_usable(folder: &Path) -> bool {
