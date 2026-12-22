@@ -24,7 +24,7 @@ use crate::{
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{tr, tr_with},
-    pages, print, restart, save_logs, shell, unsaved,
+    pages, print, restart, save_logs, shell, unsaved, update_messages, updates,
     zoom::{self, Zoom},
 };
 
@@ -151,6 +151,7 @@ commands! {
     SwitchToPrevious = "switch-to-previous",
     OpenHelpCenter = "open-help-center",
     ContactSupport = "contact-support",
+    CheckForUpdates = "check-for-updates",
     ShowReleaseNotes = "show-release-notes",
     SaveLogs = "save-logs",
     ToggleFullScreen = "toggle-full-screen",
@@ -539,6 +540,13 @@ fn tools_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<W
     SubmenuBuilder::new(app, tr("Tools"))
         .item(&item(
             app,
+            Command::CheckForUpdates,
+            &tr("Check for updates"),
+            None,
+            updates::is_configured(app.config()),
+        )?)
+        .item(&item(
+            app,
             Command::ShowReleaseNotes,
             &tr("Release notes"),
             None,
@@ -765,6 +773,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         })?,
         Command::OpenHelpCenter => open_url(HELP_URL, None::<&str>)?,
         Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
+        Command::CheckForUpdates => update_messages::check_from_menu(app),
         Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
         Command::SaveLogs => save_logs::save_and_show(app),
         Command::ToggleAppDeveloperTools => {
