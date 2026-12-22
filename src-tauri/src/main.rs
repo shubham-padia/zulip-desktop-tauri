@@ -194,6 +194,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
         explain_enterprise_config(app.handle());
     }
     explain_missing_organizations(app.handle());
+    explain_damaged_settings(app.handle());
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
     connections::watch_for_wake(app.handle());
@@ -225,6 +226,23 @@ fn explain_missing_organizations(app: &AppHandle) {
     let text = tr_with(
         "The list of your organizations is damaged. You may have to add your previous \
          organizations again. The damaged list is still in {directory}.",
+        &[("directory", &folder)],
+    );
+    dialogs::report(app, title, text);
+}
+
+/// Without this, the app could go around the user's proxy, and they would not
+/// know.
+fn explain_damaged_settings(app: &AppHandle) {
+    let folder = app.state::<AppState>().read(|state| {
+        let folder = state.damaged_settings_folder()?;
+        Some(folder.display().to_string())
+    });
+    let Some(folder) = folder else { return };
+    let title = tr("Some of your settings are lost");
+    let text = tr_with(
+        "Your settings are damaged, so Zulip uses the default for those that it can't read. \
+         Check them, above all the proxy. The damaged settings are still in {directory}.",
         &[("directory", &folder)],
     );
     dialogs::report(app, title, text);

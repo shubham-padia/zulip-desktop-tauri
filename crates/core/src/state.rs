@@ -36,6 +36,8 @@ pub struct State {
     settings_file: JsonFile,
     saved: SavedOrganizations,
     settings: SavedSettings,
+    /// Whether a part of the saved settings could not be read.
+    are_settings_damaged: bool,
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
     pages: HashMap<OrganizationId, PageState>,
@@ -153,7 +155,12 @@ impl State {
         let organizations_file = JsonFile::new(folders.config.join("organizations.json"));
         let settings_file = JsonFile::new(folders.config.join("settings.json"));
         let organizations = load(&organizations_file, SavedOrganizations::from_json)?;
-        let settings = load(&settings_file, SavedSettings::from_json)?;
+        let mut are_settings_damaged = false;
+        let settings = load(&settings_file, |json| {
+            let (settings, problems) = SavedSettings::from_json(json);
+            are_settings_damaged = !problems.is_empty();
+            (settings, problems)
+        })?;
         let is_first_run = organizations.is_none() && settings.is_none();
 
         let mut state = Self {
@@ -161,6 +168,7 @@ impl State {
             settings_file,
             saved: organizations.unwrap_or_default(),
             settings: settings.unwrap_or_default(),
+            are_settings_damaged,
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
@@ -233,6 +241,17 @@ impl State {
             .path()
             .parent()
             .filter(|_| self.saved.is_incomplete)
+    }
+
+    /// The folder with a copy of the settings, if the app could not read all of
+    /// them. It uses the default for the others, and the user may rely on what
+    /// they chose, such as a proxy.
+    #[must_use]
+    pub fn damaged_settings_folder(&self) -> Option<&Path> {
+        self.settings_file
+            .path()
+            .parent()
+            .filter(|_| self.are_settings_damaged)
     }
 
     /// What the title of the window has to say.
@@ -754,6 +773,26 @@ mod tests {
 
             assert_eq!(fixture.load().damaged_organizations_folder(), None);
             fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn it_tells_once_that_settings_are_damaged() {
+        let fixture = Fixture::new();
+        assert_eq!(fixture.load().damaged_settings_folder(), None);
+        for content in ["{", "[]", r#"{"mute_sounds": "yes"}"#] {
+            let file = fixture.folders.config.join("settings.json");
+            fs::create_dir_all(&fixture.folders.config).unwrap();
+            fs::write(&file, content).unwrap();
+
+            let state = fixture.load();
+            assert_eq!(
+                state.damaged_settings_folder(),
+                Some(fixture.folders.config.as_path())
+            );
+            assert_eq!(state.damaged_organizations_folder(), None);
+
+            assert_eq!(fixture.load().damaged_settings_folder(), None);
         }
     }
 
