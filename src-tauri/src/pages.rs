@@ -469,6 +469,13 @@ pub(crate) fn run_script_in_active(app: &AppHandle, script: &str) -> tauri::Resu
     })
 }
 
+pub(crate) fn active(app: &AppHandle) -> Option<Webview> {
+    let organization_id = app
+        .state::<AppState>()
+        .read(State::active_organization_id)?;
+    app.get_webview(&label(organization_id))
+}
+
 /// An error in one page doesn't keep this from the others.
 pub(crate) fn for_each(app: &AppHandle, act: impl Fn(&Webview) -> tauri::Result<()>) {
     for webview in app.webviews().values() {

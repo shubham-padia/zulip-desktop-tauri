@@ -10,7 +10,7 @@ use tauri::Window;
 #[cfg(target_os = "macos")]
 use tauri::menu::PredefinedMenuItem;
 use tauri::{
-    AppHandle, Manager, Wry,
+    AppHandle, Manager, Webview, Wry,
     menu::{
         AboutMetadataBuilder, CheckMenuItemBuilder, Menu, MenuBuilder, MenuId, MenuItem,
         MenuItemBuilder, Submenu, SubmenuBuilder,
@@ -148,6 +148,8 @@ commands! {
     ShowReleaseNotes = "show-release-notes",
     SaveLogs = "save-logs",
     ToggleFullScreen = "toggle-full-screen",
+    ToggleAppDeveloperTools = "toggle-app-developer-tools",
+    TogglePageDeveloperTools = "toggle-page-developer-tools",
     #[cfg(windows)]
     Undo = "undo",
     #[cfg(windows)]
@@ -213,7 +215,7 @@ fn build(app: &AppHandle, content: &MenuContent) -> tauri::Result<Menu<Wry>> {
             &view_menu(app, content)?,
             &history_menu(app, content)?,
             &window_menu(app, content)?,
-            &tools_menu(app)?,
+            &tools_menu(app, content)?,
             &help_menu(app)?,
         ])
         .build()
@@ -522,7 +524,12 @@ fn window_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<
     Ok(menu)
 }
 
-fn tools_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+fn tools_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
+    let [app_shortcut, page_shortcut] = if cfg!(target_os = "macos") {
+        ["Alt+Cmd+I", "Alt+Cmd+U"]
+    } else {
+        ["Ctrl+Shift+I", "Ctrl+Shift+U"]
+    };
     SubmenuBuilder::new(app, tr("Tools"))
         .item(&item(
             app,
@@ -538,6 +545,21 @@ fn tools_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
             &tr("Download app logs"),
             None,
             true,
+        )?)
+        .separator()
+        .item(&item(
+            app,
+            Command::ToggleAppDeveloperTools,
+            &tr("Toggle DevTools for Zulip app"),
+            Some(app_shortcut),
+            true,
+        )?)
+        .item(&item(
+            app,
+            Command::TogglePageDeveloperTools,
+            &tr("Toggle DevTools for active tab"),
+            Some(page_shortcut),
+            content.has_page,
         )?)
         .build()
 }
@@ -738,6 +760,16 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
         Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
         Command::SaveLogs => save_logs::save_and_show(app),
+        Command::ToggleAppDeveloperTools => {
+            if let Some(webview) = app.get_webview(shell::WEBVIEW_LABEL) {
+                toggle_developer_tools(&webview);
+            }
+        }
+        Command::TogglePageDeveloperTools => {
+            if let Some(webview) = pages::active(app) {
+                toggle_developer_tools(&webview);
+            }
+        }
         Command::ToggleFullScreen => {
             if let Some(window) = shell::window(app) {
                 window.set_fullscreen(!window.is_fullscreen()?)?;
@@ -810,6 +842,14 @@ fn paste_and_match_style(app: &AppHandle) -> tauri::Result<()> {
         })?;
     }
     Ok(())
+}
+
+fn toggle_developer_tools(webview: &Webview) {
+    if webview.is_devtools_open() {
+        webview.close_devtools();
+    } else {
+        webview.open_devtools();
+    }
 }
 
 fn send_to_active(app: &AppHandle, name: WebAppEvent) {
