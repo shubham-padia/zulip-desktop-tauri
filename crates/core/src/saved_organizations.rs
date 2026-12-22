@@ -1,0 +1,148 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::{Organization, OrganizationId, OrganizationList};
+
+/// What the app remembers about organizations between runs.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct SavedOrganizations {
+    pub organizations: OrganizationList,
+    /// The organization to show when the app starts.
+    pub active_organization_id: Option<OrganizationId>,
+    /// What a newer version of the app saved. It stays in the file, for a user
+    /// who goes back to that version.
+    #[serde(flatten)]
+    unknown: Map<String, Value>,
+}
+
+impl SavedOrganizations {
+    /// Reads saved organizations. Also returns a description of each part that
+    /// was not valid.
+    ///
+    /// Each organization is read on its own, so that one that is damaged
+    /// doesn't cost the user the others.
+    #[must_use]
+    pub fn from_json(json: &Value) -> (Self, Vec<String>) {
+        let mut saved = Self::default();
+        let mut problems = Vec::new();
+
+        match json.get("organizations").and_then(Value::as_array) {
+            Some(organizations) => {
+                for organization in organizations {
+                    if let Err(problem) = saved.read(organization) {
+                        problems.push(problem);
+                    }
+                }
+            }
+            None => problems.push("organizations is not a list".to_owned()),
+        }
+
+        saved.active_organization_id = json
+            .get("active_organization_id")
+            .and_then(|organization_id| OrganizationId::deserialize(organization_id).ok())
+            .filter(|organization_id| saved.organizations.get(*organization_id).is_some());
+        saved.unknown = json.as_object().cloned().unwrap_or_default();
+        saved.unknown.remove("organizations");
+        saved.unknown.remove("active_organization_id");
+        (saved, problems)
+    }
+
+    fn read(&mut self, json: &Value) -> Result<(), String> {
+        let organization = Organization::deserialize(json)
+            .map_err(|error| format!("an organization is not valid: {error}"))?;
+        let organization_id = organization.organization_id;
+        self.organizations
+            .push(organization)
+            .map_err(|error| format!("organization {organization_id}: {error}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::{ServerInfo, ServerUrl};
+
+    fn saved_organizations() -> SavedOrganizations {
+        let mut organizations = OrganizationList::default();
+        let ids = ["a.test", "b.test"].map(|address| {
+            let info = ServerInfo {
+                url: ServerUrl::from_user_input(address).unwrap(),
+                name: address.to_owned(),
+                icon_url: Some(format!("https://{address}/icon.png").parse().unwrap()),
+                zulip_version: None,
+                zulip_feature_level: 450,
+            };
+            organizations.add(info)
+        });
+        SavedOrganizations {
+            organizations,
+            active_organization_id: Some(ids[1]),
+            ..SavedOrganizations::default()
+        }
+    }
+
+    #[test]
+    fn it_reads_what_was_saved() {
+        let saved = saved_organizations();
+        let json = serde_json::to_value(&saved).unwrap();
+
+        assert_eq!(SavedOrganizations::from_json(&json), (saved, vec![]));
+    }
+
+    #[test]
+    fn what_a_newer_version_saved_is_saved_again() {
+        let mut json = serde_json::to_value(saved_organizations()).unwrap();
+        json["groups"] = json!(["work"]);
+        json["organizations"][0]["group"] = json!("work");
+
+        let (saved, problems) = SavedOrganizations::from_json(&json);
+
+        assert_eq!(serde_json::to_value(&saved).unwrap(), json);
+        assert_eq!(problems, [] as [String; 0]);
+    }
+
+    #[test]
+    fn a_damaged_organization_does_not_affect_the_others() {
+        let saved = saved_organizations();
+        let mut json = serde_json::to_value(&saved).unwrap();
+        json["organizations"][0]["url"] = json!("not an address");
+
+        let (read, problems) = SavedOrganizations::from_json(&json);
+
+        assert_eq!(read.organizations.len(), 1);
+        assert_eq!(read.active_organization_id, saved.active_organization_id);
+        assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn a_repeated_organization_is_read_once() {
+        let mut json = serde_json::to_value(saved_organizations()).unwrap();
+        json["organizations"][1] = json["organizations"][0].clone();
+        let id = json["organizations"][0]["organization_id"]
+            .as_str()
+            .unwrap();
+
+        let (read, problems) = SavedOrganizations::from_json(&json);
+
+        assert_eq!(read.organizations.len(), 1);
+        assert_eq!(read.active_organization_id, None);
+        assert_eq!(
+            problems,
+            [format!(
+                "organization {id}: another organization has the same ID"
+            )]
+        );
+    }
+
+    #[test]
+    fn a_file_of_the_wrong_kind_has_no_organizations() {
+        for json in [json!(null), json!([]), json!({"organizations": {}})] {
+            let (read, problems) = SavedOrganizations::from_json(&json);
+
+            assert_eq!(read, SavedOrganizations::default());
+            assert_eq!(problems, ["organizations is not a list"]);
+        }
+    }
+}

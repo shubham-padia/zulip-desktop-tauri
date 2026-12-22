@@ -7,6 +7,7 @@
 mod enterprise;
 mod json_file;
 mod organization;
+mod saved_organizations;
 mod server_info;
 mod server_url;
 mod settings;
@@ -14,6 +15,7 @@ mod settings;
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
+pub use saved_organizations::SavedOrganizations;
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::Settings;
