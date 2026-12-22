@@ -48,6 +48,9 @@ pub enum ConnectionProblem {
     UnusableEnterpriseConfig,
     /// The page itself crashed again and again.
     Crashed,
+    /// The page doesn't react to the user. It may still recover, so only the
+    /// user decides to load it again.
+    Unresponsive,
 }
 
 /// What is wrong with the certificate of a server.
@@ -73,12 +76,14 @@ const LONGEST_LOGIN_WAIT: Duration = Duration::from_mins(10);
 /// A web view doesn't say on every system whether a page could load. So the
 /// app also asks the server itself each time that it loads the page.
 #[derive(Clone, Debug, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each can change on its own")]
 pub struct PageState {
     /// Whether the server answered since the page last had to load.
     is_server_up: bool,
     /// What the web view shows, once it has loaded.
     content: Option<PageContent>,
     failure: Option<Failure>,
+    is_unresponsive: bool,
     /// Whether the web view is loading, also if it still shows an old page.
     pub is_loading: bool,
     pub can_go_back: bool,
@@ -123,6 +128,10 @@ impl PageState {
             (Some(failure), _) => Connection::Failed {
                 problem: failure.problem,
                 next_attempt: failure.next_attempt,
+            },
+            (None, Some(_)) if self.is_server_up && self.is_unresponsive => Connection::Failed {
+                problem: ConnectionProblem::Unresponsive,
+                next_attempt: None,
             },
             // What has loaded could be the error page of a server that is down.
             (None, Some(content)) if self.is_server_up => match content {
@@ -197,10 +206,15 @@ impl PageState {
         !self.is_loading && count > previous
     }
 
+    pub const fn responsiveness_changed(&mut self, is_responsive: bool) {
+        self.is_unresponsive = !is_responsive;
+    }
+
     /// The web view shows nothing until the page loads again.
     pub fn crashed(&mut self) {
         self.content = None;
         self.waiting_login_link = None;
+        self.is_unresponsive = false;
         self.is_loading = true;
         self.can_go_back = false;
     }
@@ -417,6 +431,27 @@ mod tests {
         page.attempt_started();
         assert!(page.server_answered());
         assert_eq!(page.connection(), Connection::Loading);
+    }
+
+    #[test]
+    fn a_page_that_does_not_respond_can_recover() {
+        let mut page = PageState::default();
+        page.server_answered();
+        page.page_loaded(PageContent::WebApp);
+        let unresponsive = Connection::Failed {
+            problem: ConnectionProblem::Unresponsive,
+            next_attempt: None,
+        };
+
+        page.responsiveness_changed(false);
+        assert_eq!(page.connection(), unresponsive);
+        page.responsiveness_changed(true);
+        assert_eq!(page.connection(), Connection::Connected);
+
+        page.responsiveness_changed(false);
+        page.crashed();
+        page.page_loaded(PageContent::WebApp);
+        assert_eq!(page.connection(), Connection::Connected);
     }
 
     #[test]

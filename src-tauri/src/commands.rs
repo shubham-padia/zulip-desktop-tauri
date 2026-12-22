@@ -93,7 +93,7 @@ pub(crate) fn go_back(app: AppHandle, organization_id: OrganizationId) {
 #[tauri::command]
 pub(crate) fn retry_connection(app: AppHandle, organization_id: Option<OrganizationId>) {
     match organization_id {
-        Some(organization_id) => connections::check(&app, organization_id),
+        Some(organization_id) => pages::reload(&app, organization_id),
         None => connections::check_failed(&app),
     }
 }

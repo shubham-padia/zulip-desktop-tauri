@@ -90,7 +90,9 @@ pub(crate) fn check_failed(app: &AppHandle) {
             .map(|organization| organization.organization_id)
             .filter(|organization_id| {
                 let connection = state.page(*organization_id).connection();
-                matches!(connection, Connection::Failed { .. })
+                // An unresponsive page may still recover, with the user's work.
+                matches!(connection, Connection::Failed { problem, .. }
+                    if problem != ConnectionProblem::Unresponsive)
             })
             .collect()
     });
