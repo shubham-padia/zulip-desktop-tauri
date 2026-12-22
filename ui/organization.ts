@@ -5,8 +5,21 @@ import {type TemplateResult, html} from "lit-html";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ServerUrl} from "../generated/ServerUrl.ts";
 
+import {$t} from "./i18n.ts";
 import default_icon_url from "./images/zulip-icon-square.svg";
 import {redraw} from "./redraw.ts";
+
+// The name, with the user if they have another account there. `display_name` in
+// `src-tauri/src/i18n.rs` does the same.
+export function display_name({name, account}: OrganizationSnapshot): string {
+    if (account?.type === "user") {
+        return $t({defaultMessage: "{name} ({user})"}, {name, user: account.name});
+    }
+    // The server may be down, so the app doesn't guess.
+    return account?.type === "logged_out"
+        ? $t({defaultMessage: "{name} (not logged in)"}, {name})
+        : name;
+}
 
 // Nearly every address starts with https://, so only the others show it.
 export function display_url(url: ServerUrl): string {

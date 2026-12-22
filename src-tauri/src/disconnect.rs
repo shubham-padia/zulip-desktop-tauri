@@ -7,7 +7,7 @@ use crate::{
     app_state::AppState,
     confirm::{self, Question},
     dialogs,
-    i18n::{tr, tr_with},
+    i18n::{display_name, tr, tr_with},
     pages, unsaved,
 };
 
@@ -16,7 +16,7 @@ pub(crate) fn ask(app: &AppHandle, organization_id: OrganizationId) {
     let organization = app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
         Some((
-            organization.name.clone(),
+            display_name(state, organization),
             state.can_disconnect(organization),
         ))
     });

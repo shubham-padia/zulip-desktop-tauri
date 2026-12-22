@@ -10,7 +10,7 @@ use std::{
 
 use sys_locale::get_locales;
 use tauri::{AppHandle, Manager};
-use zulip_desktop_core::Translation;
+use zulip_desktop_core::{Account, Organization, State, Translation, isolate};
 
 use crate::{
     app_state::{AppState, Shown, lock},
@@ -32,6 +32,20 @@ pub(crate) fn tr(english: &'static str) -> String {
 /// Translates a text, and replaces each `{name}` in it.
 pub(crate) fn tr_with(english: &'static str, values: &[(&str, &str)]) -> String {
     lock(&TRANSLATION).text(english, values)
+}
+
+/// The name of an organization, with the user if they have another account there.
+/// `display_name` in `ui/organization.ts` does the same.
+pub(crate) fn display_name(state: &State, organization: &Organization) -> String {
+    let name = isolate(&organization.name);
+    match state.account(organization) {
+        Some(Account::User { name: user, .. }) => tr_with(
+            "{name} ({user})",
+            &[("name", &name), ("user", &isolate(&user))],
+        ),
+        Some(Account::LoggedOut) => tr_with("{name} (not logged in)", &[("name", &name)]),
+        Some(Account::Unknown) | None => organization.name.clone(),
+    }
 }
 
 /// The translation for the setting, or for the languages of the system.

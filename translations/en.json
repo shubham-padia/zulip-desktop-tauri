@@ -3,6 +3,8 @@
     "{count, number} more": "{count, number} more",
     "{count, number} more, {unread_count, number} unread": "{count, number} more, {unread_count, number} unread",
     "{count, plural, one {# unread message} other {# unread messages}}": "{count, plural, one {# unread message} other {# unread messages}}",
+    "{name} ({user})": "{name} ({user})",
+    "{name} (not logged in)": "{name} (not logged in)",
     "{name} can't be disconnected.": "{name} can't be disconnected.",
     "{name} settings": "{name} settings",
     "{name} will load when you're back online.": "{name} will load when you're back online.",

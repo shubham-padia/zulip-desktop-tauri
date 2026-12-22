@@ -13,7 +13,7 @@ import * as commands from "./commands.ts";
 import {is_command_error, save_error_text, unusable_enterprise_config_text} from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
 import {icon} from "./icons.ts";
-import {display_url, organization_icon} from "./organization.ts";
+import {display_name, display_url, organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
 const ZULIP_CLOUD_URL = "https://zulipchat.com";
@@ -172,7 +172,7 @@ function problem_description(
                     ? text
                     : html`${$t(
                               {defaultMessage: "You're already connected to {name}."},
-                              {name: existing.name},
+                              {name: display_name(existing)},
                           )}
                           <button
                               type="button"

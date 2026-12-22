@@ -15,7 +15,7 @@ import {certificate_reason} from "./connection.ts";
 import {unusable_enterprise_config_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {icon} from "./icons.ts";
-import {display_url, organization_icon} from "./organization.ts";
+import {display_name, display_url, organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
 type PageProblem = Exclude<
@@ -61,7 +61,8 @@ export function usual_loading_time_left({organization_id}: OrganizationSnapshot)
 }
 
 export function loading_page(organization: OrganizationSnapshot): TemplateResult {
-    const {name, organization_id} = organization;
+    const {organization_id} = organization;
+    const name = display_name(organization);
     const is_slow = usual_loading_time_left(organization) === 0;
     const slow_text = is_slow ? $t({defaultMessage: "This is taking longer than usual."}) : nothing;
     return html`<main tabindex="-1" class="page is-loading">
@@ -218,7 +219,7 @@ export function proxy_problem_page(
 // direction.
 function page_header(organization: OrganizationSnapshot): TemplateResult {
     return html`<header class="page-header">
-        ${organization_icon(organization)}<b dir="auto">${organization.name}</b
+        ${organization_icon(organization)}<b dir="auto">${display_name(organization)}</b
         ><span class="address" dir="ltr">${display_url(organization.url)}</span>
     </header>`;
 }
@@ -247,7 +248,9 @@ function network_settings_button({is_primary}: {is_primary: boolean}): TemplateR
     </button>`;
 }
 
-function explain({name, url}: OrganizationSnapshot, problem: PageProblem): Explanation {
+function explain(organization: OrganizationSnapshot, problem: PageProblem): Explanation {
+    const {url} = organization;
+    const name = display_name(organization);
     if (problem === "crashed") {
         return {
             title: $t({defaultMessage: "Stopped working"}),

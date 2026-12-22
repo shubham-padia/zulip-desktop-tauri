@@ -9,7 +9,7 @@ import {run} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {connection_mark} from "../connection.ts";
 import {$t} from "../i18n.ts";
-import {display_url, organization_icon} from "../organization.ts";
+import {display_name, display_url, organization_icon} from "../organization.ts";
 
 import {settings_icon} from "./icons.ts";
 import type {Section} from "./rows.ts";
@@ -26,7 +26,9 @@ export function organizations_section({organizations}: Snapshot): Section {
                 rows: [
                     {
                         label: title,
-                        search_text: organizations.map(({name, url}) => `${name} ${url}`).join(" "),
+                        search_text: organizations
+                            .map((each) => `${display_name(each)} ${each.url} ${email_of(each)}`)
+                            .join(" "),
                         content: organization_list(organizations),
                     },
                 ],
@@ -60,13 +62,21 @@ function organization_list(organizations: OrganizationSnapshot[]): TemplateResul
         </div>`;
 }
 
+// Only tells two accounts on one server apart, like the name of the user.
+function email_of({account}: OrganizationSnapshot): string {
+    return account?.type === "user" ? account.email : "";
+}
+
 function organization_item(organization: OrganizationSnapshot): TemplateResult {
-    const {organization_id, name, url, can_disconnect} = organization;
+    const {organization_id, url, can_disconnect} = organization;
+    const name = display_name(organization);
+    const email = email_of(organization);
     return html`<li>
         ${organization_icon(organization)}
         <div class="who">
             <b><bdi>${name}</bdi></b
-            ><small>${display_url(url)}</small>${problem(organization)}
+            ><small>${display_url(url)}</small
+            >${email === "" ? nothing : html`<small><bdi>${email}</bdi></small>`}${problem(organization)}
         </div>
         ${
             can_disconnect

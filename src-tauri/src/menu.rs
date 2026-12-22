@@ -23,7 +23,7 @@ use crate::{
     app_state::{self, AppState, Shown},
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
-    i18n::{tr, tr_with},
+    i18n::{display_name, tr, tr_with},
     pages, print, restart, save_logs, shell, unsaved, update_messages, updates,
     zoom::{self, Zoom},
 };
@@ -75,7 +75,12 @@ impl MenuContent {
             organizations: state
                 .organizations()
                 .iter()
-                .map(|organization| (organization.organization_id, organization.name.clone()))
+                .map(|organization| {
+                    (
+                        organization.organization_id,
+                        display_name(state, organization),
+                    )
+                })
                 .collect(),
             active_organization_id,
             has_page,

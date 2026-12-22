@@ -4,6 +4,7 @@
 //! be tested quickly and offline. The `zulip-desktop` crate connects it to the
 //! operating system.
 
+mod account;
 mod add_organization;
 mod backoff;
 mod count_icon;
@@ -34,6 +35,7 @@ mod update;
 mod user_agent;
 mod window_place;
 
+pub use account::Account;
 pub use add_organization::{FindOrganizationError, find_organization};
 pub use backoff::Backoff;
 pub use count_icon::{CountColors, count_icon};

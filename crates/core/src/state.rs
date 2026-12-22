@@ -11,7 +11,7 @@ use ts_rs::TS;
 use url::Url;
 
 use crate::{
-    Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
+    Account, Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
     ImportRecord, JsonFile, JsonFileError, Organization, OrganizationId, PageState, Platform,
     Proxy, ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
     UnreadCounts, UpdateStatus, User, server_client::loses_encryption,
@@ -83,8 +83,8 @@ pub enum View {
 /// What the user sees in the window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WindowContent<'state> {
-    /// The page of the organization with this name.
-    Organization(&'state str),
+    /// The page of this organization.
+    Organization(&'state Organization),
     /// Also shown if there is no organization.
     AddOrganization,
     Settings,
@@ -117,6 +117,7 @@ pub struct Snapshot {
 pub struct OrganizationSnapshot {
     pub organization_id: OrganizationId,
     pub name: String,
+    pub account: Option<Account>,
     pub url: ServerUrl,
     pub icon_url: Option<Url>,
     pub unread_count: u32,
@@ -245,6 +246,7 @@ impl State {
                 OrganizationSnapshot {
                     organization_id,
                     name: organization.name.clone(),
+                    account: self.account(organization),
                     url: organization.url.clone(),
                     // The app's own page loads this.
                     icon_url: organization.icon_url.clone().filter(|_| may_connect),
@@ -282,6 +284,17 @@ impl State {
             save_error: self.save_error.clone(),
             is_full_screen: self.is_full_screen,
         }
+    }
+
+    /// Which account an organization is, if there are others on its server.
+    #[must_use]
+    pub fn account(&self, organization: &Organization) -> Option<Account> {
+        let connection = self.page(organization.organization_id).connection();
+        Account::of(
+            organization,
+            self.organizations(),
+            connection == Connection::LoggedOut,
+        )
     }
 
     /// The folder with a copy of the list of organizations, if the app could
@@ -323,9 +336,7 @@ impl State {
             .and_then(|organization_id| self.organizations().get(organization_id));
         match (self.view, active) {
             (View::Settings, _) => WindowContent::Settings,
-            (View::Organization, Some(organization)) => {
-                WindowContent::Organization(&organization.name)
-            }
+            (View::Organization, Some(organization)) => WindowContent::Organization(organization),
             (View::Organization, None) | (View::AddOrganization, _) => {
                 WindowContent::AddOrganization
             }
@@ -977,6 +988,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::PageContent;
 
     struct Fixture {
         folder: TempDir,
@@ -1377,10 +1389,14 @@ mod tests {
 
     /// Adds another account on the server of an organization.
     fn add_account(state: &mut State, organization_id: OrganizationId) -> OrganizationId {
-        let mut saved = state.saved.clone();
-        let mut organization = saved.organizations.get(organization_id).unwrap().clone();
+        let organization = state.organizations().get(organization_id).unwrap().clone();
+        add_copy(state, organization)
+    }
+
+    fn add_copy(state: &mut State, mut organization: Organization) -> OrganizationId {
         organization.organization_id = OrganizationId::generate();
         let organization_id = organization.organization_id;
+        let mut saved = state.saved.clone();
         saved.organizations.push(organization).unwrap();
         state.save_organizations(saved).unwrap();
         organization_id
@@ -1738,6 +1754,80 @@ mod tests {
     }
 
     #[test]
+    fn two_accounts_on_one_server_have_the_name_of_the_user() {
+        fn log_in(state: &mut State, organization_id: OrganizationId, name: &str, email: &str) {
+            let user = User::new(name, &[email]).unwrap();
+            state.update_organization(organization_id, OrganizationUpdate::User(user));
+        }
+        fn accounts(state: &State) -> Vec<Option<Account>> {
+            let snapshot = state.snapshot();
+            snapshot
+                .organizations
+                .into_iter()
+                .map(|organization| organization.account)
+                .collect()
+        }
+        let user = |name: &str, email: &str| {
+            Some(Account::User {
+                name: name.to_owned(),
+                email: email.to_owned(),
+            })
+        };
+        let mut state = Fixture::new().load();
+        let [first, elsewhere] = add(&mut state, &["a.test", "b.test"])[..] else {
+            panic!("there are two organizations");
+        };
+        log_in(&mut state, first, "Ada", "ada@a.test");
+        log_in(&mut state, elsewhere, "Ada", "ada@b.test");
+        assert_eq!(accounts(&state), [None, None]);
+
+        let mut organization = state.organizations().get(first).unwrap().clone();
+        organization.user = None;
+        let second = add_copy(&mut state, organization);
+        let ada = user("Ada", "ada@a.test");
+        assert_eq!(
+            accounts(&state),
+            [ada.clone(), None, Some(Account::Unknown)]
+        );
+
+        // The page shows the login.
+        state.update_page(second, |page| {
+            page.server_answered();
+            page.page_loaded(PageContent::Login);
+        });
+        assert_eq!(
+            accounts(&state),
+            [ada.clone(), None, Some(Account::LoggedOut)]
+        );
+
+        // The user stays known after that.
+        log_in(&mut state, second, "Bob", "bob@a.test");
+        let bob = user("Bob", "bob@a.test");
+        assert_eq!(accounts(&state), [ada, None, bob.clone()]);
+
+        // Only one of them has moved yet.
+        assert!(state.relocate_organization(first, info("moved.test")));
+        assert_eq!(accounts(&state)[2], bob);
+
+        log_in(&mut state, second, "Ada", "bob@a.test");
+        assert_eq!(
+            accounts(&state),
+            [
+                user("ada@a.test", "ada@a.test"),
+                None,
+                user("bob@a.test", "bob@a.test")
+            ]
+        );
+
+        // Without an address, the name is all there is.
+        log_in(&mut state, second, "Ada", "");
+        assert_eq!(accounts(&state)[2], user("Ada", ""));
+
+        state.remove_organization(second).unwrap();
+        assert_eq!(accounts(&state), [None, None]);
+    }
+
+    #[test]
     fn the_app_remembers_which_organization_the_user_used_last() {
         fn ids_by_use(state: &State) -> Vec<OrganizationId> {
             state
@@ -2056,7 +2146,7 @@ mod tests {
         let organization_id = add(&mut state, &["a.test"])[0];
         assert_eq!(
             state.window_content(),
-            WindowContent::Organization("a.test")
+            WindowContent::Organization(state.organizations().get(organization_id).unwrap())
         );
 
         state.show_view(View::AddOrganization);
@@ -2067,7 +2157,7 @@ mod tests {
         state.activate_organization(organization_id).unwrap();
         assert_eq!(
             state.window_content(),
-            WindowContent::Organization("a.test")
+            WindowContent::Organization(state.organizations().get(organization_id).unwrap())
         );
     }
 
