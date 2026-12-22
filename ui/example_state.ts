@@ -52,5 +52,7 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
             },
             locked: [],
         },
+        proxy_problem: null,
+        needs_restart: false,
     };
 }

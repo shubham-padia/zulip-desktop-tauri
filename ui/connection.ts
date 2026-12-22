@@ -35,6 +35,11 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
                 description: $t({defaultMessage: "server error"}),
                 title: $t({defaultMessage: "Server error"}),
             };
+        case "proxy_unsupported":
+            return {
+                description: $t({defaultMessage: "proxy problem"}),
+                title: $t({defaultMessage: "Proxy problem"}),
+            };
         default:
             return {
                 description: $t({defaultMessage: "certificate problem"}),

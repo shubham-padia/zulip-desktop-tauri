@@ -36,6 +36,8 @@ pub enum ConnectionProblem {
     /// The server answers that it has a problem.
     ServerError,
     InvalidCertificate(CertificateProblem),
+    /// The app can't use the proxy that it started with, so it doesn't try.
+    ProxyUnsupported,
 }
 
 /// What is wrong with the certificate of a server.

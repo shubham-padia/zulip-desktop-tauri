@@ -4,4 +4,4 @@ import type { CertificateProblem } from "./CertificateProblem.ts";
 /**
  * Why the page of an organization could not load.
  */
-export type ConnectionProblem = "unreachable" | "server_error" | { "invalid_certificate": CertificateProblem };
+export type ConnectionProblem = "unreachable" | "server_error" | { "invalid_certificate": CertificateProblem } | "proxy_unsupported";

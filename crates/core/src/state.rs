@@ -11,9 +11,9 @@ use ts_rs::TS;
 use url::Url;
 
 use crate::{
-    Connection, EffectiveSettings, ElectronImport, EnterpriseConfig, ImportRecord, JsonFile,
-    JsonFileError, OrganizationId, PageState, SavedOrganizations, SavedSettings, ServerInfo,
-    ServerUrl, Settings, UnreadCounts,
+    Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
+    ImportRecord, JsonFile, JsonFileError, OrganizationId, PageState, Platform, Proxy,
+    ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings, UnreadCounts,
 };
 
 /// Where the app finds its files.
@@ -39,6 +39,8 @@ pub struct State {
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
     pages: HashMap<OrganizationId, PageState>,
+    /// The one that the app uses until it stops.
+    proxy: Proxy,
     view: View,
     save_error: Option<SaveError>,
     is_full_screen: bool,
@@ -73,6 +75,10 @@ pub struct Snapshot {
     pub organizations: Vec<OrganizationSnapshot>,
     pub active_organization_id: Option<OrganizationId>,
     pub settings: EffectiveSettings,
+    /// What the app can't do with the proxy in `settings`.
+    pub proxy_problem: Option<ProxyProblem>,
+    /// Whether `settings` has another proxy than the one that the app uses.
+    pub needs_restart: bool,
     pub view: View,
     /// Why the last change that the user made was undone.
     pub save_error: Option<SaveError>,
@@ -158,6 +164,7 @@ impl State {
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
+            proxy: Proxy::System,
             view: View::default(),
             save_error: None,
             is_full_screen: false,
@@ -168,11 +175,15 @@ impl State {
         }
         state.add_preset_organizations();
         state.activate_an_organization();
+        state.proxy = state.settings().settings.proxy();
         Ok(state)
     }
 
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
+        let settings = self.settings();
+        let new_proxy = settings.settings.proxy();
+        let may_connect = self.proxy().is_ok();
         let organizations = self
             .saved
             .organizations
@@ -184,9 +195,17 @@ impl State {
                     organization_id,
                     name: organization.name.clone(),
                     url: organization.url.clone(),
-                    icon_url: organization.icon_url.clone(),
+                    // The app's own page loads this.
+                    icon_url: organization.icon_url.clone().filter(|_| may_connect),
                     unread_count: self.unread_counts.get(organization_id),
-                    connection: page.connection(),
+                    connection: if may_connect {
+                        page.connection()
+                    } else {
+                        Connection::Failed {
+                            problem: ConnectionProblem::ProxyUnsupported,
+                            next_attempt: None,
+                        }
+                    },
                     is_loading: page.is_loading,
                     can_go_back: page.can_go_back,
                     outdated_version: organization.outdated_version().map(str::to_owned),
@@ -197,7 +216,9 @@ impl State {
         Snapshot {
             organizations,
             active_organization_id: self.saved.active_organization_id,
-            settings: self.settings(),
+            settings,
+            proxy_problem: new_proxy.problem(Platform::CURRENT),
+            needs_restart: new_proxy != self.proxy,
             view: self.view,
             save_error: self.save_error.clone(),
             is_full_screen: self.is_full_screen,
@@ -224,6 +245,19 @@ impl State {
     #[must_use]
     pub fn settings(&self) -> EffectiveSettings {
         self.enterprise.apply(self.settings.settings.clone())
+    }
+
+    /// The proxy that the app uses until it stops, whatever the settings say
+    /// by then.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the app must not connect.
+    pub fn proxy(&self) -> Result<&Proxy, ProxyProblem> {
+        match self.proxy.problem(Platform::CURRENT) {
+            Some(problem) if problem.prevents_connections() => Err(problem),
+            _ => Ok(&self.proxy),
+        }
     }
 
     #[must_use]
@@ -738,6 +772,60 @@ mod tests {
             state.organizations().id_at(0)
         );
         assert_eq!(names(&fixture.load()), ["a.test", "b.test"]);
+    }
+
+    #[test]
+    fn a_new_proxy_needs_a_restart() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        assert!(!state.snapshot().needs_restart);
+
+        state
+            .change_setting("proxy_rules", json!("socks5://a.test:1080"))
+            .unwrap();
+        assert!(!state.snapshot().needs_restart);
+        state.change_setting("proxy_mode", json!("manual")).unwrap();
+        assert!(state.snapshot().needs_restart);
+        assert_eq!(state.proxy(), Ok(&Settings::default().proxy()));
+
+        let state = fixture.load();
+        assert!(!state.snapshot().needs_restart);
+        assert_eq!(state.proxy(), Ok(&state.settings().settings.proxy()));
+    }
+
+    #[test]
+    fn nothing_connects_around_a_proxy_that_the_app_cannot_use() {
+        let fixture = Fixture::new();
+        let info = ServerInfo {
+            url: "https://a.test".parse().unwrap(),
+            name: "A".to_owned(),
+            icon_url: Some("https://a.test/icon.png".parse().unwrap()),
+            zulip_version: None,
+            zulip_feature_level: 1,
+        };
+        let mut state = fixture.load();
+        state.add_organization(info).unwrap();
+        let organization = &state.snapshot().organizations[0];
+        assert!(organization.icon_url.is_some());
+        assert_eq!(organization.connection, Connection::Loading);
+
+        state.change_setting("proxy_mode", json!("manual")).unwrap();
+        assert_eq!(
+            state.snapshot().proxy_problem,
+            Some(ProxyProblem::NoUsableServer)
+        );
+
+        let state = fixture.load();
+        assert_eq!(state.proxy(), Err(ProxyProblem::NoUsableServer));
+        let organization = &state.snapshot().organizations[0];
+        assert_eq!(organization.icon_url, None);
+        assert_eq!(
+            organization.connection,
+            Connection::Failed {
+                problem: ConnectionProblem::ProxyUnsupported,
+                next_attempt: None,
+            }
+        );
     }
 
     #[test]
