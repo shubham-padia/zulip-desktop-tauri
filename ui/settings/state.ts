@@ -1,15 +1,20 @@
 // Where the user is in the settings. It stays the same until the app quits.
 
+import type {View} from "../../generated/View.ts";
+
 export type SectionId = "general" | "notifications" | "organizations" | "files" | "network";
 
 export const settings_state: {
     section_id: SectionId;
     query: string;
+    // Where the user goes after the settings.
+    view_before: View;
     // How often any of the sections was opened.
     section_visit: number;
 } = {
     section_id: "general",
     query: "",
+    view_before: "organization",
     section_visit: 0,
 };
 

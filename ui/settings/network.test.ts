@@ -386,6 +386,13 @@ test.each([
             button("Network").click();
         },
     ],
+    [
+        "the settings were closed",
+        () => {
+            shell.show(example_snapshot());
+            show({});
+        },
+    ],
 ])("what the user didn't save is gone after %s", (_, leave) => {
     choose("manual");
     type_into(RULES, "a.test:8080");

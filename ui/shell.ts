@@ -24,6 +24,7 @@ import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
 import {handle_escape, settings_page} from "./settings/page.ts";
+import {settings_state} from "./settings/state.ts";
 
 const pane = document.createElement("div");
 pane.className = "pane";
@@ -66,6 +67,13 @@ function draw(): void {
     clearTimeout(countdown);
     const is_first_start = snapshot.view !== "settings" && snapshot.organizations.length === 0;
     const view = is_first_start ? "welcome" : snapshot.view;
+    if (view === "settings" && view !== shown_view) {
+        settings_state.section_visit += 1;
+        // The user can look at the settings in the middle of adding an
+        // organization.
+        settings_state.view_before =
+            shown_view === "add_organization" ? "add_organization" : "organization";
+    }
     const has_form = view === "add_organization" || view === "welcome";
     const is_form_new = has_form && view !== shown_view;
     // A look at the settings doesn't end what the user was doing.

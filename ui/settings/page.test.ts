@@ -99,6 +99,20 @@ test("Escape ends the search first, and then closes the settings", () => {
     expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("organization");
 });
 
+test("the settings lead back to adding an organization, with what the user typed", () => {
+    const snapshot = example_snapshot(a);
+    shell.show({...snapshot, view: "add_organization"});
+    const input = document.querySelector<HTMLInputElement>("main input")!;
+    type_into(`#${input.id}`, "typed.test");
+    shell.show({...snapshot, view: "settings"});
+
+    press("Escape");
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("add_organization");
+    shell.show({...snapshot, view: "add_organization"});
+
+    expect(document.querySelector<HTMLInputElement>("main input")!.value).toBe("typed.test");
+});
+
 test("a button opens the settings of the organization", () => {
     button("a settings").click();
 

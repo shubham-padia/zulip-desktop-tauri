@@ -54,7 +54,7 @@ export function settings_page(snapshot: Snapshot): TemplateResult {
 
 export function close_settings(): void {
     settings_state.query = "";
-    run(commands.show_view("organization"));
+    run(commands.show_view(settings_state.view_before));
 }
 
 // The first Escape ends a search.
