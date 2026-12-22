@@ -3,16 +3,21 @@
 // Without this, Windows opens a console beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod arguments;
 mod shell;
 
-use std::env;
+use std::{env, error::Error};
 
-/// Starts the app without showing its window. This is for starting at login,
-/// and for tests that must not interrupt whoever uses the computer.
-const HIDDEN_ARGUMENT: &str = "--hidden";
+use crate::arguments::Arguments;
 
-fn main() -> tauri::Result<()> {
-    let is_hidden = env::args().any(|argument| argument == HIDDEN_ARGUMENT);
+fn main() -> Result<(), Box<dyn Error>> {
+    // `env::args` panics if an argument isn't valid Unicode.
+    let arguments = env::args_os().map(|argument| argument.to_string_lossy().into_owned());
+    let arguments = Arguments::parse(arguments)?;
+    let is_hidden = arguments.is_hidden;
+    let mut context = tauri::generate_context!();
+    let config = context.config_mut();
+    config.identifier = arguments.identifier(&config.identifier);
 
     let builder = tauri::Builder::default().setup(move |app| {
         shell::open(app, !is_hidden)?;
@@ -20,5 +25,6 @@ fn main() -> tauri::Result<()> {
     });
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(!is_hidden);
-    builder.run(tauri::generate_context!())
+    builder.run(context)?;
+    Ok(())
 }
