@@ -1,6 +1,13 @@
 //! Shows the number of unread messages on the app's icon.
 
+#[cfg(not(target_os = "macos"))]
+use std::io;
+
+#[cfg(not(target_os = "macos"))]
+use tauri::image::Image;
 use tauri::{AppHandle, Manager};
+#[cfg(not(target_os = "macos"))]
+use zulip_desktop_core::{CountColors, count_icon};
 
 use crate::{
     app_state::{AppState, Shown},
@@ -44,11 +51,7 @@ pub(crate) fn show_again(app: &AppHandle) {
 
 /// Windows has no badge for a number, only a small icon in a corner.
 #[cfg(windows)]
-fn overlay(count: u32) -> tauri::Result<Option<tauri::image::Image<'static>>> {
-    use std::io;
-
-    use zulip_desktop_core::{CountColors, count_icon};
-
+fn overlay(count: u32) -> tauri::Result<Option<Image<'static>>> {
     /// Enough for a display at 200%.
     const SIZE: u16 = 32;
     const COLORS: CountColors = CountColors {
@@ -57,13 +60,16 @@ fn overlay(count: u32) -> tauri::Result<Option<tauri::image::Image<'static>>> {
     };
 
     if count == 0 {
-        return Ok(None);
+        Ok(None)
+    } else {
+        draw(count, SIZE, COLORS).map(Some)
     }
-    let pixels = count_icon(count, SIZE, COLORS)
+}
+
+/// Draws an icon with the number of unread messages.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn draw(count: u32, size: u16, colors: CountColors) -> tauri::Result<Image<'static>> {
+    let pixels = count_icon(count, size, colors)
         .map_err(|error| tauri::Error::InvalidIcon(io::Error::other(error)))?;
-    Ok(Some(tauri::image::Image::new_owned(
-        pixels,
-        SIZE.into(),
-        SIZE.into(),
-    )))
+    Ok(Image::new_owned(pixels, size.into(), size.into()))
 }

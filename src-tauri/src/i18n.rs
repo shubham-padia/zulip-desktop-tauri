@@ -12,12 +12,15 @@ use sys_locale::get_locales;
 use tauri::{AppHandle, Manager};
 use zulip_desktop_core::Translation;
 
-use crate::app_state::{AppState, Shown, lock};
+use crate::{
+    app_state::{AppState, Shown, lock},
+    tray,
+};
 
 static TRANSLATION: LazyLock<Mutex<Translation>> =
     LazyLock::new(|| Mutex::new(translation_for(None)));
 
-/// The language that the user chose, as the texts show it.
+/// The language that the user chose, as the tray shows it.
 #[derive(Default)]
 pub(crate) struct Language(Shown<Option<String>>);
 
@@ -41,13 +44,14 @@ fn translation_for(language: Option<String>) -> Translation {
     Translation::for_languages(languages.iter().map(String::as_str))
 }
 
-/// Follows the setting.
+/// Follows the setting. The tray has to update after this.
 pub(crate) fn update(app: &AppHandle) {
     let Ok(()) = app
         .state::<Language>()
         .0
         .update(chosen_language(app), |language| {
             *lock(&TRANSLATION) = translation_for(language.clone());
+            tray::forget(app);
             Ok::<_, Infallible>(())
         });
 }
