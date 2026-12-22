@@ -9,14 +9,20 @@ use serde::Deserialize;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, Window, Wry,
     utils::config::BackgroundThrottlingPolicy,
-    webview::{NewWindowResponse, PermissionKind, PermissionResponse, WebviewBuilder},
+    webview::{
+        NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
+    },
 };
 use ts_rs::TS;
+#[cfg(target_os = "linux")]
+use webkit2gtk::{SettingsExt, WebViewExt};
 use zulip_desktop_core::{Organization, OrganizationId, State};
 
 use crate::{
     app_state::{AppState, lock},
-    bridge, links, platform, shell,
+    bridge, links,
+    login::Logins,
+    platform, shell,
 };
 
 /// The space that the shell needs on each side of the page, in CSS pixels.
@@ -89,6 +95,11 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     .disable_drag_drop_handler()
     .initialization_script(bridge::script(organization))
     .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
+    .on_page_load(move |webview, payload| {
+        if payload.event() == PageLoadEvent::Started {
+            webview.state::<Logins>().stop(organization_id);
+        }
+    })
     .on_new_window({
         let app = app.clone();
         move |url, _| {
@@ -110,6 +121,14 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     );
 
     let webview = window.add_child(builder, LogicalPosition::new(0, 0), LogicalSize::new(0, 0))?;
+    // The login page opens the browser by itself. By default, WebKitGTK blocks
+    // that without a click.
+    #[cfg(target_os = "linux")]
+    webview.with_webview(|webview| {
+        if let Some(settings) = webview.inner().settings() {
+            settings.set_javascript_can_open_windows_automatically(true);
+        }
+    })?;
     webview.hide()
 }
 

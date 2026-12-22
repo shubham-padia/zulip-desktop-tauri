@@ -11,22 +11,27 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::{
     AppHandle, Manager, Webview,
     ipc::{CapabilityBuilder, Channel},
 };
 use ts_rs::TS;
-use zulip_desktop_core::{Organization, OrganizationId, OrganizationUpdate, ServerUrl};
+use zulip_desktop_core::{LoginKey, Organization, OrganizationId, OrganizationUpdate, ServerUrl};
 
 use crate::{
     app_state::{self, AppState, lock},
-    idle, pages,
+    idle, login, pages,
 };
 
 /// Defines `electron_bridge` in the page. It is built from `bridge/`.
 const SCRIPT: &str = include_str!("../../dist/bridge/bridge.js");
 
-const PERMISSIONS: &[&str] = &["allow-connect-page", "allow-report-page-event"];
+const PERMISSIONS: &[&str] = &[
+    "allow-connect-page",
+    "allow-report-page-event",
+    "allow-wait-for-login-token",
+];
 
 #[derive(Debug, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -77,11 +82,13 @@ impl PageConnections {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum BridgeError {
     NotAnOrganization,
+    /// The page was left before the login was complete.
+    PageClosed,
 }
 
 /// The script to run at the start of each page in an organization's web view.
 pub(crate) fn script(organization: &Organization) -> String {
-    let origin = serde_json::json!(organization.url);
+    let origin = json!(organization.url);
     format!("{{\nconst page_origin = {origin};\n{SCRIPT}\n}}")
 }
 
@@ -175,6 +182,22 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
         }
     });
     Ok(())
+}
+
+/// Returns the token of a login that the user completed in their browser. The
+/// server encrypts it with the key, which the page chose.
+#[tauri::command]
+pub(crate) async fn wait_for_login_token(
+    webview: Webview,
+    key: LoginKey,
+) -> Result<String, BridgeError> {
+    let organization_id = calling_organization(&webview)?.organization_id;
+    let token = login::wait_for_token(webview.app_handle(), organization_id, key)
+        .await
+        .ok_or(BridgeError::PageClosed)?;
+    // The answer goes to the page that is there now.
+    calling_organization(&webview)?;
+    Ok(token)
 }
 
 #[cfg(test)]
