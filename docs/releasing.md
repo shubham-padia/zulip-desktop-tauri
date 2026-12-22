@@ -55,8 +55,8 @@ its folder `usr/share/doc`.
 The app looks for a new version when it starts and every six hours. It
 downloads the update in the background and installs it when the user quits
 or chooses to restart. People can turn this off in the settings, and
-administrators can do so with `autoUpdate` in the enterprise
-configuration.
+administrators can do so for [managed
+installations](managed-installations.md).
 
 Some copies of the app can't be replaced without a question from the
 system: those from the `.msi`, and on macOS those that another user

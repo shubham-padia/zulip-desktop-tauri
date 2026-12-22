@@ -409,6 +409,16 @@ mod tests {
     }
 
     #[test]
+    fn the_guide_for_administrators_has_every_setting() {
+        const GUIDE: &str = include_str!("../../../docs/managed-installations.md");
+        let names = ELECTRON_NAMES.map(|(name, _)| name);
+        for name in names.iter().chain(&["useManualProxy", "useSystemProxy"]) {
+            let is_in_guide = GUIDE.contains(&format!("`{name}`"));
+            assert_eq!(is_in_guide, *name != ELECTRON_PROXY_MODE, "{name}");
+        }
+    }
+
+    #[test]
     fn the_proxy_settings_of_zulip_desktop_are_understood() {
         let without_proxy = if cfg!(target_os = "macos") {
             "system"
