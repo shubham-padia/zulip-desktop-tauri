@@ -1,3 +1,18 @@
 :root {
     color-scheme: light dark;
 }
+
+body {
+    display: flex;
+    height: 100vh;
+    margin: 0;
+}
+
+#organizations {
+    display: flex;
+    flex-direction: column;
+}
+
+#page {
+    flex: 1;
+}

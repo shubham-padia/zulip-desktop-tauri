@@ -1,0 +1,189 @@
+//! The web app of each organization, in a web view of its own.
+//!
+//! All of them stay loaded, so that each can notify the user. Only the active
+//! one is visible.
+
+use std::sync::Mutex;
+
+use serde::Deserialize;
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, Window, Wry,
+    utils::config::BackgroundThrottlingPolicy,
+    webview::{NewWindowResponse, PermissionResponse, WebviewBuilder},
+};
+use ts_rs::TS;
+use zulip_desktop_core::{Organization, OrganizationId, State, may_navigate};
+
+use crate::{
+    app_state::{AppState, lock},
+    platform, shell,
+};
+
+/// The space that the shell needs on each side of the page, in CSS pixels.
+///
+/// With this, a page can follow the size of the window without waiting for the
+/// shell.
+#[derive(Clone, Copy, Debug, Deserialize, TS)]
+#[ts(export)]
+pub(crate) struct PageInsets {
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+}
+
+impl PageInsets {
+    fn bounds(self, window: LogicalSize<f64>) -> Rect {
+        let width = (window.width - self.left - self.right).max(0.0);
+        let height = (window.height - self.top - self.bottom).max(0.0);
+        Rect {
+            position: LogicalPosition::new(self.left, self.top).into(),
+            size: LogicalSize::new(width, height).into(),
+        }
+    }
+}
+
+/// Where the page goes, or `None` while the shell covers the whole window.
+#[derive(Default)]
+pub(crate) struct PageLayout(Mutex<Option<PageInsets>>);
+
+impl PageLayout {
+    pub(crate) fn set(&self, insets: Option<PageInsets>) {
+        *lock(&self.0) = insets;
+    }
+}
+
+/// Loads the page of every organization.
+pub(crate) fn open_all(app: &AppHandle) {
+    let organizations: Vec<Organization> = app
+        .state::<AppState>()
+        .read(|state| state.organizations().iter().cloned().collect());
+    for organization in &organizations {
+        if let Err(error) = open(app, organization) {
+            log::error!("Could not open the page of {}: {error}", organization.url);
+        }
+    }
+}
+
+/// Loads the page of an organization, without showing it yet.
+///
+/// On Windows, this deadlocks if the event loop waits for it.
+fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
+    let Some(window) = shell::window(app) else {
+        return Ok(());
+    };
+    let organization_id = organization.organization_id;
+    let builder = WebviewBuilder::<Wry>::new(
+        label(organization_id),
+        WebviewUrl::External(organization.url.as_url().clone()),
+    )
+    .user_agent(&platform::user_agent())
+    // Its own cookies and storage, which no other organization can read.
+    .profile_identifier(*organization_id.as_bytes())
+    // A page that is throttled would show notifications late.
+    .background_throttling(BackgroundThrottlingPolicy::Disabled)
+    // This handler would keep files from reaching the page's own upload box.
+    .disable_drag_drop_handler()
+    .on_navigation(may_navigate)
+    .on_new_window(|_, _| NewWindowResponse::Deny)
+    .on_permission_request(|_, _| PermissionResponse::Deny);
+    // WebKitGTK has no profiles, only folders.
+    #[cfg(target_os = "linux")]
+    let builder = builder.data_directory(
+        app.path()
+            .app_local_data_dir()?
+            .join("organizations")
+            .join(organization_id.to_string()),
+    );
+
+    let webview = window.add_child(builder, LogicalPosition::new(0, 0), LogicalSize::new(0, 0))?;
+    webview.hide()
+}
+
+/// Shows the page of the active organization in its place, and hides the rest.
+///
+/// This happens on the main thread. Elsewhere, the user could switch to another
+/// page between a look at the state and the change to the pages.
+pub(crate) fn lay_out(app: &AppHandle) {
+    let app_to_change = app.clone();
+    let result = app.run_on_main_thread(move || {
+        if let Err(error) = try_lay_out(&app_to_change) {
+            log::error!("Could not place the page: {error}");
+        }
+    });
+    if let Err(error) = result {
+        log::error!("Could not place the page: {error}");
+    }
+}
+
+fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
+    let Some(window) = shell::window(app) else {
+        return Ok(());
+    };
+    let insets = *lock(&app.state::<PageLayout>().0);
+    let active = app.state::<AppState>().read(State::active_organization_id);
+    let active_label = active.map(label);
+    let size = room(&window)?;
+
+    for webview in window.webviews() {
+        if webview.label() == shell::WEBVIEW_LABEL {
+            continue;
+        }
+        let result = match insets {
+            Some(insets) if Some(webview.label()) == active_label.as_deref() => webview
+                .set_bounds(insets.bounds(size))
+                .and_then(|()| webview.show()),
+            _ => webview.hide(),
+        };
+        // The others still have to be right.
+        if let Err(error) = result {
+            log::error!("Could not place {}: {error}", webview.label());
+        }
+    }
+    Ok(())
+}
+
+/// The space for web views in the window.
+fn room(window: &Window) -> tauri::Result<LogicalSize<f64>> {
+    // On Linux, the size of the window includes the menu bar. The shell always
+    // has the size of the rest.
+    let size = match window.get_webview(shell::WEBVIEW_LABEL) {
+        Some(shell) if cfg!(target_os = "linux") => shell.size()?,
+        _ => window.inner_size()?,
+    };
+    Ok(size.to_logical(window.scale_factor()?))
+}
+
+/// The name of the web view of an organization.
+fn label(organization_id: OrganizationId) -> String {
+    format!("organization-{organization_id}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INSETS: PageInsets = PageInsets {
+        top: 30.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 60.0,
+    };
+
+    fn bounds(width: f64, height: f64) -> Rect {
+        INSETS.bounds(LogicalSize::new(width, height))
+    }
+
+    #[test]
+    fn a_page_fills_the_rest_of_the_window() {
+        let bounds = bounds(800.0, 600.0);
+
+        assert_eq!(bounds.position, LogicalPosition::new(60.0, 30.0).into());
+        assert_eq!(bounds.size, LogicalSize::new(740.0, 570.0).into());
+    }
+
+    #[test]
+    fn a_page_is_never_smaller_than_nothing() {
+        assert_eq!(bounds(20.0, 20.0).size, LogicalSize::new(0.0, 0.0).into());
+    }
+}

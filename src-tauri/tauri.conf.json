@@ -30,6 +30,12 @@
             "icons/128x128@2x.png",
             "icons/icon.icns",
             "icons/icon.ico"
-        ]
+        ],
+        "macOS": {
+            "minimumSystemVersion": "14.0"
+        },
+        "windows": {
+            "minimumWebview2Version": "101.0.1210.39"
+        }
     }
 }

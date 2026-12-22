@@ -8,10 +8,13 @@
 )]
 
 use serde_json::Value;
-use tauri::{State, ipc::Channel};
+use tauri::{AppHandle, State, ipc::Channel};
 use zulip_desktop_core::{OrganizationId, Snapshot, StateError};
 
-use crate::app_state::AppState;
+use crate::{
+    app_state::{self, AppState},
+    pages::{self, PageInsets, PageLayout},
+};
 
 /// Sends the state to the page now, and whenever it changes.
 #[tauri::command]
@@ -21,17 +24,24 @@ pub(crate) fn subscribe(app_state: State<'_, AppState>, channel: Channel<Snapsho
 
 #[tauri::command]
 pub(crate) fn activate_organization(
-    app_state: State<'_, AppState>,
+    app: AppHandle,
     organization_id: OrganizationId,
 ) -> Result<(), StateError> {
-    app_state.change(|state| state.activate_organization(organization_id))
+    app_state::change(&app, |state| state.activate_organization(organization_id))
 }
 
 #[tauri::command]
-pub(crate) fn change_setting(
-    app_state: State<'_, AppState>,
-    name: &str,
-    value: Value,
-) -> Result<(), StateError> {
-    app_state.change(|state| state.change_setting(name, value))
+pub(crate) fn change_setting(app: AppHandle, name: &str, value: Value) -> Result<(), StateError> {
+    app_state::change(&app, |state| state.change_setting(name, value))
+}
+
+/// Places the page of the active organization in the window, or hides it.
+#[tauri::command]
+pub(crate) fn place_page(
+    app: AppHandle,
+    layout: State<'_, PageLayout>,
+    insets: Option<PageInsets>,
+) {
+    layout.set(insets);
+    pages::lay_out(&app);
 }

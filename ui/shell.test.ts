@@ -9,10 +9,22 @@ import {initialize} from "./shell.ts";
 
 vi.mock("./commands.ts");
 
+let on_resize: () => void;
 let render: (snapshot: Snapshot) => void;
 
 beforeEach(async () => {
-    document.body.innerHTML = '<nav id="organizations"></nav>';
+    // jsdom doesn't lay out pages.
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe = vi.fn();
+
+            constructor(callback: () => void) {
+                on_resize = callback;
+            }
+        },
+    );
+    document.body.innerHTML = '<nav id="organizations"></nav><main id="page"></main>';
     await initialize();
     [render] = vi.mocked(commands.subscribe).mock.lastCall!;
     render(example_snapshot(example_organization("a"), example_organization("b")));
@@ -39,4 +51,19 @@ test("a click activates an organization", () => {
     document.querySelectorAll("button")[1]!.click();
 
     expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-b");
+});
+
+test("the page of an organization covers its place in the window", () => {
+    const page = document.querySelector("#page")!;
+    page.getBoundingClientRect = () =>
+        new DOMRect(60, 30, window.innerWidth - 60, window.innerHeight - 30);
+
+    on_resize();
+
+    expect(commands.place_page).toHaveBeenCalledExactlyOnceWith({
+        top: 30,
+        right: 0,
+        bottom: 0,
+        left: 60,
+    });
 });
