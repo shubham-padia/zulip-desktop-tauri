@@ -1,0 +1,46 @@
+// State for tests.
+
+import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
+import type {Snapshot} from "../generated/Snapshot.ts";
+
+export function example_organization(name: string): OrganizationSnapshot {
+    return {
+        organization_id: `id-of-${name}`,
+        name,
+        url: `https://${name}.test`,
+        icon_url: null,
+        unread_count: 0,
+        connection: "connected",
+        outdated_version: null,
+        is_preset: false,
+    };
+}
+
+// The first organization is active.
+export function example_snapshot(...organizations: OrganizationSnapshot[]): Snapshot {
+    return {
+        organizations,
+        active_organization_id: organizations[0]?.organization_id ?? null,
+        settings: {
+            settings: {
+                show_notifications: true,
+                mute_sounds: false,
+                do_not_disturb: false,
+                show_unread_badge: true,
+                flash_taskbar: true,
+                show_tray_icon: true,
+                show_sidebar: true,
+                hide_menu_bar: false,
+                start_at_login: false,
+                start_minimized: false,
+                quit_on_close: false,
+                update_automatically: true,
+                install_beta_updates: false,
+                ask_where_to_save: false,
+                downloads_folder: null,
+                language: null,
+            },
+            locked: [],
+        },
+    };
+}

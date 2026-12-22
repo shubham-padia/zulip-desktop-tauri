@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-activate-organization"
+description = "Enables the activate_organization command without any pre-configured scope."
+commands.allow = ["activate_organization"]
+
+[[permission]]
+identifier = "deny-activate-organization"
+description = "Denies the activate_organization command without any pre-configured scope."
+commands.deny = ["activate_organization"]

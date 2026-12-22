@@ -3,5 +3,5 @@
     "identifier": "shell",
     "description": "What the app's own page may do. The pages of organizations are not listed here, so they may do nothing.",
     "webviews": ["shell"],
-    "permissions": []
+    "permissions": ["allow-activate-organization", "allow-change-setting", "allow-subscribe"]
 }
