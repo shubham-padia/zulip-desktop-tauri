@@ -16,6 +16,7 @@ mod server_info;
 mod server_url;
 mod settings;
 mod unread_counts;
+mod user_agent;
 
 pub use downloads::download_path;
 pub use electron_import::{ElectronImport, ImportRecord};
@@ -29,3 +30,4 @@ pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::Settings;
 pub use unread_counts::UnreadCounts;
+pub use user_agent::{Platform, user_agent};
