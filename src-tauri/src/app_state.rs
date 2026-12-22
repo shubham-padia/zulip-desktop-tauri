@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State};
 
-use crate::{i18n, pages, platform, shell, sounds};
+use crate::{badge, i18n, pages, platform, shell, sounds};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -65,12 +65,30 @@ pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -
     let app_state = app.state::<AppState>();
     let result = change(&mut lock(&app_state.state));
     app_state.update_shell();
-    i18n::update(app);
     pages::lay_out(app);
-    shell::update_title(app);
     shell::show_colors(app);
     sounds::update(app);
+    show_outside_window(app);
     result
+}
+
+/// Shows the state in the parts of the system that the app has a place in.
+pub(crate) fn show_outside_window(app: &AppHandle) {
+    let update = {
+        let app = app.clone();
+        move || {
+            i18n::update(&app);
+            shell::update_title(&app);
+            if let Err(error) = badge::update(&app) {
+                log::error!("Could not update the badge: {error}");
+            }
+        }
+    };
+    // Changes on several threads are shown in turn here, so that the last one
+    // stays.
+    if let Err(error) = app.run_on_main_thread(update) {
+        log::error!("Could not show the state outside the window: {error}");
+    }
 }
 
 /// What a part of the system shows now, to update it only when that changes.
