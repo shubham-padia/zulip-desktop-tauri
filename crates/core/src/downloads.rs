@@ -119,6 +119,15 @@ impl Downloads {
         self.refused.push(source);
     }
 
+    /// Whether a file from the same address is on its way, or waits for the
+    /// user's answer. That is so after a double click.
+    #[must_use]
+    pub fn has(&self, source: &DownloadSource) -> bool {
+        self.unfinished
+            .iter()
+            .any(|download| download.source == *source)
+    }
+
     /// Records the user's answer. Returns the download if it was waiting for
     /// that.
     pub fn choose(&mut self, file: &Path, destination: Destination) -> Option<EndedDownload> {
@@ -309,8 +318,10 @@ fn split_name(name: &str) -> (&str, &str) {
     name.split_at(inner_dot.unwrap_or(dot))
 }
 
-/// Removes what would put a file in another folder, or hide it.
-fn safe_file_name(suggested_name: &str) -> String {
+/// Removes what would put a file in another folder, or hide it. The name also
+/// can't look like another one.
+#[must_use]
+pub fn safe_file_name(suggested_name: &str) -> String {
     let name: String = suggested_name
         .chars()
         .map(|character| match character {
@@ -559,7 +570,9 @@ mod tests {
         downloads.refuse(source.clone());
 
         assert_eq!(downloads.end(&source, None, false), []);
+        assert!(downloads.has(&source));
         assert_eq!(downloads.end(&source, None, false), [failed(FILE, FILE)]);
+        assert!(!downloads.has(&source));
 
         downloads.start(source.clone(), FILE.into(), Destination::Path(FILE.into()));
         downloads.refuse(source.clone());

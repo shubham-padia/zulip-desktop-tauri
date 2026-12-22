@@ -30,11 +30,12 @@ pub use add_organization::{FindOrganizationError, find_organization};
 pub use backoff::Backoff;
 pub use downloads::{
     Destination, DownloadSource, Downloads, EndedDownload, asks_where_to_save, reserve_path,
+    safe_file_name,
 };
 pub use electron_import::{ElectronImport, ImportRecord};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};
-pub use links::{LinkAction, is_for_another_page, link_page, may_navigate};
+pub use links::{LinkAction, is_for_another_page, is_uploaded_file, link_page, may_navigate};
 pub use login_key::LoginKey;
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use page_reports::{PageReport, PageReports};
