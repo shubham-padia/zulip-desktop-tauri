@@ -177,7 +177,7 @@ impl OrganizationList {
         self.0.is_empty()
     }
 
-    fn position(&self, organization_id: OrganizationId) -> Option<usize> {
+    pub(crate) fn position(&self, organization_id: OrganizationId) -> Option<usize> {
         self.0
             .iter()
             .position(|organization| organization.organization_id == organization_id)
