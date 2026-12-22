@@ -1,0 +1,197 @@
+use serde::Serialize;
+use ts_rs::TS;
+
+/// Whether the page of an organization works, as far as the app can tell.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum Connection {
+    /// The page is loading for the first time, or after a problem.
+    #[default]
+    Loading,
+    Connected,
+    /// The page works, but asks the user to log in.
+    LoggedOut,
+    Failed {
+        problem: ConnectionProblem,
+        /// When the app tries again, in milliseconds since 1970, as `Date.now`
+        /// counts. `None` while it is trying.
+        #[ts(type = "number | null")]
+        next_attempt: Option<u64>,
+    },
+}
+
+/// Why the page of an organization could not load.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ConnectionProblem {
+    /// The server doesn't answer.
+    Unreachable,
+    /// The server answers that it has a problem.
+    ServerError,
+    InvalidCertificate(CertificateProblem),
+}
+
+/// What is wrong with the certificate of a server.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CertificateProblem {
+    Expired,
+    NotYetValid,
+    /// It is for another address.
+    WrongAddress,
+    /// It doesn't come from an authority that the system trusts.
+    UnknownIssuer,
+    Revoked,
+    Other,
+}
+
+/// What the app knows about the page of an organization.
+///
+/// A web view doesn't say on every system whether a page could load. So the
+/// app also asks the server itself each time that it loads the page.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PageState {
+    /// Whether the server answered since the page last had to load.
+    is_server_up: bool,
+    /// What the web view shows, once it has loaded.
+    content: Option<PageContent>,
+    failure: Option<Failure>,
+    /// Whether the web view is loading, also if it still shows an old page.
+    pub is_loading: bool,
+    pub can_go_back: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PageContent {
+    WebApp,
+    Login,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Failure {
+    problem: ConnectionProblem,
+    next_attempt: Option<u64>,
+}
+
+impl PageState {
+    #[must_use]
+    pub const fn connection(&self) -> Connection {
+        match (self.failure, self.content) {
+            (Some(failure), _) => Connection::Failed {
+                problem: failure.problem,
+                next_attempt: failure.next_attempt,
+            },
+            // What has loaded could be the error page of a server that is down.
+            (None, Some(content)) if self.is_server_up => match content {
+                PageContent::WebApp => Connection::Connected,
+                PageContent::Login => Connection::LoggedOut,
+            },
+            (None, _) => Connection::Loading,
+        }
+    }
+
+    /// Whether the user can see the page.
+    #[must_use]
+    pub const fn is_usable(&self) -> bool {
+        matches!(
+            self.connection(),
+            Connection::Connected | Connection::LoggedOut
+        )
+    }
+
+    pub const fn page_loaded(&mut self, content: PageContent) {
+        self.content = Some(content);
+        self.is_loading = false;
+    }
+
+    /// The app is asking the server again.
+    pub const fn attempt_started(&mut self) {
+        if let Some(failure) = &mut self.failure {
+            failure.next_attempt = None;
+        }
+    }
+
+    /// Returns whether the page has to load again.
+    pub const fn server_answered(&mut self) -> bool {
+        self.is_server_up = true;
+        let has_failed = self.failure.is_some();
+        if has_failed {
+            self.failure = None;
+            self.content = None;
+        }
+        has_failed
+    }
+
+    pub const fn attempt_failed(&mut self, problem: ConnectionProblem, next_attempt: u64) {
+        self.is_server_up = false;
+        self.is_loading = false;
+        self.failure = Some(Failure {
+            problem,
+            next_attempt: Some(next_attempt),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DOWN: ConnectionProblem = ConnectionProblem::ServerError;
+
+    #[test]
+    fn a_page_is_shown_once_it_has_loaded_from_a_server_that_works() {
+        let mut page = PageState::default();
+        assert_eq!(page.connection(), Connection::Loading);
+
+        page.page_loaded(PageContent::WebApp);
+        assert_eq!(page.connection(), Connection::Loading);
+        assert!(!page.server_answered());
+
+        assert_eq!(page.connection(), Connection::Connected);
+        assert!(page.is_usable());
+        page.page_loaded(PageContent::Login);
+        assert_eq!(page.connection(), Connection::LoggedOut);
+    }
+
+    #[test]
+    fn the_error_page_of_a_server_is_never_shown() {
+        let mut page = PageState::default();
+
+        page.page_loaded(PageContent::WebApp);
+        page.attempt_failed(DOWN, 5);
+        assert_eq!(
+            page.connection(),
+            Connection::Failed {
+                problem: DOWN,
+                next_attempt: Some(5)
+            }
+        );
+        page.page_loaded(PageContent::WebApp);
+
+        assert!(!page.is_usable());
+    }
+
+    #[test]
+    fn a_page_loads_again_after_a_problem() {
+        let mut page = PageState::default();
+        page.attempt_failed(DOWN, 5);
+
+        page.attempt_started();
+        assert_eq!(
+            page.connection(),
+            Connection::Failed {
+                problem: DOWN,
+                next_attempt: None
+            }
+        );
+        page.page_loaded(PageContent::WebApp);
+        assert!(page.server_answered());
+
+        assert_eq!(page.connection(), Connection::Loading);
+        page.page_loaded(PageContent::WebApp);
+        assert_eq!(page.connection(), Connection::Connected);
+    }
+}

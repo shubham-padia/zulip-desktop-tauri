@@ -10,7 +10,9 @@ export function example_organization(name: string): OrganizationSnapshot {
         url: `https://${name}.test`,
         icon_url: null,
         unread_count: 0,
-        connection: "connected",
+        connection: {type: "connected"},
+        is_loading: false,
+        can_go_back: false,
         outdated_version: null,
         is_preset: false,
     };
