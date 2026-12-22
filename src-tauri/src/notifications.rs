@@ -24,7 +24,7 @@ use zulip_desktop_core::{OrganizationId, Settings};
 use crate::{
     app_state::{self, AppState, lock},
     bridge::{PageConnections, PageMessage},
-    shell,
+    shell, temporary,
 };
 
 #[derive(Debug)]
@@ -94,8 +94,8 @@ pub(crate) async fn show(
     };
     // The system can read the file until the notification is gone.
     let picture = picture.and_then(|picture| {
-        picture
-            .save()
+        temporary::folder(app, "notifications")
+            .and_then(|folder| Ok(picture.save(&folder)?))
             .inspect_err(|error| log::warn!("Could not save a picture: {error}"))
             .ok()
     });

@@ -28,7 +28,7 @@ use crate::{
     i18n::{tr, tr_with},
     notifications::{self, Notification, Outcome, Topic},
     pages::PageLayout,
-    unsaved,
+    temporary, unsaved,
 };
 
 const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(3);
@@ -235,9 +235,9 @@ fn start(app: &AppHandle, source: DownloadSource, file: &mut PathBuf) -> tauri::
         None
     };
 
-    // A page can close, or the app can stop, before the file is complete.
-    let folder_for_now = unfinished_folder(app)?;
-    fs::create_dir_all(&folder_for_now)?;
+    // The file stays here until it is complete and the user has said where to
+    // save it. A page can close, or the app can stop, before that.
+    let folder_for_now = temporary::folder(app, "downloads")?;
 
     let suggestion = {
         let state = app.state::<DownloadsState>();
@@ -499,19 +499,6 @@ pub(crate) fn cancel(app: &AppHandle, organization_id: OrganizationId) {
     let files = lock(&app.state::<DownloadsState>().downloads).cancel(organization_id);
     for file in files {
         delete(&file);
-    }
-}
-
-/// Where a file is until it is complete and the user has said where to save it.
-fn unfinished_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
-    Ok(app.path().app_cache_dir()?.join("downloads"))
-}
-
-/// Deletes what is left if the app stopped during a download.
-pub(crate) fn delete_unfinished(app: &AppHandle) -> tauri::Result<()> {
-    match fs::remove_dir_all(unfinished_folder(app)?) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
-        _ => Ok(()),
     }
 }
 
