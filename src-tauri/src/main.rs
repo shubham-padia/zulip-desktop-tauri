@@ -19,6 +19,7 @@ mod notifications;
 mod pages;
 mod platform;
 mod shell;
+mod unsaved;
 
 use std::{env, error::Error};
 
@@ -31,6 +32,7 @@ use zulip_desktop_core::{JsonFileError, ServerClient, State};
 use crate::{
     app_state::AppState, arguments::Arguments, bridge::PageConnections, connections::Connections,
     links::RecentLinks, login::Logins, notifications::PageNotifications, pages::PageLayout,
+    unsaved::UnsavedChange,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -67,11 +69,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::add_organization,
             commands::change_setting,
             commands::disconnect_organization,
+            commands::dismiss_unsaved_change,
             commands::find_organization,
             commands::go_back,
             commands::place_page,
             commands::reload_page,
             commands::retry_connection,
+            commands::retry_unsaved_change,
             commands::send_web_app_event,
             commands::show_view,
             commands::subscribe,
@@ -119,6 +123,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(PageConnections::default());
     app.manage(PageLayout::default());
     app.manage(PageNotifications::default());
+    app.manage(UnsavedChange::default());
     app.manage(ServerClient::new(&platform::user_agent())?);
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());

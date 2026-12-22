@@ -18,6 +18,7 @@ use crate::{
     bridge::{PageConnections, PageMessage, WebAppEvent},
     connections,
     pages::{self, PageInsets, PageLayout},
+    unsaved,
 };
 
 /// Sends the state to the page now, and whenever it changes.
@@ -60,9 +61,7 @@ pub(crate) async fn disconnect_organization(
     app: AppHandle,
     organization_id: OrganizationId,
 ) -> Result<(), StateError> {
-    app_state::change(&app, |state| state.remove_organization(organization_id))?;
-    pages::remove(&app, organization_id);
-    Ok(())
+    unsaved::attempt(&app, move |app| pages::remove(app, organization_id))
 }
 
 #[tauri::command]
@@ -93,8 +92,20 @@ pub(crate) fn show_view(app: AppHandle, view: View) {
 }
 
 #[tauri::command]
-pub(crate) fn change_setting(app: AppHandle, name: &str, value: Value) -> Result<(), StateError> {
-    app_state::change(&app, |state| state.change_setting(name, value))
+pub(crate) fn change_setting(app: AppHandle, name: String, value: Value) -> Result<(), StateError> {
+    unsaved::attempt(&app, move |app| {
+        app_state::change(app, |state| state.change_setting(&name, value.clone()))
+    })
+}
+
+#[tauri::command]
+pub(crate) fn retry_unsaved_change(app: AppHandle) -> Result<(), StateError> {
+    unsaved::retry(&app)
+}
+
+#[tauri::command]
+pub(crate) fn dismiss_unsaved_change(app: AppHandle) {
+    unsaved::dismiss(&app);
 }
 
 /// Places the page of the active organization in the window, or hides it.

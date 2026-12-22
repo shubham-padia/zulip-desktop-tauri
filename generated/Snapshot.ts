@@ -2,9 +2,14 @@
 import type { EffectiveSettings } from "./EffectiveSettings.ts";
 import type { OrganizationId } from "./OrganizationId.ts";
 import type { OrganizationSnapshot } from "./OrganizationSnapshot.ts";
+import type { SaveError } from "./SaveError.ts";
 import type { View } from "./View.ts";
 
 /**
  * What the app's own page needs in order to draw itself.
  */
-export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, settings: EffectiveSettings, view: View, };
+export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, settings: EffectiveSettings, view: View, 
+/**
+ * Why the last change that the user made was undone.
+ */
+save_error: SaveError | null, };

@@ -19,7 +19,7 @@ use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
-use zulip_desktop_core::{Connection, Organization, OrganizationId, PageContent};
+use zulip_desktop_core::{Connection, Organization, OrganizationId, PageContent, StateError};
 
 #[cfg(target_os = "linux")]
 use crate::crashes;
@@ -143,8 +143,15 @@ pub(crate) fn load(app: &AppHandle, organization_id: OrganizationId) {
     }
 }
 
+/// Removes an organization, and logs the user out of it on this computer.
+pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) -> Result<(), StateError> {
+    app_state::change(app, |state| state.remove_organization(organization_id))?;
+    close(app, organization_id);
+    Ok(())
+}
+
 /// Closes the page of an organization, and deletes everything that it saved.
-pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) {
+fn close(app: &AppHandle, organization_id: OrganizationId) {
     if let Some(webview) = app.get_webview(&label(organization_id)) {
         // This logs the user out even if the profile can't be deleted below.
         if let Err(error) = webview.clear_all_browsing_data() {

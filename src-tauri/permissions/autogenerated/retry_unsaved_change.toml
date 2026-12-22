@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-retry-unsaved-change"
+description = "Enables the retry_unsaved_change command without any pre-configured scope."
+commands.allow = ["retry_unsaved_change"]
+
+[[permission]]
+identifier = "deny-retry-unsaved-change"
+description = "Denies the retry_unsaved_change command without any pre-configured scope."
+commands.deny = ["retry_unsaved_change"]
