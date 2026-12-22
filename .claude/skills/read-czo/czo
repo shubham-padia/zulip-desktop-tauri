@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Read public conversations on chat.zulip.org (CZO). Standard library only.
+
+    czo search 'desktop tray icon'           # topics that mention it
+    czo search 'tray' --channel 16           # only in one channel
+    czo topic 'https://chat.zulip.org/#narrow/channel/16-desktop/topic/foo'
+    czo topic 16 'foo'                       # by channel ID and topic
+
+Uses the same signed-out spectator endpoint as zulip/zulip's
+fetch-zulip-messages skill, so it only sees web-public channels.
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+SERVER = os.environ.get("CZO_SERVER", "https://chat.zulip.org")
+HASH_REPLACEMENTS = {"%": ".", "(": ".28", ")": ".29", ".": ".2E"}
+
+
+def get_messages(narrow, *, before, after=0, anchor="newest"):
+    query = urllib.parse.urlencode(
+        {
+            "narrow": json.dumps([{"operator": "channels", "operand": "web-public"}, *narrow]),
+            "anchor": anchor,
+            "num_before": before,
+            "num_after": after,
+            "apply_markdown": "false",
+        }
+    )
+    request = urllib.request.Request(
+        f"{SERVER}/json/messages?{query}", headers={"User-Agent": "czo-reader"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=40) as response:
+            return json.load(response)["messages"]
+    except urllib.error.HTTPError as e:
+        sys.exit(f"{SERVER} returned {e.code}: {e.read().decode(errors='replace')[:300]}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Can't reach {SERVER}: {e.reason}")
+
+
+def encode_hash(string):
+    encoded = urllib.parse.quote(string, safe="")
+    return "".join(HASH_REPLACEMENTS.get(char, char) for char in encoded)
+
+
+def topic_url(message):
+    channel = (
+        f"{message['stream_id']}-{encode_hash(message['display_recipient'].replace(' ', '-'))}"
+    )
+    return f"{SERVER}/#narrow/channel/{channel}/topic/{encode_hash(message['subject'])}"
+
+
+def day(timestamp):
+    return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d")
+
+
+def search(args):
+    narrow = [{"operator": "search", "operand": args.query}]
+    if args.channel is not None:
+        narrow.insert(0, {"operator": "channel", "operand": args.channel})
+    topics = {}
+    for message in get_messages(narrow, before=args.limit):
+        topics.setdefault((message["stream_id"], message["subject"]), []).append(message)
+    # Newest conversation first.
+    for messages in sorted(topics.values(), key=lambda m: m[-1]["timestamp"], reverse=True):
+        last = messages[-1]
+        print(
+            f"{day(last['timestamp'])}  {len(messages):3} hits  "
+            f"#{last['display_recipient']} > {last['subject']}\n    {topic_url(last)}"
+        )
+
+
+def parse_link(link):
+    parts = urllib.parse.urlsplit(link).fragment.split("/")
+    operands = dict(zip(parts[1::2], parts[2::2]))
+    channel = operands.get("channel") or operands.get("stream")
+    if channel is None or "topic" not in operands:
+        sys.exit("Expected a link like https://chat.zulip.org/#narrow/channel/ID-name/topic/NAME")
+    topic = urllib.parse.unquote(operands["topic"].replace(".", "%"))
+    return int(channel.split("-")[0]), topic, operands.get("with") or operands.get("near")
+
+
+def topic(args):
+    if args.topic is not None:
+        channel, name, anchor = int(args.link_or_channel), args.topic, None
+    else:
+        channel, name, anchor = parse_link(args.link_or_channel)
+    narrow = [{"operator": "channel", "operand": channel}, {"operator": "topic", "operand": name}]
+    messages = get_messages(
+        narrow, before=args.limit, after=args.limit if anchor else 0, anchor=anchor or "newest"
+    )
+    if not messages:
+        sys.exit("No messages. The channel may be private, or the topic renamed: try `czo search`.")
+    for message in messages:
+        print(
+            f"--- {message['sender_full_name']} ({day(message['timestamp'])}) "
+            f"[{message['id']}]\n{message['content']}\n"
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(required=True)
+    p = commands.add_parser("search", help="list conversations that match")
+    p.add_argument("query")
+    p.add_argument("--channel", type=int)
+    p.add_argument("--limit", type=int, default=300, help="messages to scan (default 300)")
+    p.set_defaults(run=search)
+    p = commands.add_parser("topic", help="print a conversation")
+    p.add_argument("link_or_channel")
+    p.add_argument("topic", nargs="?")
+    p.add_argument("--limit", type=int, default=200)
+    p.set_defaults(run=topic)
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()
