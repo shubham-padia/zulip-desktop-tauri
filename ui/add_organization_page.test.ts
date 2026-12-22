@@ -80,6 +80,40 @@ test("without organizations, there is nothing to go back to", () => {
     ).toEqual(["Connect"]);
 });
 
+test("the organization is shown when the user stops typing", async () => {
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+
+    type_into(FIELD, "b.te");
+    type_into(FIELD, "b.test");
+    await vi.runAllTimersAsync();
+
+    expect(commands.find_organization).toHaveBeenCalledExactlyOnceWith("b.test");
+    expect(text(DESCRIPTION)).toBe("Bb.test");
+    // The name can be in a language that goes from right to left.
+    expect(text(".found-org bdi")).toBe("B");
+});
+
+test("a late answer about an old address is ignored", async () => {
+    answer_late();
+    type_into(FIELD, "b.test");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(commands.find_organization).toHaveBeenCalledOnce();
+
+    type_into(FIELD, "");
+    await vi.runAllTimersAsync();
+
+    expect(document.querySelector(".found-org")).toBeNull();
+});
+
+test("an address that isn't complete is no error while the user types", async () => {
+    vi.mocked(commands.find_organization).mockRejectedValue("invalid_address");
+
+    type_into(FIELD, "b.");
+    await vi.runAllTimersAsync();
+
+    expect(document.querySelector(".field-error")).toBeNull();
+});
+
 test("the organization is added", async () => {
     vi.mocked(commands.find_organization).mockResolvedValue(found);
     type_into(FIELD, "b.test");
@@ -99,16 +133,48 @@ test("Enter does nothing while the app connects", async () => {
     expect(commands.find_organization).toHaveBeenCalledOnce();
 });
 
+test("an address without encryption is shown as such", async () => {
+    vi.mocked(commands.find_organization).mockResolvedValue({...found, url: "http://b.test"});
+    type_into(FIELD, "b.test");
+    await vi.runAllTimersAsync();
+
+    expect(text(".found-org .soft")).toBe("http://b.test");
+});
+
 test("the links open in the browser", () => {
     const links = [...document.querySelectorAll<HTMLAnchorElement>("main a")];
 
     expect(text(".links")).toBe("Find your accounts by email or create an organization");
     expect(links.map(({href}) => href)).toEqual([
-        "https://zulipchat.com/accounts/find",
+        "https://zulipchat.com/accounts/find/",
         "https://zulip.com/new/",
     ]);
     // The app opens a new window in the browser.
     expect(links.map(({target}) => target)).toEqual(["_blank", "_blank"]);
+});
+
+test("the user can find their accounts on the server that they typed", async () => {
+    const accounts_link = (): string => document.querySelector<HTMLAnchorElement>(".links a")!.href;
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+    type_into(FIELD, "b.test");
+    await vi.runAllTimersAsync();
+
+    expect(accounts_link()).toBe("https://b.test/accounts/find/");
+
+    type_into(FIELD, "b.tes");
+
+    expect(accounts_link()).toBe("https://zulipchat.com/accounts/find/");
+});
+
+test("the server isn't asked twice", async () => {
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+    type_into(FIELD, "b.test");
+    await vi.runAllTimersAsync();
+
+    await submit();
+
+    expect(commands.find_organization).toHaveBeenCalledOnce();
+    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found);
 });
 
 test("the user can stop while the app connects", async () => {
