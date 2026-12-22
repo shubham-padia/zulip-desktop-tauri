@@ -35,6 +35,11 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
                 description: $t({defaultMessage: "server error"}),
                 title: $t({defaultMessage: "Server error"}),
             };
+        case "crashed":
+            return {
+                description: $t({defaultMessage: "stopped working"}),
+                title: $t({defaultMessage: "Stopped working"}),
+            };
         case "proxy_unsupported":
             return {
                 description: $t({defaultMessage: "proxy problem"}),

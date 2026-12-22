@@ -6,9 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Manager, async_runtime};
-use tokio::time;
-use zulip_desktop_core::{Backoff, OrganizationId, PageState};
+use tauri::{AppHandle, Manager};
+use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageState};
 
 use crate::{app_state::lock, connections, pages};
 
@@ -55,16 +54,19 @@ pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
     log::error!("The page of an organization crashed");
     connections::update_page(app, organization_id, PageState::crashed);
     let delay = app.state::<Crashes>().add(organization_id, Instant::now());
-    let Some(delay) = delay else {
-        pages::load_again(app, organization_id);
-        return;
-    };
-    let app = app.clone();
-    async_runtime::spawn(async move {
-        time::sleep(delay).await;
-        // The conversation that it showed could be the reason.
-        pages::load(&app, organization_id);
-    });
+    match delay {
+        None => {
+            pages::load_again(app, organization_id);
+            // The page can't load if the server is down or there is no network.
+            // macOS doesn't tell the app that.
+            connections::check(app, organization_id);
+        }
+        // This doesn't open the same conversation again, which could be the
+        // reason.
+        Some(delay) => {
+            connections::check_later(app, organization_id, ConnectionProblem::Crashed, delay);
+        }
+    }
 }
 
 #[cfg(test)]

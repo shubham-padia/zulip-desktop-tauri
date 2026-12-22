@@ -14,8 +14,8 @@ use tauri::{
 };
 use tokio::time;
 use zulip_desktop_core::{
-    Backoff, Connection, OrganizationId, OrganizationUpdate, PageState, Redirects, ServerClient,
-    ServerUrl,
+    Backoff, Connection, ConnectionProblem, OrganizationId, OrganizationUpdate, PageState,
+    Redirects, ServerClient, ServerUrl,
 };
 
 use crate::{
@@ -46,7 +46,35 @@ pub(crate) fn check(app: &AppHandle, organization_id: OrganizationId) {
     if app.state::<AppState>().read(|state| state.proxy().is_err()) {
         return;
     }
-    let attempts = async_runtime::spawn(try_until_it_answers(app.clone(), organization_id));
+    start(
+        app,
+        organization_id,
+        try_until_it_answers(app.clone(), organization_id),
+    );
+}
+
+/// Shows a problem of the page itself, and loads it again after a while.
+#[cfg(not(windows))]
+pub(crate) fn check_later(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    problem: ConnectionProblem,
+    delay: Duration,
+) {
+    let app_to_check = app.clone();
+    start(app, organization_id, async move {
+        wait(&app_to_check, organization_id, problem, delay).await;
+        try_until_it_answers(app_to_check, organization_id).await;
+    });
+}
+
+/// Does this in place of the attempts that are under way or planned.
+fn start(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    attempts: impl Future<Output = ()> + Send + 'static,
+) {
+    let attempts = async_runtime::spawn(attempts);
     let connections = app.state::<Connections>();
     let previous = lock(&connections.0).insert(organization_id, attempts);
     if let Some(previous) = previous {
@@ -115,11 +143,7 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
         if pages::finish_move(&app, organization_id) {
             return;
         }
-        let delay = backoff.next_delay();
-        update_page(&app, organization_id, |page| {
-            page.attempt_failed(problem, milliseconds_since_1970(SystemTime::now() + delay));
-        });
-        time::sleep(delay).await;
+        wait(&app, organization_id, problem, backoff.next_delay()).await;
     }
 }
 
@@ -153,6 +177,19 @@ async fn follow(app: &AppHandle, organization_id: OrganizationId, url: &ServerUr
         Ok(_) => log::warn!("Organization {organization_id}: the new address gives another one"),
         Err(error) => log::warn!("Organization {organization_id}: the new address: {error}"),
     }
+}
+
+/// Shows a problem until the next attempt.
+async fn wait(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    problem: ConnectionProblem,
+    delay: Duration,
+) {
+    update_page(app, organization_id, |page| {
+        page.attempt_failed(problem, milliseconds_since_1970(SystemTime::now() + delay));
+    });
+    time::sleep(delay).await;
 }
 
 pub(crate) fn update_page<T>(

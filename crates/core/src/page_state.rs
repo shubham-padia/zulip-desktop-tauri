@@ -46,6 +46,8 @@ pub enum ConnectionProblem {
     ProxyUnsupported,
     /// The file of the administrator can't be read, and it could choose a proxy.
     UnusableEnterpriseConfig,
+    /// The page itself crashed again and again.
+    Crashed,
 }
 
 /// What is wrong with the certificate of a server.
@@ -394,6 +396,27 @@ mod tests {
         page.page_loaded(PageContent::WebApp);
 
         assert_eq!(page.connection(), Connection::Connected);
+    }
+
+    #[test]
+    fn a_page_that_keeps_crashing_has_a_problem_until_it_loads() {
+        let mut page = PageState::default();
+        page.server_answered();
+        page.page_loaded(PageContent::WebApp);
+
+        page.crashed();
+        page.attempt_failed(ConnectionProblem::Crashed, 5);
+        assert_eq!(
+            page.connection(),
+            Connection::Failed {
+                problem: ConnectionProblem::Crashed,
+                next_attempt: Some(5),
+            }
+        );
+
+        page.attempt_started();
+        assert!(page.server_answered());
+        assert_eq!(page.connection(), Connection::Loading);
     }
 
     #[test]

@@ -278,6 +278,13 @@ function network_settings_button({is_primary}: {is_primary: boolean}): TemplateR
 }
 
 function explain({name, url}: OrganizationSnapshot, problem: PageProblem): Explanation {
+    if (problem === "crashed") {
+        return {
+            title: $t({defaultMessage: "Stopped working"}),
+            text: $t({defaultMessage: "The page of {name} stopped working."}, {name}),
+            offers_network_settings: false,
+        };
+    }
     if (!navigator.onLine) {
         return {
             title: $t({defaultMessage: "You're offline"}),

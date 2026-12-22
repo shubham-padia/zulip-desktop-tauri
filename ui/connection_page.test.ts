@@ -85,6 +85,7 @@ test.each<[ConnectionProblem, string]>([
     ["unreachable", "Can't connect"],
     ["server_error", "Server error"],
     [{invalid_certificate: "expired"}, "Can't connect securely"],
+    ["crashed", "Stopped working"],
 ])("the page explains %j", (problem, title) => {
     show_problem(problem);
 
@@ -114,6 +115,14 @@ test.each<ConnectionProblem>(["unreachable", "server_error", {invalid_certificat
         expect(document.querySelector(".org-problem")).toBeNull();
     },
 );
+
+test("a page that crashed doesn't need a network to explain that", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+    show_problem("crashed");
+
+    expect(text("h1")).toBe("Stopped working");
+});
 
 test("the page counts down to the next attempt", () => {
     show_problem("unreachable", 2000);
