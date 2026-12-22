@@ -28,7 +28,9 @@ mod window_place;
 
 pub use add_organization::{FindOrganizationError, find_organization};
 pub use backoff::Backoff;
-pub use downloads::{Destination, DownloadSource, Downloads, EndedDownload};
+pub use downloads::{
+    Destination, DownloadSource, Downloads, EndedDownload, asks_where_to_save, reserve_path,
+};
 pub use electron_import::{ElectronImport, ImportRecord};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};

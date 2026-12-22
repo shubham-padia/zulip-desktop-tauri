@@ -1,9 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::{
+    fs::File,
+    io,
+    path::{Path, PathBuf},
+};
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use url::Url;
 
-use crate::OrganizationId;
+use crate::{OrganizationId, ServerUrl, Settings, links::is_uploaded_file};
 
 const FALLBACK_NAME: &str = "download";
 /// Most systems allow 255. This leaves room for a number.
@@ -17,8 +21,8 @@ const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 
 /// The downloads that are not in their place yet.
 ///
-/// A web view wants to know at once where to write a file. If the user is
-/// asked, the file is written somewhere else until they answer.
+/// A web view writes each file to a folder of the app. Only a complete file
+/// goes to where the user looks for it.
 #[derive(Debug, Default)]
 pub struct Downloads {
     unfinished: Vec<Download>,
@@ -58,8 +62,10 @@ impl Download {
 pub enum Destination {
     /// The user hasn't answered yet.
     Unknown,
-    /// This can be where the file already is.
+    /// The user chose this, also if it replaces another file.
     Path(PathBuf),
+    /// The user wasn't asked, so this must not replace a file.
+    Folder { folder: PathBuf, name: String },
     /// The user doesn't want the file after all.
     Nowhere,
 }
@@ -69,6 +75,13 @@ pub enum Destination {
 pub enum EndedDownload {
     /// The file is complete, and belongs at `destination`.
     Save { file: PathBuf, destination: PathBuf },
+    /// The file is complete, and belongs in `folder`. `reserve_path` finds the
+    /// place.
+    SaveIn {
+        file: PathBuf,
+        folder: PathBuf,
+        name: String,
+    },
     /// The user doesn't want the file, so it has to be deleted.
     Unwanted { file: PathBuf },
     /// A part of the file can be there, and has to be deleted. The user knows it
@@ -213,13 +226,49 @@ impl Downloads {
             Destination::Path(destination) if is_success => {
                 EndedDownload::Save { file, destination }
             }
+            Destination::Folder { folder, name } if is_success => {
+                EndedDownload::SaveIn { file, folder, name }
+            }
             Destination::Path(destination) => EndedDownload::Failed { file, destination },
+            Destination::Folder { folder, name } => EndedDownload::Failed {
+                file,
+                destination: folder.join(name),
+            },
             Destination::Unknown => EndedDownload::Failed {
                 destination: file.clone(),
                 file,
             },
         })
     }
+}
+
+/// Creates an empty file for a download that is complete, under a name that
+/// isn't used yet in `folder`. No other download or program can take the name
+/// after this.
+///
+/// # Errors
+///
+/// Returns an error if the app can't create a file there.
+pub fn reserve_path(folder: &Path, suggested_name: &str) -> io::Result<PathBuf> {
+    loop {
+        let path = unused_path(folder, suggested_name, Path::exists);
+        match File::create_new(&path) {
+            Ok(_) => return Ok(path),
+            // Another program was faster.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.exists() => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Whether the user has to say where to save a file.
+///
+/// A page can start a download without a click, and so can any site that it
+/// shows in a frame. So this always asks, unless the file is an upload in the
+/// organization itself.
+#[must_use]
+pub fn asks_where_to_save(settings: &Settings, organization_url: &ServerUrl, url: &Url) -> bool {
+    settings.ask_where_to_save || !is_uploaded_file(organization_url, url)
 }
 
 /// Whether a system could take two paths for the same file. Most ignore the
@@ -408,6 +457,27 @@ mod tests {
     }
 
     #[test]
+    fn a_file_without_a_question_only_appears_once_it_is_complete() {
+        let in_folder = || Destination::Folder {
+            folder: "/home".into(),
+            name: "a.pdf".to_owned(),
+        };
+        let (mut downloads, source) = start(in_folder());
+        assert_eq!(
+            downloads.end(&source, None, false),
+            [failed(FILE, "/home/a.pdf")]
+        );
+
+        let (mut downloads, source) = start(in_folder());
+        let expected = EndedDownload::SaveIn {
+            file: FILE.into(),
+            folder: "/home".into(),
+            name: "a.pdf".to_owned(),
+        };
+        assert_eq!(downloads.end(&source, None, true), [expected]);
+    }
+
+    #[test]
     fn a_file_moves_once_it_is_complete_and_the_user_has_answered() {
         let file = Path::new(FILE);
         let answers = || {
@@ -538,6 +608,32 @@ mod tests {
     }
 
     #[test]
+    fn only_uploads_in_the_organization_are_saved_without_a_question() {
+        let organization_url = "https://zulip.test".parse().unwrap();
+        let mut settings = Settings::default();
+        let asks = |settings: &Settings, url: &str| {
+            asks_where_to_save(settings, &organization_url, &url.parse().unwrap())
+        };
+
+        let upload = "https://zulip.test/user_uploads/2/ab/report.pdf";
+        assert!(!asks(&settings, upload));
+        for url in [
+            "https://zulip.test/report.pdf",
+            "https://zulip.test/user_uploads/../report.pdf",
+            "https://zulip.test:444/user_uploads/report.pdf",
+            "http://zulip.test/user_uploads/report.pdf",
+            "https://other.test/user_uploads/report.pdf",
+            "blob:https://zulip.test/user_uploads/report.pdf",
+            "data:text/plain,/user_uploads/",
+        ] {
+            assert!(asks(&settings, url), "{url}");
+        }
+
+        settings.ask_where_to_save = true;
+        assert!(asks(&settings, upload));
+    }
+
+    #[test]
     fn a_path_is_used_before_the_web_view_creates_the_file() {
         let folder = TempDir::new().unwrap();
         let mut downloads = Downloads::default();
@@ -576,6 +672,17 @@ mod tests {
                 fs::write(path, "").unwrap();
             }
         }
+    }
+
+    #[test]
+    fn two_downloads_that_end_together_get_different_places() {
+        let folder = TempDir::new().unwrap();
+        for expected in ["a.pdf", "a (1).pdf"] {
+            let path = reserve_path(folder.path(), "a.pdf").unwrap();
+            assert_eq!(path, folder.path().join(expected));
+        }
+
+        assert!(reserve_path(&folder.path().join("missing"), "a.pdf").is_err());
     }
 
     #[test]
@@ -622,8 +729,7 @@ mod tests {
         let folder = TempDir::new().unwrap();
         let name = format!("1. {}", "中".repeat(88));
         for _ in 0..2 {
-            let path = Downloads::default().unused_path(folder.path(), &name);
-            fs::write(&path, "").unwrap();
+            let path = reserve_path(folder.path(), &name).unwrap();
             let name = path.file_name().unwrap().to_str().unwrap();
             assert!(name.starts_with("1. 中中"), "{name}");
         }

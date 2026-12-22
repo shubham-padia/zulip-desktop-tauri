@@ -3,9 +3,14 @@
 //! All of them stay loaded, so that each can notify the user. Only the active
 //! one is visible.
 
+use std::{
+    collections::HashMap,
+    mem,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 #[cfg(target_os = "linux")]
 use std::{io::ErrorKind, path::PathBuf};
-use std::{sync::Mutex, time::Duration};
 
 use serde::Deserialize;
 use tauri::{
@@ -29,7 +34,7 @@ use crate::{
     app_state::{self, AppState, lock},
     bridge::{self, PageConnections},
     connections::{self, Connections},
-    links,
+    downloads, links,
     login::Logins,
     notifications::PageNotifications,
     platform, shell,
@@ -63,13 +68,40 @@ impl PageInsets {
 #[derive(Default)]
 pub(crate) struct PageLayout {
     insets: Mutex<Option<PageInsets>>,
-    /// The label of the page that the user sees.
-    shown: Mutex<Option<String>>,
+    /// The page that the user sees.
+    shown: Mutex<Option<OrganizationId>>,
+    /// When the user last left each page.
+    left_at: Mutex<HashMap<OrganizationId, Instant>>,
 }
+
+/// How long a server may take to answer a click, after which the user can have
+/// gone to another page.
+const LONGEST_ANSWER: Duration = Duration::from_secs(10);
 
 impl PageLayout {
     pub(crate) fn set(&self, insets: Option<PageInsets>) {
         *lock(&self.insets) = insets;
+    }
+
+    /// Returns whether another page than before is shown.
+    fn show(&self, organization_id: Option<OrganizationId>, now: Instant) -> bool {
+        let previous = mem::replace(&mut *lock(&self.shown), organization_id);
+        if let Some(previous) = previous.filter(|_| previous != organization_id) {
+            lock(&self.left_at).insert(previous, now);
+        }
+        previous != organization_id
+    }
+
+    /// Whether the user can have clicked something in this page a moment ago.
+    pub(crate) fn is_or_was_just_shown(
+        &self,
+        organization_id: OrganizationId,
+        now: Instant,
+    ) -> bool {
+        *lock(&self.shown) == Some(organization_id)
+            || lock(&self.left_at)
+                .get(&organization_id)
+                .is_some_and(|left_at| now.duration_since(*left_at) < LONGEST_ANSWER)
     }
 }
 
@@ -164,6 +196,7 @@ fn close(app: &AppHandle, organization_id: OrganizationId) {
     app.state::<Connections>().forget(organization_id);
     #[cfg(not(windows))]
     app.state::<Crashes>().forget(organization_id);
+    downloads::cancel(app, organization_id);
     app.state::<Logins>().stop(organization_id);
     app.state::<PageConnections>().forget(organization_id);
     app.state::<PageNotifications>().close_all(organization_id);
@@ -268,6 +301,10 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
             links::follow(&app, organization_id, url);
             NewWindowResponse::Deny
         }
+    })
+    .on_download({
+        let app = app.clone();
+        move |_, event| downloads::handle(&app, organization_id, event)
     })
     .on_permission_request(move |webview, permission| {
         let is_at_home = is_at_home(webview.app_handle(), organization_id);
@@ -402,10 +439,10 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
         }
     }
 
-    let shown = active_label.filter(|label| insets.is_some() && app.get_webview(label).is_some());
-    let has_changed = shown != *lock(&layout.shown);
-    lock(&layout.shown).clone_from(&shown);
-    if has_changed {
+    let shown = active.filter(|organization_id| {
+        insets.is_some() && app.get_webview(&label(*organization_id)).is_some()
+    });
+    if layout.show(shown, Instant::now()) {
         focus(app);
     }
     Ok(())
@@ -439,9 +476,9 @@ fn try_focus(app: &AppHandle) -> tauri::Result<()> {
     if !window.is_focused()? {
         return Ok(());
     }
-    let shown = lock(&app.state::<PageLayout>().shown).clone();
+    let shown = *lock(&app.state::<PageLayout>().shown);
     let webview = shown
-        .and_then(|label| app.get_webview(&label))
+        .and_then(|organization_id| app.get_webview(&label(organization_id)))
         .or_else(|| app.get_webview(shell::WEBVIEW_LABEL));
     webview.map_or(Ok(()), |webview| webview.set_focus())
 }
@@ -484,6 +521,24 @@ mod tests {
     #[test]
     fn a_page_is_never_smaller_than_nothing() {
         assert_eq!(bounds(20.0, 20.0).size, LogicalSize::new(0.0, 0.0).into());
+    }
+
+    #[test]
+    fn a_page_counts_for_a_moment_after_the_user_leaves_it() {
+        let layout = PageLayout::default();
+        let [id, other_id] = [OrganizationId::generate(), OrganizationId::generate()];
+        let start = Instant::now();
+        let soon = start + Duration::from_secs(9);
+        let later = start + Duration::from_secs(11);
+
+        assert!(layout.show(Some(id), start));
+        assert!(!layout.show(Some(id), start));
+        assert!(layout.is_or_was_just_shown(id, later));
+        assert!(!layout.is_or_was_just_shown(other_id, start));
+
+        assert!(layout.show(Some(other_id), start));
+        assert!(layout.is_or_was_just_shown(id, soon));
+        assert!(!layout.is_or_was_just_shown(id, later));
     }
 
     #[test]

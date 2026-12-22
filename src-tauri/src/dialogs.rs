@@ -1,0 +1,62 @@
+//! Dialogs of the system, above the window of the app.
+
+use std::path::PathBuf;
+
+use tauri::{AppHandle, Wry};
+use tauri_plugin_dialog::{
+    DialogExt, FileDialogBuilder, FilePath, MessageDialogBuilder, MessageDialogKind,
+};
+use tokio::sync::oneshot;
+
+use crate::shell;
+
+pub(crate) fn message(app: &AppHandle, title: String, text: String) -> MessageDialogBuilder<Wry> {
+    above_window(app, app.dialog().message(text).title(title))
+}
+
+/// Shows an error, and waits until the user has seen it.
+///
+/// This is not a notification, because the user can have turned those off.
+pub(crate) async fn show_error(app: &AppHandle, text: &str) {
+    let dialog = app.dialog().message(text).kind(MessageDialogKind::Error);
+    let (sender, closed) = oneshot::channel();
+    above_window(app, dialog).show(move |_| {
+        // The other end waits until this is sent.
+        let _ = sender.send(());
+    });
+    // If this fails, the dialog is gone too.
+    let _ = closed.await;
+}
+
+fn above_window(app: &AppHandle, dialog: MessageDialogBuilder<Wry>) -> MessageDialogBuilder<Wry> {
+    match shell::window(app) {
+        Some(window) => dialog.parent(&window),
+        None => dialog,
+    }
+}
+
+/// How `choose_path` asks the user.
+pub(crate) type PathQuestion = fn(FileDialogBuilder<Wry>, Box<dyn FnOnce(Option<FilePath>) + Send>);
+
+/// Asks the user for a file or a folder. `configure` describes the dialog, and
+/// `show` is one of the functions that show it. Returns `None` if the user
+/// cancels.
+pub(crate) async fn choose_path(
+    app: &AppHandle,
+    configure: impl FnOnce(FileDialogBuilder<Wry>) -> FileDialogBuilder<Wry>,
+    show: PathQuestion,
+) -> Option<PathBuf> {
+    let mut dialog = configure(app.dialog().file());
+    if let Some(window) = shell::window(app) {
+        dialog = dialog.set_parent(&window);
+    }
+    let (sender, answer) = oneshot::channel();
+    show(
+        dialog,
+        Box::new(move |answer| {
+            // The other end waits until it has the answer.
+            let _ = sender.send(answer);
+        }),
+    );
+    answer.await.ok()??.into_path().ok()
+}
