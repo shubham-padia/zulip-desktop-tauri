@@ -17,6 +17,7 @@
         "allow-go-back",
         "allow-is-custom-css-file-missing",
         "allow-list-languages",
+        "allow-list-spelling-languages",
         "allow-open-organization-menu",
         "allow-open-organization-settings",
         "allow-place-page",

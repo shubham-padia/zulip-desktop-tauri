@@ -180,9 +180,14 @@ impl ElectronImport {
         }
         self.drop_unused_proxy(&mut saved);
         read_electron_settings(&mut saved);
-        // This was the default, so it doesn't tell who chose English.
-        if saved.get("appLanguage") == Some(&json!("en")) {
-            saved.remove("appLanguage");
+        // These were the defaults, so they don't tell who chose English.
+        for (name, default) in [
+            ("appLanguage", json!("en")),
+            ("spellcheckerLanguages", json!(["en-US"])),
+        ] {
+            if saved.get(name) == Some(&default) {
+                saved.remove(name);
+            }
         }
 
         let settings = ELECTRON_NAMES
@@ -479,6 +484,7 @@ mod tests {
             "proxyRules": "proxy.test:3128",
             "proxyPAC": "",
             "spellcheckerLanguages": ["hr"],
+            "errorReporting": true,
         });
 
         let import = import(&[("config/settings.json", &settings.to_string())]);
@@ -491,13 +497,14 @@ mod tests {
                 downloads_folder: Some("/home/iago/zulip".into()),
                 proxy_mode: ProxyMode::Manual,
                 proxy_rules: Some("proxy.test:3128".parse().unwrap()),
+                spelling_languages: Some(vec!["hr".to_owned()]),
                 ..Settings::default()
             }
         );
         assert_eq!(
             import.problems,
             [
-                "spellcheckerLanguages is not supported, and was not imported",
+                "errorReporting is not supported, and was not imported",
                 "show_tray_icon is not valid",
             ]
         );
@@ -551,6 +558,20 @@ mod tests {
             let import = import(&[("config/settings.json", &settings.to_string())]);
 
             assert_eq!(import.settings.language.as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn the_default_languages_for_spelling_are_not_a_choice() {
+        for (saved, expected) in [
+            (json!(["en-US"]), None),
+            (json!(["en-GB"]), Some(vec!["en-GB".to_owned()])),
+        ] {
+            let settings = json!({"spellcheckerLanguages": saved});
+
+            let import = import(&[("config/settings.json", &settings.to_string())]);
+
+            assert_eq!(import.settings.spelling_languages, expected);
         }
     }
 

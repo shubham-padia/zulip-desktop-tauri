@@ -43,6 +43,11 @@ custom_css_file: string | null,
  */
 check_spelling: boolean, 
 /**
+ * The languages of those words, such as "pt-BR". `None` is the system's
+ * languages. Only on Linux: the other systems have a setting themselves.
+ */
+spelling_languages: Array<string> | null, 
+/**
  * Ask where to save each download.
  */
 ask_where_to_save: boolean, 

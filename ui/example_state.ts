@@ -43,6 +43,7 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
                 install_beta_updates: false,
                 custom_css_file: null,
                 check_spelling: true,
+                spelling_languages: null,
                 ask_where_to_save: false,
                 downloads_folder: null,
                 theme: "automatic",
