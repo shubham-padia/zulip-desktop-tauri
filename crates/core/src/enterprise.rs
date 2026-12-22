@@ -4,7 +4,7 @@ use ts_rs::TS;
 
 use crate::{
     ProxyMode, ServerUrl, Settings,
-    settings::{ELECTRON_NAMES, read_electron_settings},
+    settings::{ELECTRON_NAMES, ELECTRON_PROXY_MODE, read_electron_settings},
 };
 
 /// What a system administrator set for everyone who uses this computer.
@@ -21,6 +21,10 @@ pub struct EnterpriseConfig {
     /// Problems to log, since only the administrator can fix them. They don't
     /// repeat the values, because the address of a proxy can have a password.
     pub problems: Vec<String>,
+    /// Whether the administrator has to repair the file. Until then, the app
+    /// doesn't connect and doesn't update itself. The file could choose a proxy
+    /// or turn updates off, in the part that can't be read.
+    pub is_unusable: bool,
 }
 
 /// The settings that apply, and which of them the user can't change.
@@ -33,28 +37,49 @@ pub struct EffectiveSettings {
 }
 
 impl EnterpriseConfig {
+    /// What applies if the file is there, but can't be read.
+    #[must_use]
+    pub fn unusable(problem: String) -> Self {
+        let mut config = Self::default();
+        config.refuse(problem);
+        config.stop_connections();
+        config
+    }
+
     #[must_use]
     pub fn from_json(json: &Value) -> Self {
         let mut config = Self::default();
         let Some(fields) = json.as_object() else {
-            config
-                .problems
-                .push("the file does not contain a JSON object".to_owned());
-            return config;
+            return Self::unusable("the file does not contain a JSON object".to_owned());
         };
 
         let mut fields = fields.clone();
         read_electron_settings(&mut fields);
+        // Then it doesn't matter if the app can't use the servers.
+        let ignores_servers = [ProxyMode::System, ProxyMode::Direct]
+            .iter()
+            .any(|mode| fields.get(ELECTRON_PROXY_MODE) == Some(&json!(mode)));
         for (name, value) in &fields {
             if name == "presetOrganizations" {
                 config.read_preset_organizations(value);
-            } else if let Some((_, name)) = ELECTRON_NAMES.iter().find(|(old, _)| old == name) {
-                config.set(name, value);
+            } else if let Some((old, name)) = ELECTRON_NAMES.iter().find(|(old, _)| old == name) {
+                if config.set(name, value) {
+                    continue;
+                }
+                let problem = format!("the value of {old} is not valid");
+                if ignores_servers && name.starts_with("proxy_") {
+                    config.problems.push(problem);
+                } else {
+                    config.refuse(problem);
+                }
             } else {
                 config.problems.push(format!("{name} is not supported"));
             }
         }
         config.complete_proxy();
+        if config.is_unusable {
+            config.stop_connections();
+        }
         config
     }
 
@@ -77,8 +102,7 @@ impl EnterpriseConfig {
 
     fn read_preset_organizations(&mut self, value: &Value) {
         let Some(addresses) = value.as_array() else {
-            self.problems
-                .push("presetOrganizations is not a list".to_owned());
+            self.refuse("presetOrganizations is not a list".to_owned());
             return;
         };
         for (index, address) in addresses.iter().enumerate() {
@@ -92,8 +116,7 @@ impl EnterpriseConfig {
                         .push(format!("presetOrganizations: item {index}: {error}"));
                 }
                 None => {
-                    self.problems
-                        .push(format!("presetOrganizations: item {index} is not text"));
+                    self.refuse(format!("presetOrganizations: item {index} is not text"));
                 }
             }
         }
@@ -113,17 +136,31 @@ impl EnterpriseConfig {
         }
     }
 
-    fn set(&mut self, name: &'static str, value: &Value) {
+    /// Returns whether the value is valid. If not, this does nothing.
+    fn set(&mut self, name: &'static str, value: &Value) -> bool {
         let values = Map::from_iter([(name.to_owned(), value.clone())]);
         let is_valid = Settings::default().apply(&values).is_empty();
-        if !is_valid {
-            self.problems
-                .push(format!("the value of {name} is not valid"));
-        }
-        // `Settings::apply` makes sure that nothing takes the place of a proxy
-        // that can't be read.
-        if is_valid || ["proxy_mode", "proxy_pac_url", "proxy_rules"].contains(&name) {
+        if is_valid {
             self.values.extend(values);
+        }
+        is_valid
+    }
+
+    fn refuse(&mut self, problem: String) {
+        self.is_unusable = true;
+        self.problems.push(problem);
+    }
+
+    fn stop_connections(&mut self) {
+        for (name, value) in [
+            // This has no server, so it can't be used.
+            ("proxy_mode", json!(ProxyMode::Manual)),
+            ("proxy_pac_url", Value::Null),
+            ("proxy_rules", Value::Null),
+            ("proxy_bypass", json!("")),
+            ("update_automatically", json!(false)),
+        ] {
+            self.values.insert(name.to_owned(), value);
         }
     }
 }
@@ -196,6 +233,7 @@ mod tests {
         let config = EnterpriseConfig::from_json(
             &json!({"useManualProxy": true, "proxyRules": "http://iago:secret@a.test:3128"}),
         );
+        assert!(config.is_unusable);
 
         let effective = config.apply(Settings {
             proxy_rules: Some("users.test:3128".parse().unwrap()),
@@ -203,8 +241,25 @@ mod tests {
         });
 
         // The log doesn't get the password.
-        assert_eq!(config.problems, ["the value of proxy_rules is not valid"]);
+        assert_eq!(config.problems, ["the value of proxyRules is not valid"]);
         assert_eq!(effective.settings.proxy(), Proxy::Missing);
+    }
+
+    #[test]
+    fn servers_that_are_not_used_do_not_have_to_be_valid() {
+        let without_proxy = Settings::default().proxy();
+        for (switch, is_on, expected) in [
+            ("useSystemProxy", true, Proxy::System),
+            ("useManualProxy", false, without_proxy),
+        ] {
+            let config = EnterpriseConfig::from_json(
+                &json!({switch: is_on, "proxyRules": "http://iago:secret@a.test:3128"}),
+            );
+
+            assert!(!config.is_unusable, "{switch}");
+            assert_eq!(config.problems, ["the value of proxyRules is not valid"]);
+            assert_eq!(config.apply(Settings::default()).settings.proxy(), expected);
+        }
     }
 
     #[test]
@@ -243,32 +298,73 @@ mod tests {
     }
 
     #[test]
-    fn mistakes_are_reported_and_the_rest_is_used() {
+    fn small_mistakes_are_reported_and_the_rest_is_used() {
         let config = EnterpriseConfig::from_json(&json!({
-            "presetOrganizations": ["chat.zulip.org", "chat.zulip.org", "ftp://a.test", 7],
-            "autoUpdate": "no",
+            "presetOrganizations": ["chat.zulip.org", "chat.zulip.org", "ftp://a.test"],
+            "silent": true,
             "trayColor": "green",
         }));
 
+        assert!(!config.is_unusable);
         assert_eq!(config.preset_organizations, [url("chat.zulip.org")]);
-        assert_eq!(config.apply(Settings::default()).locked, [] as [&str; 0]);
+        assert_eq!(config.apply(Settings::default()).locked, ["mute_sounds"]);
         assert_eq!(
             config.problems,
             [
-                "the value of update_automatically is not valid",
                 "presetOrganizations: item 2: the address must start with http:// or https://",
-                "presetOrganizations: item 3 is not text",
                 "trayColor is not supported",
             ]
         );
     }
 
     #[test]
-    fn a_file_that_is_not_an_object_sets_nothing() {
+    fn with_a_wrong_value_the_app_does_not_connect_or_update() {
+        let users_settings = Settings {
+            proxy_mode: ProxyMode::Direct,
+            ..Settings::default()
+        };
+        for (name, value) in [
+            ("useManualProxy", json!("true")),
+            ("useSystemProxy", json!(1)),
+            ("proxyRules", json!(["proxy.test:3128"])),
+            ("autoUpdate", json!("false")),
+            ("silent", json!(null)),
+            ("presetOrganizations", json!("chat.zulip.org")),
+            ("presetOrganizations", json!([7])),
+        ] {
+            let mut json = json!({"showSidebar": false, "proxyRules": "proxy.test:3128"});
+            assert!(!EnterpriseConfig::from_json(&json).is_unusable);
+            json[name] = value;
+
+            let config = EnterpriseConfig::from_json(&json);
+
+            assert!(config.is_unusable, "{json}");
+            assert_eq!(config.problems.len(), 1, "{json}");
+            let effective = config.apply(users_settings.clone());
+            assert_eq!(effective.settings.proxy(), Proxy::Missing, "{json}");
+            assert!(!effective.settings.update_automatically, "{json}");
+            // The rest still counts.
+            assert!(!effective.settings.show_sidebar, "{json}");
+        }
+    }
+
+    #[test]
+    fn without_a_readable_file_the_app_does_not_connect_or_update() {
+        let users_settings = Settings {
+            proxy_mode: ProxyMode::Direct,
+            proxy_rules: Some("users.test:3128".parse().unwrap()),
+            update_automatically: true,
+            ..Settings::default()
+        };
         for json in [json!([]), json!(null), json!("https://chat.zulip.org")] {
             let config = EnterpriseConfig::from_json(&json);
+            assert!(config.is_unusable);
             assert_eq!(config.preset_organizations, []);
             assert_eq!(config.problems.len(), 1);
+
+            let effective = config.apply(users_settings.clone());
+            assert_eq!(effective.settings.proxy(), Proxy::Missing);
+            assert!(!effective.settings.update_automatically);
         }
     }
 }

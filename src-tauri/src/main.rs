@@ -52,7 +52,7 @@ use crate::{
     clipboard::AppClipboard,
     connections::Connections,
     downloads::DownloadsState,
-    i18n::{Language, tr_with},
+    i18n::{Language, tr, tr_with},
     links::RecentLinks,
     login::Logins,
     menu::AppMenu,
@@ -187,6 +187,12 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     if let Some(problem) = proxy_problem {
         log::error!("The app can't use the proxy settings: {problem:?}");
     }
+    if app
+        .state::<AppState>()
+        .read(State::has_unusable_enterprise_config)
+    {
+        explain_enterprise_config(app.handle());
+    }
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
     connections::watch_for_wake(app.handle());
@@ -195,6 +201,17 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "macos")]
     keep_awake::start(app.handle());
     Ok(())
+}
+
+/// Only an administrator can repair the file, so the user has to ask for that.
+fn explain_enterprise_config(app: &AppHandle) {
+    let title = tr("Error loading global_config");
+    let text = tr(
+        "We encountered an error while reading global_config.json, please make sure the file \
+         contains valid JSON and valid values. Zulip won't connect to any server until this is \
+         fixed.",
+    );
+    dialogs::report(app, title, text);
 }
 
 /// Tells the user why the app can't start. Going on could replace files that

@@ -340,6 +340,12 @@ impl State {
         Ok(())
     }
 
+    /// Whether there is a file from an administrator that can't be read.
+    #[must_use]
+    pub const fn has_unusable_enterprise_config(&self) -> bool {
+        self.enterprise.is_unusable
+    }
+
     /// The organizations whose browsing data still has to be deleted.
     #[must_use]
     pub fn removed_organization_ids(&self) -> &[OrganizationId] {
@@ -560,20 +566,15 @@ impl State {
 
 /// An administrator's mistake must not stop the app from starting.
 fn read_enterprise_config(path: &Path) -> EnterpriseConfig {
-    match JsonFile::new(path.to_owned()).read() {
+    let config = match JsonFile::new(path.to_owned()).read() {
         Ok(None) => EnterpriseConfig::default(),
-        Ok(Some(json)) => {
-            let config = EnterpriseConfig::from_json(&json);
-            for problem in &config.problems {
-                log::warn!("{}: {problem}", path.display());
-            }
-            config
-        }
-        Err(error) => {
-            log::warn!("{error}");
-            EnterpriseConfig::default()
-        }
+        Ok(Some(json)) => EnterpriseConfig::from_json(&json),
+        Err(error) => EnterpriseConfig::unusable(error.to_string()),
+    };
+    for problem in &config.problems {
+        log::warn!("{}: {problem}", path.display());
     }
+    config
 }
 
 fn load<T: Default + Serialize>(
@@ -775,6 +776,17 @@ mod tests {
     }
 
     #[test]
+    fn an_administrator_can_use_an_editor_that_marks_the_encoding() {
+        let fixture = Fixture::new();
+        let content = "\u{feff}{\"presetOrganizations\": [\"a.test\"]}";
+        fs::write(&fixture.folders.enterprise_config, content).unwrap();
+
+        let state = fixture.load();
+        assert!(!state.has_unusable_enterprise_config());
+        assert_eq!(names(&state), ["a.test"]);
+    }
+
+    #[test]
     fn a_new_proxy_needs_a_restart() {
         let fixture = Fixture::new();
         let mut state = fixture.load();
@@ -833,7 +845,22 @@ mod tests {
         let fixture = Fixture::new();
         fs::write(&fixture.folders.enterprise_config, "{").unwrap();
 
-        assert!(fixture.load().organizations().is_empty());
+        let state = fixture.load();
+
+        // The user has to be told, and nothing may go around a proxy that the
+        // file could have chosen.
+        assert!(state.has_unusable_enterprise_config());
+        assert_eq!(state.proxy(), Err(ProxyProblem::NoUsableServer));
+        assert!(!state.settings().settings.update_automatically);
+    }
+
+    #[test]
+    fn a_missing_enterprise_config_changes_nothing() {
+        let state = Fixture::new().load();
+
+        assert!(!state.has_unusable_enterprise_config());
+        assert_eq!(state.proxy(), Ok(&Settings::default().proxy()));
+        assert!(state.settings().settings.update_automatically);
     }
 
     #[test]

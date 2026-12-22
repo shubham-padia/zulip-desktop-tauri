@@ -14,6 +14,13 @@ pub(crate) fn message(app: &AppHandle, title: String, text: String) -> MessageDi
     above_window(app, app.dialog().message(text).title(title))
 }
 
+/// Tells the user about a problem that they can't answer to.
+pub(crate) fn report(app: &AppHandle, title: String, text: String) {
+    message(app, title, text)
+        .kind(MessageDialogKind::Error)
+        .show(|_| {});
+}
+
 /// Shows an error, and waits until the user has seen it.
 ///
 /// This is not a notification, because the user can have turned those off.
