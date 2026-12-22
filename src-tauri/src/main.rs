@@ -73,6 +73,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::reload_page,
             commands::retry_connection,
             commands::send_web_app_event,
+            commands::show_view,
             commands::subscribe,
         ])
         .setup(move |app| set_up(app, &arguments));

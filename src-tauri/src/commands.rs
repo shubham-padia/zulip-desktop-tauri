@@ -10,7 +10,7 @@
 use serde_json::Value;
 use tauri::{AppHandle, State, ipc::Channel};
 use zulip_desktop_core::{
-    FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError,
+    FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError, View,
 };
 
 use crate::{
@@ -80,6 +80,11 @@ pub(crate) fn retry_connection(app: AppHandle, organization_id: Option<Organizat
         Some(organization_id) => connections::check(&app, organization_id),
         None => connections::check_failed(&app),
     }
+}
+
+#[tauri::command]
+pub(crate) fn show_view(app: AppHandle, view: View) {
+    app_state::change(&app, |state| state.show_view(view));
 }
 
 #[tauri::command]

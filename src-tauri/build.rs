@@ -17,6 +17,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "reload_page",
     "retry_connection",
     "send_web_app_event",
+    "show_view",
     "subscribe",
 ];
 

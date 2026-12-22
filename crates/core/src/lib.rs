@@ -39,7 +39,7 @@ pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{SavedSettings, Settings};
 pub use state::{
-    Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State, StateError,
+    Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State, StateError, View,
 };
 pub use unread_counts::UnreadCounts;
 pub use user_agent::{Platform, user_agent};

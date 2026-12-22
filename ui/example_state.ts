@@ -23,6 +23,7 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
     return {
         organizations,
         active_organization_id: organizations[0]?.organization_id ?? null,
+        view: "organization",
         settings: {
             settings: {
                 show_notifications: true,
