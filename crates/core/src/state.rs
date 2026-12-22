@@ -297,6 +297,20 @@ impl State {
         )
     }
 
+    /// The title of a notification from the page of an organization. The page
+    /// doesn't learn what the app adds, because that tells about another account.
+    #[must_use]
+    pub fn notification_title(&self, organization_id: OrganizationId, title: String) -> String {
+        let account = self
+            .organizations()
+            .get(organization_id)
+            .and_then(|organization| self.account(organization));
+        match account {
+            Some(Account::User { name, .. }) => format!("{title} ({name})"),
+            Some(Account::LoggedOut | Account::Unknown) | None => title,
+        }
+    }
+
     /// The folder with a copy of the list of organizations, if the app could
     /// not read all of it. Only the user knows what is missing.
     #[must_use]
@@ -1829,6 +1843,26 @@ mod tests {
 
         state.remove_organization(second).unwrap();
         assert_eq!(accounts(&state), [None, None]);
+    }
+
+    #[test]
+    fn a_notification_says_which_account_it_is_for() {
+        let mut state = Fixture::new().load();
+        let first = add(&mut state, &["a.test"])[0];
+        let user = User::new("Ada", &["ada@a.test"]).unwrap();
+        state.update_organization(first, OrganizationUpdate::User(user));
+        let title = |state: &State, organization_id| {
+            state.notification_title(organization_id, "Bob".to_owned())
+        };
+        assert_eq!(title(&state, first), "Bob");
+
+        let mut organization = state.organizations().get(first).unwrap().clone();
+        organization.user = None;
+        let second = add_copy(&mut state, organization);
+
+        assert_eq!(title(&state, first), "Bob (Ada)");
+        assert_eq!(title(&state, second), "Bob");
+        assert_eq!(title(&state, OrganizationId::generate()), "Bob");
     }
 
     #[test]

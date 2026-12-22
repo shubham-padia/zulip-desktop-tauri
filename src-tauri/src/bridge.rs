@@ -385,6 +385,9 @@ pub(crate) fn show_notification(
     picture: Option<PagePicture>,
 ) -> Result<(), BridgeError> {
     let organization = calling_organization(&webview)?;
+    let title = webview
+        .state::<AppState>()
+        .read(|state| state.notification_title(organization.organization_id, title));
     notifications::show_from_page(
         webview.app_handle(),
         organization.organization_id,
