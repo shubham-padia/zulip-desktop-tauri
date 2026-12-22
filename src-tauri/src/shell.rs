@@ -29,3 +29,13 @@ pub(crate) fn open(app: &impl Manager<tauri::Wry>, is_visible: bool) -> tauri::R
     )?;
     Ok(())
 }
+
+/// Brings the window in front of others, wherever it was.
+pub(crate) fn show(app: &impl Manager<tauri::Wry>) -> tauri::Result<()> {
+    let Some(window) = app.get_window(WINDOW_LABEL) else {
+        return Ok(());
+    };
+    window.show()?;
+    window.unminimize()?;
+    window.set_focus()
+}
