@@ -10,12 +10,15 @@ export const settings_state: {
     query: string;
     // Where the user goes after the settings.
     view_before: View;
+    // How often the settings were opened.
+    visit: number;
     // How often any of the sections was opened.
     section_visit: number;
 } = {
     section_id: "general",
     query: "",
     view_before: "organization",
+    visit: 0,
     section_visit: 0,
 };
 
