@@ -303,5 +303,13 @@ function explain(error: unknown): Problem {
             organization_id: error.already_added,
         };
     }
+    if (error === "proxy_unsupported") {
+        return {
+            text: $t({
+                defaultMessage:
+                    "Zulip can't use your proxy settings, so it didn't connect. Change them in the network settings.",
+            }),
+        };
+    }
     return {text: $t({defaultMessage: "Enter an address such as your-org.zulipchat.com."})};
 }

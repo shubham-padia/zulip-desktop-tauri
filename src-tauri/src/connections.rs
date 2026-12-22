@@ -14,7 +14,7 @@ use tauri::{
 };
 use tokio::time;
 use zulip_desktop_core::{
-    Backoff, Connection, OrganizationId, OrganizationUpdate, PageState, ServerClient,
+    Backoff, Connection, OrganizationId, OrganizationUpdate, PageState, Redirects, ServerClient,
 };
 
 use crate::{
@@ -41,6 +41,10 @@ impl Connections {
 /// Asks the server of an organization now. If it has a problem, tries again
 /// until it answers, and then loads the page.
 pub(crate) fn check(app: &AppHandle, organization_id: OrganizationId) {
+    // No page may load, until the app starts with another proxy.
+    if app.state::<AppState>().read(|state| state.proxy().is_err()) {
+        return;
+    }
     let attempts = async_runtime::spawn(try_until_it_answers(app.clone(), organization_id));
     let connections = app.state::<Connections>();
     let previous = lock(&connections.0).insert(organization_id, attempts);
@@ -77,7 +81,8 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
         });
         let Some(url) = url else { return };
 
-        let problem = match app.state::<ServerClient>().fetch_info(&url).await {
+        let client = app.state::<ServerClient>();
+        let problem = match client.fetch_info(&url, Redirects::Encrypted).await {
             Ok(info) => {
                 app_state::change(&app, |state| {
                     state.update_organization(organization_id, OrganizationUpdate::Info(info));

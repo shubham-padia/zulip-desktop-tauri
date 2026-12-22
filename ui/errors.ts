@@ -11,9 +11,13 @@ type CommandError = FindOrganizationError | StateError;
 // A command can only reject with these, or with a message from Tauri itself.
 export function is_command_error(error: unknown): error is CommandError {
     if (typeof error === "string") {
-        return ["invalid_address", "unknown_organization", "managed", "invalid_setting"].includes(
-            error,
-        );
+        return [
+            "invalid_address",
+            "proxy_unsupported",
+            "unknown_organization",
+            "managed",
+            "invalid_setting",
+        ].includes(error);
     }
     return (
         typeof error === "object" &&

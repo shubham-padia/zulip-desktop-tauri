@@ -51,7 +51,7 @@ pub use proxy_bypass::ProxyBypass;
 pub use proxy_rules::ProxyRules;
 pub use proxy_server::{ProxyError, ProxyServer};
 pub use saved_organizations::SavedOrganizations;
-pub use server_client::{ServerClient, ServerError};
+pub use server_client::{ClientProxy, Redirects, ServerClient, ServerError};
 pub use server_info::{ServerInfo, ServerInfoError, isolate};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{SavedSettings, Settings, Theme};

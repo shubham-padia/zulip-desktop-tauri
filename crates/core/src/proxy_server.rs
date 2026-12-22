@@ -102,6 +102,18 @@ impl ProxyServer {
         };
         is_supported.then(|| self.to_string().parse().ok())?
     }
+
+    /// The address for reqwest. The server also looks up names, as it does for
+    /// the web views.
+    pub(crate) fn reqwest_url(&self) -> String {
+        let name = match self.kind {
+            ServerKind::Http => "http",
+            ServerKind::Https => "https",
+            ServerKind::Socks4 => "socks4a",
+            ServerKind::Socks5 => "socks5h",
+        };
+        format!("{name}://{}:{}", self.host, self.port)
+    }
 }
 
 impl fmt::Display for ProxyServer {

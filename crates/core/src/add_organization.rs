@@ -2,7 +2,7 @@ use serde::Serialize;
 use thiserror::Error;
 use ts_rs::TS;
 
-use crate::{ServerClient, ServerError, ServerInfo, ServerUrl};
+use crate::{Redirects, ServerClient, ServerError, ServerInfo, ServerUrl};
 
 /// Why there is nothing to add at an address. The app's own page explains it
 /// to the user.
@@ -12,6 +12,8 @@ use crate::{ServerClient, ServerError, ServerInfo, ServerUrl};
 pub enum FindOrganizationError {
     #[error("this is not the address of a server")]
     InvalidAddress,
+    #[error("the app can't use the proxy settings for its own requests")]
+    ProxyUnsupported,
     #[error("there is no organization at {0}")]
     NotFound(ServerUrl),
     #[error("the certificate of {0} is not valid")]
@@ -29,17 +31,24 @@ pub async fn find_organization(
 ) -> Result<ServerInfo, FindOrganizationError> {
     let url =
         ServerUrl::from_user_input(address).map_err(|_| FindOrganizationError::InvalidAddress)?;
-    client.fetch_info(&url).await.map_err(|error| {
-        // The error for the user leaves out the details.
-        log::warn!("Could not find an organization: {error}");
-        match error {
-            ServerError::InvalidCertificate(..) => FindOrganizationError::InvalidCertificate(url),
-            ServerError::Unreachable(_)
-            | ServerError::Failing(_)
-            | ServerError::TooLong
-            | ServerError::Invalid(_) => FindOrganizationError::NotFound(url),
-        }
-    })
+    client
+        .fetch_info(&url, Redirects::Encrypted)
+        .await
+        .map_err(|error| {
+            // The error for the user leaves out the details.
+            log::warn!("Could not find an organization: {error}");
+            match error {
+                ServerError::UnsupportedProxy => FindOrganizationError::ProxyUnsupported,
+                ServerError::NoCertificates | ServerError::InvalidCertificate(..) => {
+                    FindOrganizationError::InvalidCertificate(url)
+                }
+                ServerError::Unreachable(_)
+                | ServerError::Failing(_)
+                | ServerError::TooLong
+                | ServerError::RefusedRedirect
+                | ServerError::Invalid(_) => FindOrganizationError::NotFound(url),
+            }
+        })
 }
 
 #[cfg(test)]
@@ -47,6 +56,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::Proxy;
 
     fn find(address: &str) -> Result<ServerInfo, FindOrganizationError> {
         tokio::runtime::Builder::new_current_thread()
@@ -54,7 +64,7 @@ mod tests {
             .build()
             .unwrap()
             .block_on(find_organization(
-                &ServerClient::new("ZulipElectron/5.14.3").unwrap(),
+                &ServerClient::new("ZulipElectron/5.14.3", Some(&Proxy::Direct)),
                 address,
             ))
     }
