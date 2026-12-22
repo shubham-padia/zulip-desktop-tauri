@@ -55,6 +55,7 @@
     "The server answered, but Zulip isn't working there right now.": "The server answered, but Zulip isn't working there right now.",
     "The server may be down for a short time, it may have moved, or your network may need a proxy.": "The server may be down for a short time, it may have moved, or your network may need a proxy.",
     "This is taking longer than usual.": "This is taking longer than usual.",
+    "Try again": "Try again",
     "Try now": "Try now",
     "Trying again in {minutes, plural, one {# minute} other {# minutes}}.": "Trying again in {minutes, plural, one {# minute} other {# minutes}}.",
     "Trying again in {seconds, plural, one {# second} other {# seconds}}.": "Trying again in {seconds, plural, one {# second} other {# seconds}}.",
