@@ -8,13 +8,13 @@ mod picture;
 #[cfg(windows)]
 mod windows;
 
-use std::{collections::HashMap, error::Error, sync::Mutex};
+use std::{collections::HashMap, error::Error, pin::pin, sync::Mutex};
 
 #[cfg(target_os = "linux")]
 use linux as native;
 #[cfg(target_os = "macos")]
 use macos as native;
-pub(crate) use picture::Picture;
+pub(crate) use picture::{PagePicture, PictureSource};
 use tauri::{AppHandle, Manager, async_runtime};
 use tokio::sync::oneshot;
 #[cfg(windows)]
@@ -32,7 +32,7 @@ pub(crate) struct Notification {
     pub(crate) title: String,
     pub(crate) body: String,
     pub(crate) topic: Topic,
-    pub(crate) picture: Option<Picture>,
+    pub(crate) picture: Option<PictureSource>,
 }
 
 /// What a notification is about.
@@ -75,7 +75,7 @@ type NativeResult = Result<Outcome, Box<dyn Error + Send + Sync>>;
 /// Closes it when `closed` is done.
 pub(crate) async fn show(
     app: &AppHandle,
-    notification: Notification,
+    mut notification: Notification,
     closed: impl Future<Output = ()> + Send,
 ) -> Outcome {
     let appearance = app
@@ -84,8 +84,16 @@ pub(crate) async fn show(
     let Some(appearance) = appearance else {
         return Outcome::Closed;
     };
+    let mut closed = pin!(closed);
+    let picture = match notification.picture.take() {
+        Some(source) => tokio::select! {
+            picture = source.load(app) => picture,
+            () = &mut closed => return Outcome::Closed,
+        },
+        None => None,
+    };
     // The system can read the file until the notification is gone.
-    let picture = notification.picture.as_ref().and_then(|picture| {
+    let picture = picture.and_then(|picture| {
         picture
             .save()
             .inspect_err(|error| log::warn!("Could not save a picture: {error}"))

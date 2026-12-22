@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 test("a notification reaches the app, and the web app gets its data back", async () => {
-    const picture = new Uint8Array([1, 2, 3, 4]);
+    const picture = {pixels: [1, 2, 3, 4]};
     vi.mocked(load_picture).mockResolvedValue(picture);
 
     const notification = new PageNotifications().show(
@@ -51,9 +51,9 @@ test("the web app can close its notification", () => {
 
 test("a notification that closes before its picture is there never appears", async () => {
     let finish_loading!: () => void;
-    const loading = new Promise<undefined>((resolve) => {
+    const loading = new Promise<null>((resolve) => {
         finish_loading = () => {
-            resolve(undefined);
+            resolve(null);
         };
     });
     vi.mocked(load_picture).mockReturnValue(loading);

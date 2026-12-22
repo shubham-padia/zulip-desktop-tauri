@@ -4,6 +4,7 @@ import {Channel, invoke} from "@tauri-apps/api/core";
 
 import type {PageEvent} from "../generated/PageEvent.ts";
 import type {PageMessage} from "../generated/PageMessage.ts";
+import type {PagePicture} from "../generated/PagePicture.ts";
 
 export async function close_notification(number: number): Promise<void> {
     await invoke("close_notification", {number});
@@ -21,14 +22,9 @@ export async function show_notification(
     number: number,
     title: string,
     body: string,
-    picture: Uint8Array | undefined,
+    picture: PagePicture | null,
 ): Promise<void> {
-    await invoke("show_notification", {
-        number,
-        title,
-        body,
-        picture: picture === undefined ? null : [...picture],
-    });
+    await invoke("show_notification", {number, title, body, picture});
 }
 
 export async function wait_for_login_token(key: Uint8Array): Promise<string> {

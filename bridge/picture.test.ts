@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import {afterEach, expect, test, vi} from "vitest";
 
 import {load_picture} from "./picture.ts";
@@ -18,6 +20,36 @@ test("a notification has no picture if that can't be loaded", async () => {
 
     for (const [name, fetch] of Object.entries(failures)) {
         vi.stubGlobal("fetch", fetch);
-        expect(await load_picture("/avatar/5"), name).toBeUndefined();
+        expect(await load_picture("/avatar/5"), name).toBeNull();
     }
+});
+
+test("the app loads a picture that the page may not read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetch);
+    const url = "https://avatars.example.com/5.png";
+    expect(await load_picture(url)).toEqual({url});
+
+    fetch.mockRejectedValue(new DOMException("Too slow", "TimeoutError"));
+    expect(await load_picture(url)).toBeNull();
+});
+
+test("the app gets the pixels in the size that it expects", async () => {
+    const image = {};
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("picture")));
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(image));
+    const drawImage = vi.fn();
+    const getImageData = vi.fn((_x: number, _y: number, width: number, height: number) => ({
+        data: new Uint8ClampedArray(width * height * 4).fill(7),
+    }));
+    const context = {drawImage, getImageData};
+    vi.spyOn(document, "createElement").mockReturnValue(
+        Object.assign(document.createElement("canvas"), {getContext: () => context}),
+    );
+
+    const picture = await load_picture("/avatar/5");
+
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(image, 0, 0, 96, 96);
+    expect(picture).toEqual({pixels: Array.from({length: 96 * 96 * 4}, () => 7)});
 });
