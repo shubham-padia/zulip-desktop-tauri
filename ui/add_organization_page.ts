@@ -7,7 +7,7 @@ import {live} from "lit-html/directives/live.js";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
 
-import {run} from "./actions.ts";
+import {open_settings, run} from "./actions.ts";
 import * as commands from "./commands.ts";
 import {is_command_error, save_error_text} from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
@@ -191,17 +191,29 @@ function accounts_url(): string {
 
 function links(): TemplateResult {
     return html`<p class="links soft">
-        ${$t_html(
-            {
-                defaultMessage:
-                    "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>",
-            },
-            {
-                accounts: (content) => external_link(accounts_url(), content),
-                new: (content) => external_link(NEW_ORGANIZATION_URL, content),
-            },
-        )}
-    </p>`;
+            ${$t_html(
+                {
+                    defaultMessage:
+                        "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>",
+                },
+                {
+                    accounts: (content) => external_link(accounts_url(), content),
+                    new: (content) => external_link(NEW_ORGANIZATION_URL, content),
+                },
+            )}
+        </p>
+        <p class="links soft">
+            ${$t({defaultMessage: "Behind a proxy?"})}
+            <button
+                type="button"
+                class="link"
+                @click=${() => {
+                    open_settings("network");
+                }}
+            >
+                ${$t({defaultMessage: "Network settings"})}
+            </button>
+        </p>`;
 }
 
 function external_link(url: string, content: unknown): TemplateResult {
