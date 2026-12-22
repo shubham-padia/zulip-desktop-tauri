@@ -26,7 +26,7 @@ use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
     i18n::tr,
-    links, pages, window_place,
+    links, pages, proxy, window_place,
 };
 
 const WINDOW_LABEL: &str = "main";
@@ -63,7 +63,9 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     let builder = builder.title_bar_style(TitleBarStyle::Transparent);
     let window = window_place::build(app, builder, starts_hidden)?;
     let size = window.inner_size()?;
-    window.add_child(
+    proxy::open_webview(
+        &window,
+        None,
         // Without this, it isn't drawn while another app covers the window.
         WebviewBuilder::new(WEBVIEW_LABEL, WebviewUrl::default())
             .auto_resize()
@@ -73,7 +75,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
                 links::open_in_browser(&url);
                 NewWindowResponse::Deny
             }),
-        LogicalPosition::new(0, 0),
+        LogicalPosition::new(0.0, 0.0),
         size,
     )?;
     show_colors(app);
