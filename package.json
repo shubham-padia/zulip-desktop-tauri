@@ -11,13 +11,17 @@
         "node": ">=22.12"
     },
     "scripts": {
+        "build:ui": "vite build",
         "check": "tsc",
+        "dev:ui": "vite",
         "format": "prettier --write .",
         "lint:eslint": "eslint --max-warnings=0 .",
-        "lint:prettier": "prettier --check --log-level=warn ."
+        "lint:prettier": "prettier --check --log-level=warn .",
+        "tauri": "tauri"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@tauri-apps/cli": "^2.13.1",
         "@types/node": "^24.19.5",
         "confusing-browser-globals": "^1.0.11",
         "eslint": "^10.17.0",
@@ -29,6 +33,7 @@
         "globals": "^17.15.0",
         "prettier": "^3.10.3",
         "typescript": "~6.0.3",
-        "typescript-eslint": "^8.76.0"
+        "typescript-eslint": "^8.76.0",
+        "vite": "^8.4.4"
     }
 }
