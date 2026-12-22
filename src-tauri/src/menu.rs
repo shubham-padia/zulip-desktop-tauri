@@ -749,7 +749,10 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
             shell::show(app);
             send_to_active(app, WebAppEvent::ShowKeyboardShortcuts);
         }
-        Command::LogOut => send_to_active(app, WebAppEvent::Logout),
+        Command::LogOut => {
+            shell::show(app);
+            send_to_active(app, WebAppEvent::Logout);
+        }
         Command::CopyAddress => {
             if let Some(organization) = active_organization(app) {
                 clipboard::copy(app, organization.url.to_string())?;
@@ -773,7 +776,10 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         })?,
         Command::OpenHelpCenter => open_url(HELP_URL, None::<&str>)?,
         Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
-        Command::CheckForUpdates => update_messages::check_from_menu(app),
+        Command::CheckForUpdates => {
+            shell::show(app);
+            update_messages::check_from_menu(app);
+        }
         Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
         Command::SaveLogs => save_logs::save_and_show(app),
         Command::ToggleAppDeveloperTools => {
