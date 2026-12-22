@@ -41,6 +41,8 @@ pub(crate) enum Topic {
     /// The web app plays its own sound for a message, so the system must not add
     /// one.
     Message,
+    /// The app found a new version by itself.
+    Update,
     /// The user asked for the file, so they always hear of it.
     Download,
 }
@@ -49,8 +51,8 @@ impl Topic {
     /// How to show the notification, or `None` if the user doesn't want it.
     const fn appearance(self, settings: &Settings) -> Option<Appearance> {
         match self {
-            Self::Message if !settings.may_notify() => None,
-            Self::Message => Some(Appearance { has_sound: false }),
+            Self::Message | Self::Update if !settings.may_notify() => None,
+            Self::Message | Self::Update => Some(Appearance { has_sound: false }),
             Self::Download => Some(Appearance {
                 has_sound: !settings.is_muted(),
             }),
@@ -258,9 +260,11 @@ mod tests {
             ..Settings::default()
         };
 
-        assert_eq!(sound(Topic::Message, Settings::default()), Some(false));
-        assert_eq!(sound(Topic::Message, hidden()), None);
-        assert_eq!(sound(Topic::Message, undisturbed()), None);
+        for topic in [Topic::Message, Topic::Update] {
+            assert_eq!(sound(topic, Settings::default()), Some(false));
+            assert_eq!(sound(topic, hidden()), None);
+            assert_eq!(sound(topic, undisturbed()), None);
+        }
 
         assert_eq!(sound(Topic::Download, hidden()), Some(true));
         assert_eq!(sound(Topic::Download, muted()), Some(false));

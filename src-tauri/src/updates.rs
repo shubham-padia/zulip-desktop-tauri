@@ -32,7 +32,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    installation, restart,
+    installation, restart, update_messages,
 };
 
 /// People leave the app open for weeks, so checking when it starts is not
@@ -106,9 +106,11 @@ pub(crate) fn start(app: &AppHandle) {
     async_runtime::spawn(async move {
         loop {
             let mut interval = CHECK_INTERVAL;
-            if settings(&app).update_automatically && check(&app, Trigger::Schedule).await.is_err()
-            {
-                interval = RETRY_INTERVAL;
+            if settings(&app).update_automatically {
+                if check(&app, Trigger::Schedule).await.is_err() {
+                    interval = RETRY_INTERVAL;
+                }
+                update_messages::announce(&app);
             }
             let updates = app.state::<Updates>();
             // It doesn't matter which of the two ends the wait.
@@ -181,6 +183,7 @@ fn act_on(app: &AppHandle, update: &Update) -> UpdateStatus {
     let app = app.clone();
     async_runtime::spawn(async move {
         download_found(&app, Trigger::Schedule).await;
+        update_messages::announce(&app);
         // Another try can't help if the package itself is the problem.
         if matches!(
             status(&app),
