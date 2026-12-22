@@ -4,11 +4,23 @@ import {live} from "lit-html/directives/live.js";
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import type {Theme} from "../../generated/Theme.ts";
 import {change_setting} from "../actions.ts";
-import {$t} from "../i18n.ts";
+import * as commands from "../commands.ts";
+import {$t, name_of_language} from "../i18n.ts";
 import {platform} from "../platform.ts";
 
+import {Answer} from "./answer.ts";
 import {type SettingsIconName, settings_icon} from "./icons.ts";
-import {type Row, type Section, checkbox_row, locked_line} from "./rows.ts";
+import {
+    type Row,
+    type Section,
+    checkbox_row,
+    description_ids,
+    locked_line,
+    picker,
+    setting_row,
+} from "./rows.ts";
+
+const languages = new Answer(async () => commands.list_languages());
 
 export function general_section(settings: EffectiveSettings): Section {
     const is_macos = platform() === "macos";
@@ -17,7 +29,10 @@ export function general_section(settings: EffectiveSettings): Section {
         name: $t({defaultMessage: "General"}),
         icon_name: "settings",
         groups: [
-            {title: $t({defaultMessage: "Appearance"}), rows: [theme_row(settings)]},
+            {
+                title: $t({defaultMessage: "Appearance"}),
+                rows: [language_row(settings), theme_row(settings)],
+            },
             {
                 title: $t({defaultMessage: "Startup"}),
                 rows: [
@@ -75,6 +90,41 @@ export function general_section(settings: EffectiveSettings): Section {
             },
         ],
     };
+}
+
+function language_row({settings, locked}: EffectiveSettings): Row {
+    const id = "setting-language";
+    const is_locked = locked.includes("language");
+    // An administrator or an older version can have set another language.
+    const locales = new Set(languages.get(""));
+    if (settings.language !== null) {
+        locales.add(settings.language);
+    }
+    return setting_row({
+        id,
+        label: $t({defaultMessage: "Language"}),
+        is_locked,
+        is_field: true,
+        control: picker({
+            id,
+            options: [
+                {value: "", name: $t({defaultMessage: "System default"})},
+                ...language_options([...locales]),
+            ],
+            value: settings.language ?? "",
+            is_disabled: is_locked,
+            described_by: description_ids(id, {is_locked}),
+            on_choose(locale) {
+                change_setting("language", locale === "" ? null : locale);
+            },
+        }),
+    });
+}
+
+function language_options(locales: string[]): {value: string; name: string}[] {
+    const options = locales.map((locale) => ({value: locale, name: name_of_language(locale)}));
+    // eslint-disable-next-line unicorn/no-array-sort -- Old web views don't have toSorted.
+    return options.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function theme_row({settings, locked}: EffectiveSettings): Row {
