@@ -8,6 +8,7 @@ mod arguments;
 mod attention;
 mod badge;
 mod bridge;
+mod clipboard;
 mod commands;
 mod confirm;
 mod connections;
@@ -46,6 +47,7 @@ use crate::{
     arguments::Arguments,
     badge::Badge,
     bridge::{PageConnections, WaitingReports},
+    clipboard::AppClipboard,
     connections::Connections,
     downloads::DownloadsState,
     i18n::{Language, tr_with},
@@ -100,7 +102,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::reload_page,
             commands::retry_connection,
             commands::retry_unsaved_change,
-            commands::send_web_app_event,
             commands::show_view,
             commands::subscribe,
         ])
@@ -160,6 +161,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
+    app.manage(AppClipboard::default());
     app.manage(AppMenu::default());
     app.manage(PageLayout::default());
     app.manage(Tray::default());

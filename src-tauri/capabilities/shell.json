@@ -17,7 +17,6 @@
         "allow-reload-page",
         "allow-retry-connection",
         "allow-retry-unsaved-change",
-        "allow-send-web-app-event",
         "allow-show-view",
         "allow-subscribe"
     ]

@@ -15,7 +15,6 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState},
-    bridge::{PageConnections, PageMessage, WebAppEvent},
     connections, disconnect, organization_menu,
     pages::{self, PageInsets, PageLayout},
     unsaved,
@@ -139,15 +138,4 @@ pub(crate) fn place_page(
 ) {
     layout.set(insets);
     pages::lay_out(&app);
-}
-
-/// Asks the web app of an organization to do something.
-#[tauri::command]
-pub(crate) fn send_web_app_event(
-    app: AppHandle,
-    connections: State<'_, PageConnections>,
-    organization_id: OrganizationId,
-    name: WebAppEvent,
-) {
-    connections.send(&app, organization_id, PageMessage::Event { name });
 }
