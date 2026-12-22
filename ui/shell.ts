@@ -17,6 +17,7 @@ import {
     connection_problem_page,
     follow_connections,
     loading_page,
+    no_certificates_page,
     proxy_problem_page,
     unusable_enterprise_config_page,
     usual_loading_time_left,
@@ -160,6 +161,9 @@ function organization_page(organization: OrganizationSnapshot, snapshot: Snapsho
         const {problem, next_attempt} = connection;
         if (problem === "unusable_enterprise_config") {
             return unusable_enterprise_config_page(organization);
+        }
+        if (problem === "no_certificates") {
+            return no_certificates_page(organization);
         }
         if (problem === "proxy_unsupported") {
             return proxy_problem_page(organization, snapshot);

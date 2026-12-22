@@ -182,6 +182,16 @@ test("with a damaged file of the administrator, the user can only start again", 
     expect(commands.restart).toHaveBeenCalledOnce();
 });
 
+test("without certificates, the user can only start again", () => {
+    show_problem("no_certificates");
+    expect(text("h1")).toBe("This computer has no certificates");
+    expect(text("main p")).toContain("Install the package ca-certificates");
+    expect(document.querySelector(".retry")).toBeNull();
+
+    button("Restart Zulip").click();
+    expect(commands.restart).toHaveBeenCalledOnce();
+});
+
 test("nobody is asked to change a proxy that their administrator chose", () => {
     const snapshot = example_snapshot({
         ...a,

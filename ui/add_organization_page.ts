@@ -324,6 +324,14 @@ function explain(error: unknown): Problem {
     if (error === "unusable_enterprise_config") {
         return {text: unusable_enterprise_config_text()};
     }
+    if (error === "no_certificates") {
+        return {
+            text: $t({
+                defaultMessage:
+                    "This computer has no certificates, so Zulip didn't connect. Install the package ca-certificates, and then restart Zulip.",
+            }),
+        };
+    }
     if (error === "proxy_unsupported") {
         return {
             text: is_proxy_locked

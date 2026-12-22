@@ -18,7 +18,10 @@ import {icon} from "./icons.ts";
 import {display_url, organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
-type PageProblem = Exclude<ConnectionProblem, "proxy_unsupported" | "unusable_enterprise_config">;
+type PageProblem = Exclude<
+    ConnectionProblem,
+    "no_certificates" | "proxy_unsupported" | "unusable_enterprise_config"
+>;
 
 type Explanation = {
     title: string;
@@ -177,6 +180,24 @@ export function unusable_enterprise_config_page(
         <div class="card">
             <h1>${$t({defaultMessage: "Can't use your administrator's settings"})}</h1>
             <p>${unusable_enterprise_config_text()}</p>
+            <div class="buttons">${restart_button()}</div>
+        </div>
+    </main>`;
+}
+
+// Trying again doesn't help, because the app looks for certificates only when it
+// starts.
+export function no_certificates_page(organization: OrganizationSnapshot): TemplateResult {
+    return html`<main tabindex="-1" class="page">
+        ${page_header(organization)}
+        <div class="card">
+            <h1>${$t({defaultMessage: "This computer has no certificates"})}</h1>
+            <p>
+                ${$t({
+                    defaultMessage:
+                        "Install the package ca-certificates to connect securely, and then restart Zulip.",
+                })}
+            </p>
             <div class="buttons">${restart_button()}</div>
         </div>
     </main>`;

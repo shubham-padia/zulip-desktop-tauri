@@ -103,9 +103,7 @@ impl ServerError {
             Self::InvalidCertificate(problem, _) => {
                 Some(ConnectionProblem::InvalidCertificate(*problem))
             }
-            Self::NoCertificates => Some(ConnectionProblem::InvalidCertificate(
-                CertificateProblem::UnknownIssuer,
-            )),
+            Self::NoCertificates => Some(ConnectionProblem::NoCertificates),
             Self::UnsupportedProxy | Self::RefusedRedirect | Self::TooLong | Self::Invalid(_) => {
                 None
             }
@@ -505,9 +503,7 @@ mod tests {
 
         assert_eq!(
             error.connection_problem(),
-            Some(ConnectionProblem::InvalidCertificate(
-                CertificateProblem::UnknownIssuer
-            ))
+            Some(ConnectionProblem::NoCertificates)
         );
     }
 
