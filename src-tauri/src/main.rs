@@ -58,6 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::activate_organization,
             commands::change_setting,
             commands::place_page,
+            commands::send_web_app_event,
             commands::subscribe,
         ])
         .setup(move |app| set_up(app, &arguments));

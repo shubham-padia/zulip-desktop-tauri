@@ -7,6 +7,7 @@
         "allow-activate-organization",
         "allow-change-setting",
         "allow-place-page",
+        "allow-send-web-app-event",
         "allow-subscribe"
     ]
 }

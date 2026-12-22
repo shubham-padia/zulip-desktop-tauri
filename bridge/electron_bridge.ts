@@ -24,9 +24,21 @@ export type ElectronBridge = {
 
 export function create_electron_bridge(): ElectronBridge {
     let is_idle: boolean | undefined;
+    const listeners: {event_name: string; listener: Listener}[] = [];
 
     const connected = commands.connect_page((message) => {
-        is_idle = message.is_idle;
+        switch (message.type) {
+            case "activity":
+                is_idle = message.is_idle;
+                break;
+            case "event":
+                for (const {event_name, listener} of listeners) {
+                    if (event_name === message.name) {
+                        listener();
+                    }
+                }
+                break;
+        }
     });
     void log_failure(connected);
 
@@ -43,8 +55,8 @@ export function create_electron_bridge(): ElectronBridge {
             return value === undefined ? undefined : () => value;
         },
 
-        on_event() {
-            // This app sends no events yet.
+        on_event(event_name, listener) {
+            listeners.push({event_name, listener});
         },
 
         send_event(event_name, value) {
