@@ -14,6 +14,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "dismiss_unsaved_change",
     "find_organization",
     "go_back",
+    "open_organization_menu",
     "place_page",
     "reload_page",
     "retry_connection",

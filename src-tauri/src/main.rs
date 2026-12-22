@@ -19,6 +19,7 @@ mod keep_awake;
 mod links;
 mod login;
 mod notifications;
+mod organization_menu;
 mod pages;
 mod platform;
 mod shell;
@@ -82,6 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::dismiss_unsaved_change,
             commands::find_organization,
             commands::go_back,
+            commands::open_organization_menu,
             commands::place_page,
             commands::reload_page,
             commands::retry_connection,
@@ -90,6 +92,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::show_view,
             commands::subscribe,
         ])
+        .on_menu_event(|app, event| organization_menu::handle(app, event.id()))
         .setup(move |app| set_up(app, &arguments));
     #[cfg(target_os = "macos")]
     let builder = builder
