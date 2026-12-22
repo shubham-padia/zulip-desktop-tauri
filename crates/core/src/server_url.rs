@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::{Host, Origin, Url};
 
+/// The app saves this and sends it to its own page, so a server must not
+/// choose how long it is.
+const LONGEST_ICON_URL: usize = 2000;
+
 /// The address of a Zulip organization, such as `https://chat.zulip.org`.
 ///
 /// Zulip serves each organization from the root of its own host. So this holds
@@ -59,6 +63,17 @@ impl ServerUrl {
     #[must_use]
     pub fn contains(&self, url: &Url) -> bool {
         self.origin() == url.origin()
+    }
+
+    /// Reads the address of an icon, which is a path on some servers and a
+    /// whole URL on others. An empty one would lead to the front page.
+    #[must_use]
+    pub fn icon_url(&self, icon: &str) -> Option<Url> {
+        if icon.is_empty() || icon.len() > LONGEST_ICON_URL {
+            return None;
+        }
+        let url = self.0.join(icon).ok()?;
+        matches!(url.scheme(), "http" | "https").then_some(url)
     }
 }
 
