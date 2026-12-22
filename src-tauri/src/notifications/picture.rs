@@ -1,4 +1,7 @@
-use std::io::{self, BufWriter, Cursor, Write};
+use std::{
+    io::{self, BufWriter, Cursor, Write},
+    path::Path,
+};
 
 use png::{BitDepth, ColorType, Decoder, DecodingError, Encoder, Transformations};
 use serde::Deserialize;
@@ -121,9 +124,9 @@ impl Picture {
     }
 
     /// Writes a file that stays until the result is dropped.
-    pub(super) fn save(&self) -> io::Result<TempPath> {
+    pub(super) fn save(&self, folder: &Path) -> io::Result<TempPath> {
         // macOS finds out by the name what is in the file.
-        let mut file = Builder::new().suffix(".png").tempfile()?;
+        let mut file = Builder::new().suffix(".png").tempfile_in(folder)?;
         let mut writer = BufWriter::new(&mut file);
         let mut encoder = Encoder::new(&mut writer, self.width, self.height);
         encoder.set_color(ColorType::Rgba);
@@ -207,11 +210,12 @@ mod tests {
 
     #[test]
     fn the_file_has_the_same_pixels() {
+        let folder = tempfile::TempDir::new().unwrap();
         let pixels: Vec<u8> = (0..=u8::MAX).cycle().take(LENGTH).collect();
 
         let path = Picture::from_pixels(pixels.clone())
             .unwrap()
-            .save()
+            .save(folder.path())
             .unwrap();
 
         let file = BufReader::new(File::open(&path).unwrap());
