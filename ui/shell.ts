@@ -71,6 +71,7 @@ function draw(): void {
     const is_first_start = snapshot.view !== "settings" && snapshot.organizations.length === 0;
     const view = is_first_start ? "welcome" : snapshot.view;
     if (view === "settings" && view !== shown_view) {
+        settings_state.visit += 1;
         settings_state.section_visit += 1;
         // The user can look at the settings in the middle of adding an
         // organization.

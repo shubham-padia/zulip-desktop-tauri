@@ -87,6 +87,9 @@ test("the search looks through every section", () => {
     type_into(SEARCH, "general theme");
     expect(headings()).toEqual(["General"]);
 
+    type_into(SEARCH, "download folder");
+    expect(headings()).toContain("Files");
+
     type_into(SEARCH, "nothing like this");
     expect(text("main")).toBe("No settings match “nothing like this”.");
 });
