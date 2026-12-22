@@ -107,3 +107,46 @@ export function update_manifest(release: {
         platforms: Object.fromEntries(platforms),
     };
 }
+
+/**
+ * Returns the lists that should name a release from now on.
+ *
+ * Someone can publish a fix for an old version after a newer one, or forget to
+ * mark a beta on GitHub. Neither may change what other people are offered.
+ */
+export function lists_to_update(
+    version: string,
+    listed_versions: {stable: string | undefined; beta: string | undefined},
+): ("stable" | "beta")[] {
+    const is_newest_in = (listed_version: string | undefined): boolean =>
+        listed_version === undefined || compare_versions(version, listed_version) >= 0;
+    const lists: ("stable" | "beta")[] = [];
+    if (parse_version(version).beta === Infinity && is_newest_in(listed_versions.stable)) {
+        lists.push("stable");
+    }
+    if (is_newest_in(listed_versions.beta)) {
+        lists.push("beta");
+    }
+    return lists;
+}
+
+/** A beta comes before the version that it leads to. */
+function parse_version(version: string): {numbers: number[]; beta: number} {
+    const match = /^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/.exec(version);
+    if (match === null) {
+        throw new Error(`${version} is not a version such as 1.2.0 or 1.2.0-1.`);
+    }
+    const [, major, minor, patch, beta] = match;
+    return {
+        numbers: [Number(major), Number(minor), Number(patch)],
+        beta: beta === undefined ? Infinity : Number(beta),
+    };
+}
+
+function compare_versions(left: string, right: string): number {
+    const [a, b] = [parse_version(left), parse_version(right)];
+    const parts = a.numbers.map((number, index) => number - b.numbers[index]!);
+    // Infinity minus itself is not a number.
+    const beta = a.beta === b.beta ? 0 : a.beta - b.beta;
+    return [...parts, beta].find((difference) => difference !== 0) ?? 0;
+}
