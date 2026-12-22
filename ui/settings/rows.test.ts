@@ -12,6 +12,11 @@ import {type SectionId, show_section} from "./state.ts";
 vi.mock("../commands.ts");
 vi.mock("../platform.ts");
 
+const example_settings = example_snapshot().settings.settings;
+const SETTING_NAMES = Object.keys(example_settings).filter((name): name is keyof Settings =>
+    Object.hasOwn(example_settings, name),
+);
+
 type Labels = Partial<Record<Platform, string>>;
 
 let shell: Awaited<ReturnType<typeof start_shell>>;
@@ -108,4 +113,54 @@ test("the taskbar doesn't flash while the user doesn't want to be disturbed", ()
     const checkbox = document.querySelector<HTMLInputElement>("#setting-flash_taskbar")!;
     expect(checkbox.checked).toBe(false);
     expect(checkbox.disabled).toBe(true);
+});
+
+// The controls that are not settings.
+const always_on: Partial<Record<SectionId, string[]>> = {
+    organizations: ["Add organization"],
+    updates: ["Check for updates"],
+    advanced: ["Save logs", "Reset app"],
+};
+
+describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
+    test.each([
+        "general",
+        "notifications",
+        "organizations",
+        "files",
+        "network",
+        "shortcuts",
+        "updates",
+        "advanced",
+    ] as const)("in %s, the user can't change what an administrator set", async (section_id) => {
+        vi.mocked(platform).mockReturnValue(system);
+        vi.mocked(commands.list_spelling_languages).mockResolvedValue({
+            available: ["de", "fr"],
+            chosen: ["de"],
+        });
+        // The app asks for the languages each time that the settings open.
+        shell.show(example_snapshot());
+        const snapshot = example_snapshot();
+        const {settings} = snapshot.settings;
+        settings.proxy_mode = "manual";
+        settings.custom_css_file = "/zulip.css";
+        snapshot.settings.locked = SETTING_NAMES;
+        show_section(section_id);
+        shell.show({...snapshot, view: "settings"});
+        if (section_id === "general") {
+            await vi.waitFor(() => {
+                expect(document.querySelector(".chip")).not.toBeNull();
+            });
+        }
+
+        const controls = [
+            ...document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(
+                "main :is(input, select, button)",
+            ),
+        ];
+        const turned_on = controls.filter((control) => !control.disabled);
+        expect(turned_on.map((control) => control.textContent.trim())).toEqual(
+            always_on[section_id] ?? [],
+        );
+    });
 });
