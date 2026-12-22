@@ -14,7 +14,7 @@ use std::{io::ErrorKind, path::PathBuf};
 
 use serde::Deserialize;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, Window, Wry, async_runtime,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Window, Wry, async_runtime,
     utils::config::BackgroundThrottlingPolicy,
     webview::{
         NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
@@ -39,7 +39,7 @@ use crate::{
     downloads, links,
     login::Logins,
     notifications::PageNotifications,
-    platform, shell,
+    platform, proxy, shell,
     zoom::{self, ZoomLevels},
 };
 
@@ -276,6 +276,9 @@ fn data_folder(app: &AppHandle, organization_id: OrganizationId) -> tauri::Resul
 }
 
 fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
+    if app.state::<AppState>().read(|state| state.proxy().is_err()) {
+        return Ok(());
+    }
     let Some(window) = shell::window(app) else {
         return Ok(());
     };
@@ -284,56 +287,66 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     let app_for_links = app.clone();
     let label = label(organization_id);
     app.add_capability(bridge::capability(&label, organization))?;
-    let builder = WebviewBuilder::<Wry>::new(
-        label,
-        WebviewUrl::External(organization.url.as_url().clone()),
-    )
-    .user_agent(&platform::user_agent())
-    // Its own cookies and storage, which no other organization can read.
-    .profile_identifier(*organization_id.as_bytes())
-    // A page that is throttled would show notifications late.
-    .background_throttling(BackgroundThrottlingPolicy::Disabled)
-    // This handler would keep files from reaching the page's own upload box.
-    .disable_drag_drop_handler()
-    .background_color(shell::page_background(app, &window))
-    .initialization_script(bridge::script(organization))
-    .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
-    .on_page_load(move |webview, payload| {
-        let app = webview.app_handle();
-        match payload.event() {
-            PageLoadEvent::Started => {
-                app.state::<Logins>().stop(organization_id);
-                connections::update_page(app, organization_id, |page| {
-                    page.is_loading = true;
-                    // The new page reports this if it is the web app.
-                    page.can_go_back = false;
-                });
+    let url = organization.url.as_url();
+    let builder = WebviewBuilder::<Wry>::new(label, proxy::first_url(url))
+        .user_agent(&platform::user_agent())
+        // Its own cookies and storage, which no other organization can read.
+        .profile_identifier(*organization_id.as_bytes())
+        // A page that is throttled would show notifications late.
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        // This handler would keep files from reaching the page's own upload box.
+        .disable_drag_drop_handler()
+        .background_color(shell::page_background(app, &window))
+        .initialization_script(bridge::script(organization))
+        .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
+        .on_page_load(move |webview, payload| {
+            let app = webview.app_handle();
+            // This only comes before the page. See `proxy::first_url`.
+            if payload.url().scheme() == "about" {
+                return;
             }
-            PageLoadEvent::Finished => {
-                let content = PageContent::at(&organization_url, payload.url());
-                connections::update_page(app, organization_id, |page| page.page_loaded(content));
+            match payload.event() {
+                PageLoadEvent::Started => {
+                    app.state::<Logins>().stop(organization_id);
+                    connections::update_page(app, organization_id, |page| {
+                        page.is_loading = true;
+                        // The new page reports this if it is the web app.
+                        page.can_go_back = false;
+                    });
+                }
+                PageLoadEvent::Finished => {
+                    let content = PageContent::at(&organization_url, payload.url());
+                    connections::update_page(app, organization_id, |page| {
+                        page.page_loaded(content);
+                    });
+                }
             }
-        }
-    })
-    .on_new_window({
-        let app = app.clone();
-        move |url, _| {
-            links::follow(&app, organization_id, url);
-            NewWindowResponse::Deny
-        }
-    })
-    .on_download({
-        let app = app.clone();
-        move |_, event| downloads::handle(&app, organization_id, event)
-    })
-    .on_permission_request(move |webview, permission| {
-        let is_at_home = is_at_home(webview.app_handle(), organization_id);
-        answer_permission_request(is_at_home, permission)
-    });
+        })
+        .on_new_window({
+            let app = app.clone();
+            move |url, _| {
+                links::follow(&app, organization_id, url);
+                NewWindowResponse::Deny
+            }
+        })
+        .on_download({
+            let app = app.clone();
+            move |_, event| downloads::handle(&app, organization_id, event)
+        })
+        .on_permission_request(move |webview, permission| {
+            let is_at_home = is_at_home(webview.app_handle(), organization_id);
+            answer_permission_request(is_at_home, permission)
+        });
     #[cfg(target_os = "linux")]
     let builder = builder.data_directory(data_folder(app, organization_id)?);
 
-    let webview = window.add_child(builder, LogicalPosition::new(0, 0), LogicalSize::new(0, 0))?;
+    let webview = proxy::open_webview(
+        &window,
+        Some(url),
+        builder,
+        LogicalPosition::new(0.0, 0.0),
+        LogicalSize::new(0, 0),
+    )?;
     // The login page opens the browser by itself. By default, WebKitGTK blocks
     // that without a click.
     #[cfg(target_os = "linux")]

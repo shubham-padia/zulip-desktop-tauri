@@ -148,6 +148,13 @@ impl Proxy {
             )),
         }
     }
+
+    /// Whether the user chose a server that no connection of a page may go
+    /// around. WebRTC does that unless it is told not to.
+    #[must_use]
+    pub const fn is_from_user(&self) -> bool {
+        matches!(self, Self::Pac(_) | Self::Servers { .. })
+    }
 }
 
 #[cfg(test)]

@@ -28,6 +28,7 @@ mod notifications;
 mod organization_menu;
 mod pages;
 mod platform;
+mod proxy;
 mod shell;
 mod sounds;
 mod tray;
@@ -152,8 +153,9 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
     };
-    let proxy = state.proxy().ok();
-    app.manage(ServerClient::new(&platform::user_agent(), proxy));
+    let proxy = state.proxy();
+    let proxy_problem = proxy.err();
+    app.manage(ServerClient::new(&platform::user_agent(), proxy.ok()));
     app.manage(AppState::new(state));
     app.manage(Connections::default());
     #[cfg(not(windows))]
@@ -182,6 +184,9 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     // A dialog can come before the first update of everything.
     i18n::update(app.handle());
     shell::open(app.handle(), arguments)?;
+    if let Some(problem) = proxy_problem {
+        log::error!("The app can't use the proxy settings: {problem:?}");
+    }
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
     connections::watch_for_wake(app.handle());
