@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, mem};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -51,6 +51,10 @@ const MINIMUM_SUPPORTED_FEATURE_LEVEL: u32 = 65;
 pub struct Organization {
     pub organization_id: OrganizationId,
     pub url: ServerUrl,
+    /// The addresses that its server had before. The administrator's file or an
+    /// import can still have one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_urls: Vec<ServerUrl>,
     pub name: String,
     pub icon_url: Option<Url>,
     pub zulip_version: Option<String>,
@@ -62,6 +66,12 @@ pub struct Organization {
 }
 
 impl Organization {
+    /// Whether it has this address, or had it before.
+    #[must_use]
+    pub fn is_known_as(&self, url: &ServerUrl) -> bool {
+        self.url == *url || self.earlier_urls.contains(url)
+    }
+
     /// Whether the server is known to be too old for this app.
     #[must_use]
     pub fn outdated_version(&self) -> Option<&str> {
@@ -87,6 +97,7 @@ impl OrganizationList {
         self.0.push(Organization {
             organization_id,
             url: info.url,
+            earlier_urls: Vec::new(),
             name: info.name,
             icon_url: info.icon_url,
             zulip_version: info.zulip_version,
@@ -122,6 +133,16 @@ impl OrganizationList {
         self.0.iter().find(|organization| organization.url == *url)
     }
 
+    /// Finds an organization also by an address that it had before.
+    #[must_use]
+    pub fn known_as(&self, url: &ServerUrl) -> Option<&Organization> {
+        self.with_url(url).or_else(|| {
+            self.0
+                .iter()
+                .find(|organization| organization.is_known_as(url))
+        })
+    }
+
     pub fn remove(&mut self, organization_id: OrganizationId) -> Option<Organization> {
         let position = self.position(organization_id)?;
         Some(self.0.remove(position))
@@ -137,14 +158,24 @@ impl OrganizationList {
     /// Replaces what the server says about an organization. Returns whether
     /// anything changed.
     ///
-    /// The address stays as it is, because the organization's login belongs to
-    /// it.
+    /// The address stays as it is. See `relocate`.
     pub fn refresh(&mut self, organization_id: OrganizationId, info: ServerInfo) -> bool {
         self.edit(organization_id, |organization| {
             organization.name = info.name;
             organization.icon_url = info.icon_url;
             organization.zulip_version = info.zulip_version;
             organization.zulip_feature_level = info.zulip_feature_level;
+        })
+    }
+
+    /// Gives an organization another address, and remembers the old one.
+    pub fn relocate(&mut self, organization_id: OrganizationId, url: ServerUrl) -> bool {
+        self.edit(organization_id, |organization| {
+            let old_url = mem::replace(&mut organization.url, url);
+            organization.earlier_urls.push(old_url);
+            organization
+                .earlier_urls
+                .retain(|url| *url != organization.url);
         })
     }
 
@@ -332,6 +363,24 @@ mod tests {
         list.refresh(a, info("moved.test"));
 
         assert_eq!(list.get(a).unwrap().url.to_string(), "https://a.test");
+    }
+
+    #[test]
+    fn an_organization_that_moves_is_still_known_by_its_earlier_addresses() {
+        let (mut list, [a, ..]) = list_of_three();
+        let [first, second, third] = ["a.test", "a2.test", "a3.test"].map(|url| info(url).url);
+        let known = |list: &OrganizationList| {
+            [&first, &second, &third].map(|url| list.known_as(url).is_some())
+        };
+
+        assert!(list.relocate(a, second.clone()));
+        assert!(list.relocate(a, third.clone()));
+        assert_eq!(list.get(a).unwrap().url, third);
+        assert_eq!(known(&list), [true, true, true]);
+        assert_eq!(list.with_url(&first), None);
+
+        assert!(list.relocate(a, first.clone()));
+        assert_eq!(list.get(a).unwrap().earlier_urls, [second, third]);
     }
 
     #[test]

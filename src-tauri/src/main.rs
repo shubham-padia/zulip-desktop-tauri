@@ -66,7 +66,7 @@ use crate::{
     login::Logins,
     menu::AppMenu,
     notifications::PageNotifications,
-    pages::PageLayout,
+    pages::{Opening, PageLayout, WaitingMoves},
     print::PrintLimit,
     save_logs::SavedLogs,
     spelling::Spelling,
@@ -208,6 +208,8 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(AppMenu::default());
     app.manage(PageLayout::default());
     app.manage(Tray::default());
+    app.manage(WaitingMoves::default());
+    app.manage(Opening::default());
     app.manage(PrintLimit::default());
     app.manage(Badge::default());
     app.manage(PageNotifications::default());

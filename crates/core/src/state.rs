@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
 };
@@ -12,8 +12,9 @@ use url::Url;
 
 use crate::{
     Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
-    ImportRecord, JsonFile, JsonFileError, OrganizationId, PageState, Platform, Proxy,
-    ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings, UnreadCounts,
+    ImportRecord, JsonFile, JsonFileError, Organization, OrganizationId, PageState, Platform,
+    Proxy, ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
+    UnreadCounts, server_client::loses_encryption,
 };
 
 /// Where the app finds its files.
@@ -42,6 +43,8 @@ pub struct State {
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
     pages: HashMap<OrganizationId, PageState>,
+    /// The organizations whose server has moved since the app started.
+    relocated: HashSet<OrganizationId>,
     /// The one that the app uses until it stops.
     proxy: Proxy,
     unimported_organizations_folder: Option<PathBuf>,
@@ -183,6 +186,7 @@ impl State {
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
+            relocated: HashSet::new(),
             proxy: Proxy::System,
             unimported_organizations_folder: None,
             unimported_settings_folder: None,
@@ -231,7 +235,7 @@ impl State {
                     is_loading: page.is_loading,
                     can_go_back: page.can_go_back,
                     outdated_version: organization.outdated_version().map(str::to_owned),
-                    is_preset: self.is_preset(&organization.url),
+                    is_preset: self.is_preset(organization),
                 }
             })
             .collect();
@@ -339,8 +343,11 @@ impl State {
     /// Whether an administrator added an organization, so that the user can't
     /// remove it.
     #[must_use]
-    pub fn is_preset(&self, url: &ServerUrl) -> bool {
-        self.enterprise.is_preset(url)
+    pub fn is_preset(&self, organization: &Organization) -> bool {
+        self.enterprise
+            .preset_organizations
+            .iter()
+            .any(|url| organization.is_known_as(url))
     }
 
     /// Adds an organization and makes it the active one.
@@ -374,7 +381,7 @@ impl State {
             .organizations()
             .get(organization_id)
             .ok_or(StateError::UnknownOrganization)?;
-        if self.is_preset(&organization.url) {
+        if self.is_preset(organization) {
             return Err(StateError::Managed);
         }
 
@@ -406,7 +413,7 @@ impl State {
             || self
                 .organizations()
                 .iter()
-                .any(|organization| self.enterprise.is_preset(&organization.url))
+                .any(|organization| self.is_preset(organization))
     }
 
     /// The organizations whose browsing data still has to be deleted.
@@ -494,6 +501,46 @@ impl State {
                 organizations.set_icon_url(organization_id, url);
             }
         }
+    }
+
+    /// Whether to follow the server of an organization to the address that it
+    /// gives. The app still has to ask that address, because a server can be set
+    /// up with a wrong one.
+    ///
+    /// It follows each server only once until it stops. Two addresses could name
+    /// each other.
+    #[must_use]
+    pub fn may_relocate(&self, organization_id: OrganizationId, url: &ServerUrl) -> bool {
+        let Some(organization) = self.organizations().get(organization_id) else {
+            return false;
+        };
+        !self.relocated.contains(&organization_id)
+            && !loses_encryption(organization.url.as_url(), url.as_url())
+            && self.organizations().with_url(url).is_none()
+    }
+
+    /// Follows the server of an organization to its new address. Everything
+    /// that is known about the old page is out of date then.
+    ///
+    /// Returns whether this was possible. See `may_relocate`.
+    pub fn relocate_organization(
+        &mut self,
+        organization_id: OrganizationId,
+        info: ServerInfo,
+    ) -> bool {
+        if !self.may_relocate(organization_id, &info.url) {
+            return false;
+        }
+        let mut saved = self.saved.clone();
+        saved
+            .organizations
+            .relocate(organization_id, info.url.clone());
+        saved.organizations.refresh(organization_id, info);
+        self.keep_organizations(saved);
+        self.unread_counts.remove(organization_id);
+        self.pages.remove(&organization_id);
+        self.relocated.insert(organization_id);
+        true
     }
 
     /// Returns whether the count changed.
@@ -648,7 +695,7 @@ impl State {
     fn add_preset_organizations(&mut self) {
         let mut saved = self.saved.clone();
         for url in &self.enterprise.preset_organizations {
-            if saved.organizations.with_url(url).is_none() {
+            if saved.organizations.known_as(url).is_none() {
                 saved
                     .organizations
                     .add(ServerInfo::not_yet_known(url.clone()));
@@ -1181,6 +1228,56 @@ mod tests {
             Err(StateError::Managed)
         );
         assert_eq!(names(&state), ["a.test"]);
+    }
+
+    #[test]
+    fn an_organization_follows_its_server_to_a_new_address() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "global_config.json",
+            &json!({"presetOrganizations": ["a.test"]}),
+        );
+        let mut state = fixture.load();
+        let organization_id = state.organizations().id_at(0).unwrap();
+        state.set_unread_count(organization_id, 3);
+
+        assert!(state.relocate_organization(organization_id, info("moved.test")));
+
+        assert_eq!(state.unread_counts().total(), 0);
+        for state in [state, fixture.load()] {
+            // The next start doesn't add the administrator's address again.
+            assert_eq!(names(&state), ["moved.test"]);
+            let organization = state.organizations().get(organization_id).unwrap();
+            assert_eq!(organization.url, info("moved.test").url);
+            assert!(state.is_preset(organization));
+        }
+    }
+
+    #[test]
+    fn an_organization_only_moves_to_a_free_and_safe_address() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+
+        for (address, may_move) in [
+            ("a.test", false),
+            ("b.test", false),
+            ("http://c.test", false),
+            ("c.test", true),
+            // Only once until the app stops.
+            ("d.test", false),
+            ("a.test", false),
+        ] {
+            let info = info(address);
+            assert_eq!(state.may_relocate(ids[0], &info.url), may_move, "{address}");
+            assert_eq!(state.relocate_organization(ids[0], info), may_move);
+        }
+        assert!(!state.relocate_organization(OrganizationId::generate(), info("e.test")));
+
+        // The other address can name the first one again, but not in a loop.
+        let mut state = fixture.load();
+        assert!(state.relocate_organization(ids[0], info("a.test")));
+        assert!(!state.relocate_organization(ids[0], info("c.test")));
     }
 
     #[test]

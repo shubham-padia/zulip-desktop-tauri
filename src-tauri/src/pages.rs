@@ -25,7 +25,8 @@ use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
 use zulip_desktop_core::{
-    Connection, Organization, OrganizationId, PageContent, PageState, State, StateError,
+    Connection, Organization, OrganizationId, PageContent, PageState, ServerInfo, ServerUrl, State,
+    StateError,
 };
 
 #[cfg(target_os = "linux")]
@@ -110,20 +111,46 @@ impl PageLayout {
     }
 }
 
-/// Loads the page of every organization.
+/// The new addresses of the organizations that move when their page loads again.
+#[derive(Default)]
+pub(crate) struct WaitingMoves(Mutex<HashMap<OrganizationId, ServerInfo>>);
+
+/// Held while a page opens. A second one with the same label would fail, and
+/// close the first one.
+///
+/// The main thread must never wait for this. Whoever holds it can wait for the
+/// main thread, which makes the web views.
+#[derive(Default)]
+pub(crate) struct Opening(Mutex<()>);
+
+/// Loads the page of every organization. This doesn't wait for them.
 pub(crate) fn open_all(app: &AppHandle) {
     let organization_ids = app
         .state::<AppState>()
         .read(|state| state.organizations().ids());
-    for organization_id in organization_ids {
-        open(app, organization_id);
-    }
+    let app = app.clone();
+    async_runtime::spawn_blocking(move || {
+        for organization_id in organization_ids {
+            open(&app, organization_id);
+        }
+    });
 }
 
 /// Loads the page of an organization. It is shown when it is ready.
 ///
-/// On Windows, this deadlocks if the event loop waits for it.
+/// Don't call this on the main thread, see `Opening`.
 pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
+    let opening = app.state::<Opening>();
+    let _guard = lock(&opening.0);
+    open_next(app, organization_id);
+}
+
+/// Loads a page while the caller holds `Opening`.
+fn open_next(app: &AppHandle, organization_id: OrganizationId) {
+    if app.get_webview(&label(organization_id)).is_some() {
+        return;
+    }
+    // While this waited, the organization could have moved.
     let organization = app
         .state::<AppState>()
         .read(|state| state.organizations().get(organization_id).cloned());
@@ -133,6 +160,15 @@ pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
     if let Err(error) = add_webview(app, &organization) {
         log::error!("Could not open the page of organization {organization_id}: {error}");
     }
+    // The user can remove an organization while its page opens.
+    let is_removed = app
+        .state::<AppState>()
+        .read(|state| state.organizations().get(organization_id).is_none());
+    if is_removed {
+        close(app, organization_id);
+    }
+    // The page can be ready before `add_webview` hides it.
+    lay_out(app);
     connections::check(app, organization_id);
 }
 
@@ -148,6 +184,9 @@ pub(crate) fn content(app: &AppHandle, organization_id: OrganizationId) -> Optio
 
 /// Reloads the page of an organization. The user sees the old one until then.
 pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
+    if finish_move(app, organization_id) {
+        return;
+    }
     let connection = app
         .state::<AppState>()
         .read(|state| state.page(organization_id).connection());
@@ -213,6 +252,52 @@ pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) -> Result
     Ok(())
 }
 
+/// Opens an organization at the new address of its server. The user has to log
+/// in again there, because a login belongs to one address. So do saved drafts.
+///
+/// If the user could be writing in the page, this waits until the page loads
+/// again. But if the old address has led the page to the new one, the page
+/// doesn't work as a part of the app, so it can't stay.
+pub(crate) fn relocate(app: &AppHandle, organization_id: OrganizationId, info: ServerInfo) {
+    let is_in_use = app
+        .state::<AppState>()
+        .read(|state| state.page(organization_id).is_in_use());
+    if is_in_use && !is_at(app, organization_id, &info.url) {
+        log::info!("Organization {organization_id} moves when its page loads again");
+        lock(&app.state::<WaitingMoves>().0).insert(organization_id, info);
+    } else {
+        move_to(app, organization_id, info);
+    }
+}
+
+/// Opens an organization at its new address if that had to wait. Returns whether
+/// it did.
+pub(crate) fn finish_move(app: &AppHandle, organization_id: OrganizationId) -> bool {
+    let info = lock(&app.state::<WaitingMoves>().0).remove(&organization_id);
+    info.is_some_and(|info| move_to(app, organization_id, info))
+}
+
+/// This needs another web view, because the script that runs in one belongs to
+/// one address. The permission for the old address stays, since Tauri can't take
+/// it back. But the commands also check the address of the page.
+fn move_to(app: &AppHandle, organization_id: OrganizationId, info: ServerInfo) -> bool {
+    let has_moved = app_state::change(app, |state| {
+        state.relocate_organization(organization_id, info)
+    });
+    if has_moved {
+        log::info!("Organization {organization_id} follows its server to a new address");
+        // The main thread can be here, see `Opening`.
+        let app = app.clone();
+        async_runtime::spawn_blocking(move || {
+            let opening = app.state::<Opening>();
+            let _guard = lock(&opening.0);
+            close_webview(&app, organization_id);
+            open_next(&app, organization_id);
+        });
+    }
+    has_moved
+}
+
 /// Closes the page of an organization, and deletes everything that it saved.
 fn close(app: &AppHandle, organization_id: OrganizationId) {
     if let Some(webview) = app.get_webview(&label(organization_id)) {
@@ -220,19 +305,28 @@ fn close(app: &AppHandle, organization_id: OrganizationId) {
         if let Err(error) = webview.clear_all_browsing_data() {
             log::error!("Could not delete the data of an organization: {error}");
         }
-        if let Err(error) = webview.close() {
-            log::error!("Could not close the page of an organization: {error}");
-        }
     }
+    close_webview(app, organization_id);
     app.state::<Connections>().forget(organization_id);
+    lock(&app.state::<WaitingMoves>().0).remove(&organization_id);
+    lock(&app.state::<PageLayout>().left_at).remove(&organization_id);
+    app.state::<ZoomLevels>().forget(organization_id);
+    delete_profile(app, organization_id, Arc::default());
+}
+
+/// Closes the page of an organization, and forgets what belongs to that page.
+fn close_webview(app: &AppHandle, organization_id: OrganizationId) {
+    if let Some(webview) = app.get_webview(&label(organization_id))
+        && let Err(error) = webview.close()
+    {
+        log::error!("Could not close the page of an organization: {error}");
+    }
     #[cfg(not(windows))]
     app.state::<Crashes>().forget(organization_id);
     downloads::cancel(app, organization_id);
     app.state::<Logins>().stop(organization_id);
-    app.state::<ZoomLevels>().forget(organization_id);
     app.state::<PageConnections>().forget(organization_id);
     app.state::<PageNotifications>().close_all(organization_id);
-    delete_profile(app, organization_id, Arc::default());
 }
 
 /// Deletes what is left of organizations if the app stopped too early.
@@ -428,16 +522,18 @@ fn answer_permission_request(is_at_home: bool, permission: PermissionKind) -> Pe
 /// Whether the web view of an organization is at the organization's address,
 /// and not at that of another site that it logs in through.
 pub(crate) fn is_at_home(app: &AppHandle, organization_id: OrganizationId) -> bool {
-    let Some(webview) = app.get_webview(&label(organization_id)) else {
-        return false;
-    };
-    let Ok(url) = webview.url() else { return false };
-    app.state::<AppState>().read(|state| {
-        state
-            .organizations()
-            .get(organization_id)
-            .is_some_and(|organization| organization.url.contains(&url))
-    })
+    let home = app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id)?;
+        Some(organization.url.clone())
+    });
+    home.is_some_and(|home| is_at(app, organization_id, &home))
+}
+
+/// Whether the web view of an organization is at an address.
+fn is_at(app: &AppHandle, organization_id: OrganizationId, address: &ServerUrl) -> bool {
+    app.get_webview(&label(organization_id))
+        .and_then(|webview| webview.url().ok())
+        .is_some_and(|url| address.contains(&url))
 }
 
 pub(crate) fn run_script(

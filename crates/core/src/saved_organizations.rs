@@ -125,7 +125,7 @@ impl SavedOrganizations {
     /// Adds the organizations whose address isn't here yet.
     pub(crate) fn add_missing(&mut self, others: &Self) {
         for organization in &others.organizations {
-            if self.organizations.with_url(&organization.url).is_none() {
+            if self.organizations.known_as(&organization.url).is_none() {
                 // An ID that was just generated is never in the list.
                 let _ = self.organizations.push(organization.clone());
             }
