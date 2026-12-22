@@ -12,4 +12,4 @@ export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_orga
 /**
  * Why the last change that the user made was undone.
  */
-save_error: SaveError | null, };
+save_error: SaveError | null, is_full_screen: boolean, };
