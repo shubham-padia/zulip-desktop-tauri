@@ -40,6 +40,7 @@ use crate::{
     login::Logins,
     notifications::PageNotifications,
     platform, shell,
+    zoom::{self, ZoomLevels},
 };
 
 /// The space that the shell needs on each side of the page, in CSS pixels.
@@ -216,6 +217,7 @@ fn close(app: &AppHandle, organization_id: OrganizationId) {
     app.state::<Crashes>().forget(organization_id);
     downloads::cancel(app, organization_id);
     app.state::<Logins>().stop(organization_id);
+    app.state::<ZoomLevels>().forget(organization_id);
     app.state::<PageConnections>().forget(organization_id);
     app.state::<PageNotifications>().close_all(organization_id);
     delete_profile(app, organization_id);
@@ -342,6 +344,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     })?;
     #[cfg(target_os = "linux")]
     watch_for_crash(&webview, organization_id)?;
+    zoom::apply(&webview, organization_id)?;
     webview.hide()
 }
 
@@ -511,7 +514,7 @@ fn try_focus(app: &AppHandle) -> tauri::Result<()> {
 const LABEL_PREFIX: &str = "organization-";
 
 /// The name of the web view of an organization.
-fn label(organization_id: OrganizationId) -> String {
+pub(crate) fn label(organization_id: OrganizationId) -> String {
     format!("{LABEL_PREFIX}{organization_id}")
 }
 

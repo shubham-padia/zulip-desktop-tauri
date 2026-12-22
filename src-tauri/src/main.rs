@@ -33,6 +33,7 @@ mod sounds;
 mod tray;
 mod unsaved;
 mod window_place;
+mod zoom;
 
 use std::{env, error::Error};
 
@@ -59,6 +60,7 @@ use crate::{
     tray::Tray,
     unsaved::UnsavedChange,
     window_place::SavedPlace,
+    zoom::ZoomLevels,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -171,6 +173,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(SavedPlace::load(app.handle(), &folders)?);
     app.manage(ServerClient::new(&platform::user_agent())?);
     app.manage(DownloadsState::default());
+    app.manage(ZoomLevels::load(&folders.config));
     if let Err(error) = downloads::delete_unfinished(app.handle()) {
         log::warn!("Could not delete unfinished downloads: {error}");
     }
