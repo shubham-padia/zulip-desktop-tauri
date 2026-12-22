@@ -159,9 +159,12 @@ fn is_in_use(app: &AppHandle, organization_id: OrganizationId) -> bool {
 
 fn follow_now(app: &AppHandle, organization_id: OrganizationId, url: &Url) {
     let action = app.state::<AppState>().read(|state| {
-        let organizations = state.organizations();
-        let organization = organizations.get(organization_id)?;
-        Some(LinkAction::for_new_window(organizations, organization, url))
+        let organization = state.organizations().get(organization_id)?;
+        Some(LinkAction::for_new_window(
+            state.organizations_by_use(),
+            organization,
+            url,
+        ))
     });
     let result = match action {
         Some(LinkAction::Show(target_id)) => show(app, target_id, url),
