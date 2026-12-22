@@ -33,3 +33,18 @@ test("the page of an organization covers its place in the window", () => {
         left: 60,
     });
 });
+
+test("the theme is the one that the user chose", () => {
+    const snapshot = example_snapshot(a);
+    const {settings} = snapshot.settings;
+    const with_theme = (theme: typeof settings.theme): typeof snapshot => ({
+        ...snapshot,
+        settings: {settings: {...settings, theme}, locked: []},
+    });
+
+    shell.show(with_theme("dark"));
+    expect(document.documentElement.dataset["theme"]).toBe("dark");
+
+    shell.show(with_theme("automatic"));
+    expect(document.documentElement.dataset["theme"]).toBeUndefined();
+});

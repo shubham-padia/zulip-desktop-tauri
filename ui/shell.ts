@@ -31,7 +31,18 @@ function draw(): void {
         return;
     }
     const snapshot = last_snapshot;
+    show_theme(snapshot);
     render_rail(snapshot);
+}
+
+// Without the attribute, the system decides.
+function show_theme({settings}: Snapshot): void {
+    const {theme} = settings.settings;
+    if (theme === "automatic") {
+        delete document.documentElement.dataset["theme"];
+    } else {
+        document.documentElement.dataset["theme"] = theme;
+    }
 }
 
 function place_page(): void {
