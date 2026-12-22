@@ -40,6 +40,17 @@ pub struct ImportRecord {
 }
 
 impl ImportRecord {
+    pub(crate) const FILE_NAME: &str = "import.json";
+
+    pub(crate) fn complete() -> Self {
+        Self {
+            organizations: true,
+            settings: electron_setting_names(),
+            is_problem_known: true,
+            is_settings_problem_known: true,
+        }
+    }
+
     #[must_use]
     pub fn is_complete(&self) -> bool {
         self.organizations && self.settings.is_superset(&electron_setting_names())

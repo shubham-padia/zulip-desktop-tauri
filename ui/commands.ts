@@ -111,6 +111,11 @@ export async function show_saved_logs(): Promise<void> {
     await invoke("show_saved_logs");
 }
 
+// Asks the user in a dialog, and then deletes everything that the app saved.
+export async function reset_app(): Promise<void> {
+    await invoke("reset_app");
+}
+
 export async function restart(): Promise<void> {
     await invoke("restart");
 }

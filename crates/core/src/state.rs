@@ -154,7 +154,7 @@ impl State {
     /// Returns an error if a file exists and can't be accessed. Going on would
     /// replace it.
     pub fn load(folders: &Folders) -> Result<Self, JsonFileError> {
-        let organizations_file = JsonFile::new(folders.config.join("organizations.json"));
+        let organizations_file = JsonFile::new(folders.config.join(SavedOrganizations::FILE_NAME));
         let settings_file = JsonFile::new(folders.config.join("settings.json"));
         let organizations = load(&organizations_file, SavedOrganizations::from_json)?;
         let mut are_settings_damaged = false;
@@ -182,7 +182,7 @@ impl State {
             is_full_screen: false,
         };
         if let Some(folder) = &folders.electron_data {
-            let record_file = JsonFile::new(folders.config.join("import.json"));
+            let record_file = JsonFile::new(folders.config.join(ImportRecord::FILE_NAME));
             state.import(folder, &record_file, is_first_run);
         }
         state.add_preset_organizations();
@@ -387,6 +387,16 @@ impl State {
     #[must_use]
     pub const fn has_unusable_enterprise_config(&self) -> bool {
         self.enterprise.is_unusable
+    }
+
+    /// Whether an administrator chose any setting or organization.
+    #[must_use]
+    pub fn is_managed(&self) -> bool {
+        !self.settings().locked.is_empty()
+            || self
+                .organizations()
+                .iter()
+                .any(|organization| self.enterprise.is_preset(&organization.url))
     }
 
     /// The organizations whose browsing data still has to be deleted.
@@ -1125,6 +1135,19 @@ mod tests {
             Err(StateError::Managed)
         );
         assert_eq!(names(&state), ["a.test"]);
+    }
+
+    #[test]
+    fn an_administrator_can_choose_settings_or_organizations() {
+        for (config, is_managed) in [
+            (json!({}), false),
+            (json!({"autoUpdate": false}), true),
+            (json!({"presetOrganizations": ["a.test"]}), true),
+        ] {
+            let fixture = Fixture::new();
+            fixture.write("global_config.json", &config);
+            assert_eq!(fixture.load().is_managed(), is_managed, "{config}");
+        }
     }
 
     #[test]
