@@ -30,6 +30,7 @@ mod settings;
 mod state;
 mod translation;
 mod unread_counts;
+mod update;
 mod user_agent;
 mod window_place;
 
@@ -65,5 +66,8 @@ pub use state::{
 };
 pub use translation::Translation;
 pub use unread_counts::UnreadCounts;
+pub use update::{
+    Announcement, Installation, UpdateHistory, UpdateStatus, may_offer, update_channel,
+};
 pub use user_agent::{Platform, user_agent};
 pub use window_place::{Position, ScreenArea, WindowPlace};
