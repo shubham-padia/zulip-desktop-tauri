@@ -48,6 +48,8 @@ struct MenuContent {
     /// Whether the page of an organization is on the screen, and not the app's
     /// own.
     has_page: bool,
+    /// Whether the user can see that page, and not what is wrong with it.
+    has_usable_page: bool,
     is_do_not_disturb: bool,
     has_tray_icon: bool,
     has_sidebar: bool,
@@ -68,15 +70,19 @@ impl MenuContent {
             hide_menu_bar,
             ..
         } = settings;
+        let active_organization_id = state.active_organization_id();
+        let has_page = active_organization_id.is_some() && state.view() == View::Organization;
         Self {
             organizations: state
                 .organizations()
                 .iter()
                 .map(|organization| (organization.organization_id, organization.name.clone()))
                 .collect(),
-            active_organization_id: state.active_organization_id(),
-            has_page: state.active_organization_id().is_some()
-                && state.view() == View::Organization,
+            active_organization_id,
+            has_page,
+            has_usable_page: has_page
+                && active_organization_id
+                    .is_some_and(|organization_id| state.page(organization_id).is_usable()),
             is_do_not_disturb: do_not_disturb,
             has_tray_icon: show_tray_icon,
             has_sidebar: show_sidebar,
@@ -275,7 +281,7 @@ fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry
             Command::ShowKeyboardShortcuts,
             &tr("Keyboard shortcuts"),
             Some("CmdOrCtrl+Shift+K"),
-            content.has_page,
+            content.has_usable_page,
         )?)
         .separator()
         .item(&item(
@@ -290,7 +296,7 @@ fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry
             Command::LogOut,
             &tr("Log out of organization"),
             None,
-            content.has_page,
+            content.has_usable_page,
         )?)
         .separator();
     #[cfg(target_os = "macos")]
@@ -390,14 +396,14 @@ fn add_window_items<'a>(
 }
 
 fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
-    let has_page = content.has_page;
+    let has_page = content.has_usable_page;
     let menu = SubmenuBuilder::new(app, tr("View"))
         .item(&item(
             app,
             Command::Reload,
             &tr("Reload"),
             Some("CmdOrCtrl+R"),
-            has_page,
+            content.has_page,
         )?)
         .item(&item(
             app,
@@ -474,7 +480,7 @@ fn history_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu
     } else {
         [Some("Alt+Left"), Some("Alt+Right")]
     };
-    let has_page = content.has_page;
+    let has_page = content.has_usable_page;
     SubmenuBuilder::new(app, tr("History"))
         .item(&item(app, Command::Back, &tr("Back"), back, has_page)?)
         .item(&item(
