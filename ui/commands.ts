@@ -3,10 +3,9 @@
 import {Channel, invoke} from "@tauri-apps/api/core";
 
 import type {OrganizationId} from "../generated/OrganizationId.ts";
+import type {PageInsets} from "../generated/PageInsets.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
-
-// Every command that can fail rejects with this.
 
 export async function subscribe(on_snapshot: (snapshot: Snapshot) => void): Promise<void> {
     await invoke("subscribe", {channel: new Channel(on_snapshot)});
@@ -23,4 +22,9 @@ export async function change_setting<Name extends keyof Settings>(
     await invoke("change_setting", {name, value});
 }
 
+// Every command that can fail rejects with this.
 export type {StateError} from "../generated/StateError.ts";
+
+export async function place_page(insets: PageInsets | null): Promise<void> {
+    await invoke("place_page", {insets});
+}

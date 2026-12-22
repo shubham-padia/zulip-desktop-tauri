@@ -1,12 +1,11 @@
 //! Shares the app's state, and tells the shell when it changes.
 
-use std::{
-    path::PathBuf,
-    sync::{Mutex, MutexGuard, PoisonError},
-};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use tauri::{Manager, Wry, ipc::Channel};
+use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State};
+
+use crate::{pages, platform};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -31,13 +30,6 @@ impl AppState {
 
     pub(crate) fn read<T>(&self, read: impl FnOnce(&State) -> T) -> T {
         read(&lock(&self.state))
-    }
-
-    /// Changes the state, and then shows the change in the shell.
-    pub(crate) fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
-        let result = change(&mut lock(&self.state));
-        self.update_shell();
-        result
     }
 
     /// Sends the state to the shell now, and whenever it changes.
@@ -68,9 +60,18 @@ impl AppState {
     }
 }
 
+/// Changes the state, and then shows the change everywhere.
+pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
+    let app_state = app.state::<AppState>();
+    let result = change(&mut lock(&app_state.state));
+    app_state.update_shell();
+    pages::lay_out(app);
+    result
+}
+
 /// A panic elsewhere doesn't make the state invalid, because each change to it
 /// is complete.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -85,10 +86,6 @@ pub(crate) fn folders(app: &impl Manager<Wry>, has_own_profile: bool) -> tauri::
     Ok(Folders {
         config: app.path().app_config_dir()?,
         electron_data,
-        enterprise_config: PathBuf::from(if cfg!(windows) {
-            r"C:\Program Files\Zulip-Desktop-Config\global_config.json"
-        } else {
-            "/etc/zulip-desktop-config/global_config.json"
-        }),
+        enterprise_config: platform::enterprise_config(),
     })
 }

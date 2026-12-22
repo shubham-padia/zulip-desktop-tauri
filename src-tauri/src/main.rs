@@ -6,6 +6,8 @@
 mod app_state;
 mod arguments;
 mod commands;
+mod pages;
+mod platform;
 mod shell;
 
 use std::{env, error::Error};
@@ -16,7 +18,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
 use zulip_desktop_core::{JsonFileError, State};
 
-use crate::{app_state::AppState, arguments::Arguments};
+use crate::{app_state::AppState, arguments::Arguments, pages::PageLayout};
 
 fn main() -> Result<(), Box<dyn Error>> {
     // `env::args` panics if an argument isn't valid Unicode.
@@ -42,6 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .invoke_handler(tauri::generate_handler![
             commands::activate_organization,
             commands::change_setting,
+            commands::place_page,
             commands::subscribe,
         ])
         .setup(move |app| set_up(app, &arguments));
@@ -61,7 +64,9 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
         }
     };
     app.manage(AppState::new(state));
-    shell::open(app, !arguments.is_hidden)?;
+    app.manage(PageLayout::default());
+    shell::open(app.handle(), !arguments.is_hidden)?;
+    pages::open_all(app.handle());
     Ok(())
 }
 

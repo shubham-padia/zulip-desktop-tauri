@@ -4,7 +4,12 @@ use tauri_build::{AppManifest, Attributes};
 ///
 /// Without this list, every page could use every command, including the page of
 /// an organization. A command that isn't listed is refused.
-const SHELL_COMMANDS: &[&str] = &["activate_organization", "change_setting", "subscribe"];
+const SHELL_COMMANDS: &[&str] = &[
+    "activate_organization",
+    "change_setting",
+    "place_page",
+    "subscribe",
+];
 
 fn main() {
     let attributes = Attributes::new().app_manifest(AppManifest::new().commands(SHELL_COMMANDS));

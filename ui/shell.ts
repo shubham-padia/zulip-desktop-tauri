@@ -36,6 +36,21 @@ function render({organizations, active_organization_id}: Snapshot): void {
     }
 }
 
+// The page of an organization covers this element.
+function place_page(element: Element): void {
+    const {top, right, bottom, left} = element.getBoundingClientRect();
+    void commands.place_page({
+        top,
+        right: window.innerWidth - right,
+        bottom: window.innerHeight - bottom,
+        left,
+    });
+}
+
 export async function initialize(): Promise<void> {
+    const page = document.querySelector("#page")!;
+    new ResizeObserver(() => {
+        place_page(page);
+    }).observe(page);
     await commands.subscribe(render);
 }
