@@ -20,6 +20,7 @@ mod server_info;
 mod server_url;
 mod settings;
 mod state;
+mod translation;
 mod unread_counts;
 mod user_agent;
 
@@ -41,5 +42,6 @@ pub use settings::{SavedSettings, Settings, Theme};
 pub use state::{
     Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State, StateError, View,
 };
+pub use translation::Translation;
 pub use unread_counts::UnreadCounts;
 pub use user_agent::{Platform, user_agent};
