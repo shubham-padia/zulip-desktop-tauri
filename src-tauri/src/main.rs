@@ -42,6 +42,7 @@ mod start_at_login;
 mod temporary;
 mod tray;
 mod unsaved;
+mod update_messages;
 mod updates;
 mod window_place;
 mod zoom;
