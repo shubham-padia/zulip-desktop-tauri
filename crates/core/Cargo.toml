@@ -11,6 +11,8 @@ rust-version.workspace = true
 aes-gcm = "0.11.1"
 hex = "0.4.3"
 log = "0.4.35"
+reqwest = { version = "0.13.5", default-features = false, features = ["charset", "default-tls", "system-proxy"] }
+rustls = { version = "0.23.49", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tempfile = "3.27.0"
@@ -18,6 +20,9 @@ thiserror = "2.0.21"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-compat", "url-impl", "uuid-impl"] }
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
+
+[dev-dependencies]
+tokio = { version = "1.55.0", features = ["rt"] }
 
 [lints]
 workspace = true
