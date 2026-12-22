@@ -1,0 +1,335 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use thiserror::Error;
+use url::Url;
+use uuid::Uuid;
+
+use crate::{ServerInfo, ServerUrl, server_info::shorten};
+
+/// Identifies an organization for as long as it is in the app.
+///
+/// An organization's name, address and place in the list can all change. This
+/// never does, so everything outside the list refers to an organization by it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct OrganizationId(Uuid);
+
+impl OrganizationId {
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Uuid::new_v4())
+    }
+
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 16] {
+        self.0.as_bytes()
+    }
+}
+
+impl fmt::Display for OrganizationId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl std::str::FromStr for OrganizationId {
+    type Err = uuid::Error;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse().map(Self)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Organization {
+    pub organization_id: OrganizationId,
+    pub url: ServerUrl,
+    pub name: String,
+    pub icon_url: Option<Url>,
+    pub zulip_version: Option<String>,
+    pub zulip_feature_level: u32,
+    /// What a newer version of the app saved. It stays in the file, for a user
+    /// who goes back to that version.
+    #[serde(flatten)]
+    unknown: Map<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
+#[error("another organization has the same ID")]
+pub struct DuplicateId;
+
+/// The organizations in the app, in the order they are displayed.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct OrganizationList(Vec<Organization>);
+
+impl OrganizationList {
+    /// Adds an organization to the end of the list.
+    pub fn add(&mut self, info: ServerInfo) -> OrganizationId {
+        let organization_id = OrganizationId::generate();
+        self.0.push(Organization {
+            organization_id,
+            url: info.url,
+            name: info.name,
+            icon_url: info.icon_url,
+            zulip_version: info.zulip_version,
+            zulip_feature_level: info.zulip_feature_level,
+            unknown: Map::new(),
+        });
+        organization_id
+    }
+
+    /// Adds an organization that already has an ID, such as a saved one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the list has an organization with the same ID.
+    pub fn push(&mut self, organization: Organization) -> Result<(), DuplicateId> {
+        if self.get(organization.organization_id).is_some() {
+            return Err(DuplicateId);
+        }
+        self.0.push(organization);
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn with_url(&self, url: &ServerUrl) -> Option<&Organization> {
+        self.0.iter().find(|organization| organization.url == *url)
+    }
+
+    pub fn remove(&mut self, organization_id: OrganizationId) -> Option<Organization> {
+        let position = self.position(organization_id)?;
+        Some(self.0.remove(position))
+    }
+
+    #[must_use]
+    pub fn get(&self, organization_id: OrganizationId) -> Option<&Organization> {
+        self.0
+            .iter()
+            .find(|organization| organization.organization_id == organization_id)
+    }
+
+    /// Replaces what the server says about an organization. Returns whether
+    /// anything changed.
+    ///
+    /// The address stays as it is, because the organization's login belongs to
+    /// it.
+    pub fn refresh(&mut self, organization_id: OrganizationId, info: ServerInfo) -> bool {
+        self.edit(organization_id, |organization| {
+            organization.name = info.name;
+            organization.icon_url = info.icon_url;
+            organization.zulip_version = info.zulip_version;
+            organization.zulip_feature_level = info.zulip_feature_level;
+        })
+    }
+
+    pub fn rename(&mut self, organization_id: OrganizationId, name: &str) -> bool {
+        self.edit(organization_id, |organization| {
+            organization.name = shorten(name);
+        })
+    }
+
+    pub fn set_icon_url(&mut self, organization_id: OrganizationId, icon_url: Url) -> bool {
+        self.edit(organization_id, |organization| {
+            organization.icon_url = Some(icon_url);
+        })
+    }
+
+    /// The organization after the given one, going back to the first at the
+    /// end. This is the first one if nothing is given.
+    #[must_use]
+    pub fn next(&self, organization_id: Option<OrganizationId>) -> Option<OrganizationId> {
+        let position = organization_id.and_then(|organization_id| self.position(organization_id));
+        self.id_at(position.map_or(0, |position| (position + 1) % self.0.len()))
+    }
+
+    /// The organization before the given one, going back to the last at the
+    /// start. This is the last one if nothing is given.
+    #[must_use]
+    pub fn previous(&self, organization_id: Option<OrganizationId>) -> Option<OrganizationId> {
+        let position = organization_id
+            .and_then(|organization_id| self.position(organization_id))
+            .filter(|position| *position > 0)
+            .unwrap_or(self.0.len());
+        self.id_at(position.checked_sub(1)?)
+    }
+
+    #[must_use]
+    pub fn id_at(&self, position: usize) -> Option<OrganizationId> {
+        self.0
+            .get(position)
+            .map(|organization| organization.organization_id)
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, Organization> {
+        self.0.iter()
+    }
+
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn position(&self, organization_id: OrganizationId) -> Option<usize> {
+        self.0
+            .iter()
+            .position(|organization| organization.organization_id == organization_id)
+    }
+
+    fn edit(
+        &mut self,
+        organization_id: OrganizationId,
+        change: impl FnOnce(&mut Organization),
+    ) -> bool {
+        let Some(position) = self.position(organization_id) else {
+            return false;
+        };
+        let before = self.0[position].clone();
+        change(&mut self.0[position]);
+        self.0[position] != before
+    }
+}
+
+impl<'list> IntoIterator for &'list OrganizationList {
+    type Item = &'list Organization;
+    type IntoIter = std::slice::Iter<'list, Organization>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(address: &str) -> ServerInfo {
+        ServerInfo {
+            url: ServerUrl::from_user_input(address).unwrap(),
+            name: address.to_owned(),
+            icon_url: None,
+            zulip_version: Some("12.0".to_owned()),
+            zulip_feature_level: 450,
+        }
+    }
+
+    fn list_of_three() -> (OrganizationList, [OrganizationId; 3]) {
+        let mut list = OrganizationList::default();
+        let ids = ["a.test", "b.test", "c.test"].map(|address| list.add(info(address)));
+        (list, ids)
+    }
+
+    fn names(list: &OrganizationList) -> Vec<&str> {
+        list.iter()
+            .map(|organization| organization.name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn an_organization_is_found_by_its_address() {
+        let (list, [a, ..]) = list_of_three();
+
+        assert_eq!(
+            list.with_url(&info("https://A.test/login/").url),
+            list.get(a)
+        );
+        assert_eq!(list.with_url(&info("d.test").url), None);
+    }
+
+    #[test]
+    fn an_id_can_only_be_added_once() {
+        let (mut list, [a, ..]) = list_of_three();
+        let organization = list.get(a).unwrap().clone();
+
+        assert_eq!(list.push(organization), Err(DuplicateId));
+        assert_eq!(list.len(), 3);
+    }
+
+    #[test]
+    fn ids_stay_the_same_when_the_list_changes() {
+        let (mut list, [a, b, c]) = list_of_three();
+
+        assert_eq!(list.remove(a).unwrap().name, "a.test");
+
+        assert_eq!(names(&list), ["b.test", "c.test"]);
+        assert_eq!(list.get(a), None);
+        assert_eq!(list.get(b).unwrap().name, "b.test");
+        assert_eq!(list.get(c).unwrap().name, "c.test");
+        assert_eq!(list.remove(a), None);
+    }
+
+    #[test]
+    fn next_and_previous_wrap_around() {
+        let (list, [a, b, c]) = list_of_three();
+
+        assert_eq!(list.next(Some(a)), Some(b));
+        assert_eq!(list.next(Some(c)), Some(a));
+        assert_eq!(list.next(None), Some(a));
+        assert_eq!(list.previous(Some(b)), Some(a));
+        assert_eq!(list.previous(Some(a)), Some(c));
+        assert_eq!(list.previous(None), Some(c));
+    }
+
+    #[test]
+    fn next_and_previous_work_without_organizations() {
+        let list = OrganizationList::default();
+
+        assert_eq!(list.next(None), None);
+        assert_eq!(list.previous(None), None);
+        assert_eq!(list.next(Some(OrganizationId::generate())), None);
+        assert_eq!(list.previous(Some(OrganizationId::generate())), None);
+    }
+
+    #[test]
+    fn refreshing_reports_whether_anything_changed() {
+        let (mut list, [a, ..]) = list_of_three();
+
+        assert!(!list.refresh(a, info("a.test")));
+        assert!(list.refresh(
+            a,
+            ServerInfo {
+                name: "Renamed".to_owned(),
+                ..info("a.test")
+            }
+        ));
+        assert_eq!(list.get(a).unwrap().name, "Renamed");
+    }
+
+    #[test]
+    fn refreshing_keeps_the_address() {
+        let (mut list, [a, ..]) = list_of_three();
+
+        list.refresh(a, info("moved.test"));
+
+        assert_eq!(list.get(a).unwrap().url.to_string(), "https://a.test");
+    }
+
+    #[test]
+    fn a_page_can_change_the_name_and_icon() {
+        let (mut list, [a, ..]) = list_of_three();
+        let icon_url: Url = "https://a.test/icon.png".parse().unwrap();
+
+        assert!(list.rename(a, "New name"));
+        assert!(!list.rename(a, "New name"));
+        assert!(list.set_icon_url(a, icon_url.clone()));
+
+        assert_eq!(list.get(a).unwrap().name, "New name");
+        assert_eq!(list.get(a).unwrap().icon_url, Some(icon_url));
+    }
+
+    #[test]
+    fn a_page_cannot_give_a_very_long_name() {
+        let (mut list, [a, ..]) = list_of_three();
+
+        list.rename(a, &"a".repeat(5000));
+
+        assert!(list.get(a).unwrap().name.len() < 200);
+    }
+}
