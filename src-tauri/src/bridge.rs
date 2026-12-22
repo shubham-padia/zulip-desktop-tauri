@@ -8,7 +8,11 @@
     reason = "Tauri passes every argument by value"
 )]
 
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -45,6 +49,27 @@ const TIME_BETWEEN_REPORTS: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
 pub(crate) struct WaitingReports(Mutex<PageReports>);
+
+/// A key that the user holds down comes about 30 times each second. Nobody
+/// notices if the zoom follows only every second one.
+const TIME_BETWEEN_SHORTCUTS: Duration = Duration::from_millis(50);
+
+/// When the app last followed a shortcut from a page.
+#[derive(Default)]
+pub(crate) struct LastShortcut(Mutex<Option<Instant>>);
+
+impl LastShortcut {
+    /// Returns whether the app may follow another one. Each can reload the page
+    /// or change the window, and a page may send them faster than any user.
+    pub(crate) fn is_next_allowed(&self, now: Instant) -> bool {
+        let mut last = lock(&self.0);
+        let is_allowed = last.is_none_or(|last| now.duration_since(last) >= TIME_BETWEEN_SHORTCUTS);
+        if is_allowed {
+            *last = Some(now);
+        }
+        is_allowed
+    }
+}
 
 /// What the app can ask the web app to do. These are the web app's own names.
 #[derive(Clone, Copy, Debug, Serialize, TS)]
@@ -196,10 +221,16 @@ pub(crate) fn connect_page(
     let organization_id = calling_organization(&webview)?.organization_id;
     lock(&webview.state::<WaitingReports>().0).clear(organization_id);
     // The page has just loaded. Without a user, such as after logging out, it
-    // never reports a count.
-    app_state::change(webview.app_handle(), |state| {
-        state.set_unread_count(organization_id, 0);
-    });
+    // never reports a count. A page can connect as often as it wants, so this
+    // updates the app only if there is something to change.
+    let has_count = webview
+        .state::<AppState>()
+        .read(|state| state.unread_counts().get(organization_id) != 0);
+    if has_count {
+        app_state::change(webview.app_handle(), |state| {
+            state.set_unread_count(organization_id, 0);
+        });
+    }
     let connections = webview.state::<PageConnections>();
     lock(&connections.0).insert(organization_id, channel);
     let app = webview.app_handle();
@@ -319,6 +350,17 @@ mod tests {
     use super::*;
 
     const LABEL: &str = "organization-1";
+
+    #[test]
+    fn a_page_cannot_flood_the_app_with_shortcuts() {
+        let last = LastShortcut::default();
+        let start = Instant::now();
+        let [soon, later] = [1, 50].map(|time| start + Duration::from_millis(time));
+
+        assert!(last.is_next_allowed(start));
+        assert!(!last.is_next_allowed(soon));
+        assert!(last.is_next_allowed(later));
+    }
 
     /// The commands of the app's own page, from its capability.
     fn shell_commands() -> Vec<String> {

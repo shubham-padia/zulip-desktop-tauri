@@ -1,6 +1,6 @@
 //! The menu, and the keyboard shortcuts in it.
 
-use std::error::Error;
+use std::{error::Error, time::Instant};
 
 #[cfg(windows)]
 use enigo::{Direction, Enigo, Key, Keyboard};
@@ -21,7 +21,7 @@ use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settin
 
 use crate::{
     app_state::{self, AppState, Shown},
-    bridge::{PageConnections, PageMessage, PageShortcut, WebAppEvent},
+    bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{tr, tr_with},
     pages, shell, unsaved,
@@ -615,7 +615,8 @@ pub(crate) fn follow_shortcut(
     let is_on_screen = app
         .state::<AppState>()
         .read(|state| state.is_on_screen(organization_id));
-    if !is_on_screen {
+    // This is second, so that other pages can't use up the limit.
+    if !is_on_screen || !app.state::<LastShortcut>().is_next_allowed(Instant::now()) {
         return;
     }
     let result = match shortcut {
