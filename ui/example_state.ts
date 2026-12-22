@@ -41,6 +41,7 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
                 install_beta_updates: false,
                 ask_where_to_save: false,
                 downloads_folder: null,
+                theme: "automatic",
                 language: null,
             },
             locked: [],
