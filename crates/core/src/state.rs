@@ -186,8 +186,8 @@ impl State {
                     connection: page.connection(),
                     is_loading: page.is_loading,
                     can_go_back: page.can_go_back,
-                    is_preset: self.enterprise.is_preset(&organization.url),
                     outdated_version: organization.outdated_version().map(str::to_owned),
+                    is_preset: self.is_preset(&organization.url),
                 }
             })
             .collect();
@@ -245,6 +245,13 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// Whether an administrator added an organization, so that the user can't
+    /// remove it.
+    #[must_use]
+    pub fn is_preset(&self, url: &ServerUrl) -> bool {
+        self.enterprise.is_preset(url)
+    }
+
     /// Adds an organization and makes it the active one.
     ///
     /// # Errors
@@ -276,7 +283,7 @@ impl State {
             .organizations()
             .get(organization_id)
             .ok_or(StateError::UnknownOrganization)?;
-        if self.enterprise.is_preset(&organization.url) {
+        if self.is_preset(&organization.url) {
             return Err(StateError::Managed);
         }
 

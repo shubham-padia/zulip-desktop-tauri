@@ -16,7 +16,7 @@ use zulip_desktop_core::{
 use crate::{
     app_state::{self, AppState},
     bridge::{PageConnections, PageMessage, WebAppEvent},
-    connections,
+    connections, disconnect,
     pages::{self, PageInsets, PageLayout},
     unsaved,
 };
@@ -55,13 +55,10 @@ pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result
     Ok(())
 }
 
-/// Removes an organization, and logs the user out of it on this computer.
+/// Removes an organization, if the user confirms that.
 #[tauri::command]
-pub(crate) async fn disconnect_organization(
-    app: AppHandle,
-    organization_id: OrganizationId,
-) -> Result<(), StateError> {
-    unsaved::attempt(&app, move |app| pages::remove(app, organization_id))
+pub(crate) fn disconnect_organization(app: AppHandle, organization_id: OrganizationId) {
+    disconnect::ask(&app, organization_id);
 }
 
 #[tauri::command]

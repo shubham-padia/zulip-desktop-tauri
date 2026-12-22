@@ -36,7 +36,7 @@ pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationLi
 pub use page_state::{CertificateProblem, Connection, ConnectionProblem, PageContent, PageState};
 pub use saved_organizations::SavedOrganizations;
 pub use server_client::{ServerClient, ServerError};
-pub use server_info::{ServerInfo, ServerInfoError};
+pub use server_info::{ServerInfo, ServerInfoError, isolate};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{SavedSettings, Settings, Theme};
 pub use state::{

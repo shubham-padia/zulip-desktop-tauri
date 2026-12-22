@@ -37,6 +37,9 @@ tokio = { version = "1.55.0", features = ["fs"] }
 webkit2gtk = { version = "3.1.0", features = ["v2_16"] }
 zbus = "5.19.0"
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }
+
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8.1"
 

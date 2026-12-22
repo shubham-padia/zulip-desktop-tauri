@@ -5880,6 +5880,7 @@ dependencies = [
  "log",
  "mac-usernotifications",
  "notify-rust",
+ "rfd",
  "serde",
  "serde_json",
  "sys-locale",

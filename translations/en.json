@@ -1,5 +1,11 @@
 {
+    "{name} can't be disconnected.": "{name} can't be disconnected.",
     "Add organization": "Add organization",
+    "Cancel": "Cancel",
+    "Disconnect": "Disconnect",
+    "Disconnect {name}?": "Disconnect {name}?",
     "Settings": "Settings",
+    "You'll be logged out on this computer, and any unsent drafts here will be lost. You can add it again later.": "You'll be logged out on this computer, and any unsent drafts here will be lost. You can add it again later.",
+    "Your administrator added it. Contact them to have it removed.": "Your administrator added it. Contact them to have it removed.",
     "Zulip can't start: {error}.": "Zulip can't start: {error}."
 }

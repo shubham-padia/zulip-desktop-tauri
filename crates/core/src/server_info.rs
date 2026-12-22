@@ -135,6 +135,13 @@ fn is_invisible(character: char) -> bool {
         )
 }
 
+/// Marks where a name starts and ends in a sentence, so that a name in Arabic,
+/// for example, doesn't change the order of the words around it.
+#[must_use]
+pub fn isolate(name: &str) -> String {
+    format!("\u{2068}{name}\u{2069}")
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

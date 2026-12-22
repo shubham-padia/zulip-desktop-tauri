@@ -27,6 +27,7 @@ export async function add_organization(info: ServerInfo): Promise<void> {
     await invoke("add_organization", {info});
 }
 
+// This asks the user first, so the organization can still be there afterwards.
 export async function disconnect_organization(organization_id: OrganizationId): Promise<void> {
     await invoke("disconnect_organization", {organizationId: organization_id});
 }
