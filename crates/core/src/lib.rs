@@ -24,6 +24,7 @@ mod state;
 mod translation;
 mod unread_counts;
 mod user_agent;
+mod window_place;
 
 pub use add_organization::{FindOrganizationError, find_organization};
 pub use backoff::Backoff;
@@ -48,3 +49,4 @@ pub use state::{
 pub use translation::Translation;
 pub use unread_counts::UnreadCounts;
 pub use user_agent::{Platform, user_agent};
+pub use window_place::{Position, ScreenArea, WindowPlace};

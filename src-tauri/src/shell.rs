@@ -22,12 +22,11 @@ use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
     i18n::tr,
-    links, pages,
+    links, pages, window_place,
 };
 
 const WINDOW_LABEL: &str = "main";
 pub(crate) const WEBVIEW_LABEL: &str = "shell";
-const DEFAULT_SIZE: LogicalSize<f64> = LogicalSize::new(1100.0, 720.0);
 const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
 
 /// The colors behind a page until it is drawn, in the light and the dark theme.
@@ -48,14 +47,13 @@ pub(crate) struct ShownColors(Mutex<Option<bool>>);
 pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
         .title(title(app))
-        .inner_size(DEFAULT_SIZE.width, DEFAULT_SIZE.height)
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
         .visible(!arguments.is_hidden)
         .focused(!arguments.is_unfocused);
     // The other styles put the web views under the title bar.
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Transparent);
-    let window = builder.build()?;
+    let window = window_place::build(app, builder, arguments.is_hidden)?;
     let size = window.inner_size()?;
     window.add_child(
         // Without this, it isn't drawn while another app covers the window.
@@ -82,7 +80,10 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             pages::lay_out(&app);
             follow_full_screen(&app);
+            window_place::changed(&app);
         }
+        WindowEvent::CloseRequested { .. } => window_place::save(&app),
+        WindowEvent::Moved(_) => window_place::changed(&app),
         WindowEvent::Focused(true) if focus_events.is_new(Instant::now()) => {
             pages::focus(&app);
         }
