@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Build output
+/dist/
+/target/
+
+# Written by tauri-build
+/src-tauri/gen/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+
+# Claude Code settings for one person
+/.claude/settings.local.json
