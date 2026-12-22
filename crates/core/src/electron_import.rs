@@ -6,6 +6,7 @@ use std::{collections::BTreeSet, path::Path};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use url::Url;
 
 use crate::{
     JsonFile, JsonFileError, SavedOrganizations, ServerInfo, ServerUrl, Settings,
@@ -128,6 +129,7 @@ impl ElectronImport {
         if saved.remove("useProxy") == Some(Value::Bool(true)) {
             saved.insert("useManualProxy".to_owned(), Value::Bool(true));
         }
+        self.drop_unused_proxy(&mut saved);
         read_electron_settings(&mut saved);
         // This was the default, so it doesn't tell who chose English.
         if saved.get("appLanguage") == Some(&json!("en")) {
@@ -145,6 +147,24 @@ impl ElectronImport {
             }
         }
         settings
+    }
+
+    /// Turns off a proxy that zulip-desktop did not use, because Chromium can't
+    /// read an address for its PAC file. It connects directly then, and the user
+    /// may never have noticed. With another mistake, it can't connect at all. An
+    /// address that somebody sets in this app always has to be right.
+    fn drop_unused_proxy(&mut self, saved: &mut Map<String, Value>) {
+        // It replaces the rules, even if it is wrong.
+        let is_wrong = saved
+            .get("proxyPAC")
+            .and_then(Value::as_str)
+            .is_some_and(|address| !address.is_empty() && Url::parse(address).is_err());
+        if is_wrong && saved.get("useManualProxy") == Some(&Value::Bool(true)) {
+            saved.remove("proxyPAC");
+            saved.insert("useManualProxy".to_owned(), Value::Bool(false));
+            self.problems
+                .push("proxyPAC is not an address, so zulip-desktop did not use it".to_owned());
+        }
     }
 
     fn read_domains(&mut self, json: &Value, last_active_tab: &Value) -> SavedOrganizations {
@@ -394,6 +414,15 @@ mod tests {
                 json!({"useManualProxy": true, "proxyRules": "iago:secret@proxy.test:3128"}),
                 "proxy_rules is not valid",
             ),
+            // This is an address of the kind "proxy.test:".
+            (
+                json!({"useManualProxy": true, "proxyPAC": "proxy.test:8080/a.pac"}),
+                "proxy_pac_url is not valid",
+            ),
+            (
+                json!({"useManualProxy": true, "proxyPAC": "file:///home/iago/a.pac"}),
+                "proxy_pac_url is not valid",
+            ),
             (
                 json!({"useManualProxy": "true", "proxyRules": "proxy.test:3128"}),
                 "proxy_mode is not valid",
@@ -403,6 +432,28 @@ mod tests {
 
             assert_eq!(import.settings.proxy(), Proxy::Missing);
             assert_eq!(import.problems, [problem]);
+        }
+    }
+
+    #[test]
+    fn a_proxy_that_did_nothing_does_not_stop_the_connections() {
+        for (pac_url, rules) in [
+            ("", ""),
+            ("", " "),
+            ("proxy.test/a.pac", ""),
+            ("proxy.test/a.pac", "proxy.test:3128"),
+            (" ", "proxy.test:3128"),
+        ] {
+            let settings =
+                json!({"useManualProxy": true, "proxyPAC": pac_url, "proxyRules": rules});
+
+            let import = import(&[("config/settings.json", &settings.to_string())]);
+
+            assert_eq!(
+                import.settings.proxy(),
+                Settings::default().proxy(),
+                "{settings}"
+            );
         }
     }
 
@@ -440,6 +491,16 @@ mod tests {
 
         assert_eq!(import.settings, Settings::default());
         assert_eq!(import.problems, [""; 0]);
+    }
+
+    #[test]
+    fn a_space_before_the_address_of_a_pac_file_does_not_matter() {
+        let settings = json!({"useManualProxy": true, "proxyPAC": " http://proxy.test/a.pac"});
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        let pac_url = "http://proxy.test/a.pac".parse().unwrap();
+        assert_eq!(import.settings.proxy(), Proxy::Pac(pac_url));
     }
 
     #[test]

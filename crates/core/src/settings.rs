@@ -83,13 +83,14 @@ pub(crate) fn read_electron_settings(values: &mut Map<String, Value>) {
 /// Turns zulip-desktop's settings for a proxy into ours.
 ///
 /// It has two switches in place of our mode, and saves an empty text for what
-/// the user left out. Without a server, it doesn't matter that the second
-/// switch is on.
+/// the user left out. Spaces mean the same. Without a server, it doesn't matter
+/// that the second switch is on.
 fn read_electron_proxy(values: &mut Map<String, Value>) {
     let [uses_system, is_manual] =
         ["useSystemProxy", "useManualProxy"].map(|name| values.remove(name));
     for name in ["proxyPAC", "proxyRules"] {
-        if values.get(name).and_then(Value::as_str) == Some("") {
+        let text = values.get(name).and_then(Value::as_str);
+        if text.is_some_and(|text| text.trim().is_empty()) {
             values.insert(name.to_owned(), Value::Null);
         }
     }
