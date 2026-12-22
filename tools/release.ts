@@ -1,0 +1,94 @@
+// Prepares the files of a release. .github/workflows/release.yml runs this.
+//
+//   node tools/release.ts check TAG
+//   node tools/release.ts configure REPOSITORY PUBLIC_KEY OUTPUT_FILE
+//   node tools/release.ts collect BUNDLE_FOLDER ARCHITECTURE OUTPUT_FOLDER
+//   node tools/release.ts sign RELEASE_FOLDER
+//   node tools/release.ts write-manifest RELEASE_FOLDER REPOSITORY
+
+import {execFileSync} from "node:child_process";
+import * as fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+import {
+    bundle_file_name,
+    is_update,
+    read_version,
+    release_config,
+    update_manifest,
+} from "./lib/release_files.ts";
+
+const commands: Record<string, (...arguments_: string[]) => void> = {
+    check(tag) {
+        const version = read_version();
+        if (tag !== `v${version}`) {
+            throw new Error(`The tag is ${tag}, but the version is ${version}.`);
+        }
+    },
+
+    configure(repository, public_key, output_file) {
+        const config = release_config(repository, public_key);
+        fs.writeFileSync(output_file, JSON.stringify(config));
+    },
+
+    collect(bundle_folder, architecture, output_folder) {
+        fs.mkdirSync(output_folder, {recursive: true});
+        // Each kind of bundle has its own folder.
+        const files = fs.globSync("*/*", {cwd: bundle_folder});
+        for (const file of files) {
+            const name = bundle_file_name(path.basename(file), read_version(), architecture);
+            if (name !== undefined) {
+                fs.copyFileSync(path.join(bundle_folder, file), path.join(output_folder, name));
+            }
+        }
+    },
+
+    // The key comes from the environment.
+    sign(release_folder) {
+        const files = fs.readdirSync(release_folder).filter((name) => is_update(name));
+        for (const file of files) {
+            execFileSync(
+                "pnpm",
+                [
+                    "tauri",
+                    "signer",
+                    "sign",
+                    "--app-version",
+                    read_version(),
+                    path.join(release_folder, file),
+                ],
+                {stdio: "inherit"},
+            );
+        }
+    },
+
+    "write-manifest"(release_folder, repository) {
+        const version = read_version();
+        const signatures = new Map(
+            fs
+                .globSync("*.sig", {cwd: release_folder})
+                .map((file) => [
+                    path.basename(file, ".sig"),
+                    fs.readFileSync(path.join(release_folder, file), "utf8"),
+                ]),
+        );
+        const manifest = update_manifest({
+            version,
+            date: new Date(),
+            download_url: `https://github.com/${repository}/releases/download/v${version}`,
+            signatures,
+        });
+        fs.writeFileSync(
+            path.join(release_folder, "updates.json"),
+            JSON.stringify(manifest, undefined, 4),
+        );
+    },
+};
+
+const [command = "", ...command_arguments] = process.argv.slice(2);
+const run = commands[command];
+if (run === undefined || command_arguments.length < run.length) {
+    throw new Error("See the top of tools/release.ts for how to use it.");
+}
+run(...command_arguments);

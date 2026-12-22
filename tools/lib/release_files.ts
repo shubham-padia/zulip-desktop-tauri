@@ -1,0 +1,100 @@
+import * as fs from "node:fs";
+
+// The updater looks for these names. They come from the operating system, the
+// processor and, for the second kind of installer on Windows, the installer.
+//
+// An app from a Linux package has no entry of its own. It finds that of the
+// AppImage, and only tells the user that there is a new version.
+const UPDATE_FILES = {
+    "darwin-aarch64": /_aarch64\.app\.tar\.gz$/,
+    "darwin-x86_64": /_x64\.app\.tar\.gz$/,
+    "linux-aarch64": /_aarch64\.AppImage$/,
+    "linux-x86_64": /_amd64\.AppImage$/,
+    "windows-x86_64": /_x64-setup\.exe$/,
+    "windows-x86_64-msi": /_x64_en-US\.msi$/,
+};
+
+type UpdateManifest = {
+    version: string;
+    pub_date: string;
+    platforms: Record<string, {url: string; signature: string}>;
+};
+
+/** Reads the version, which has to be the same everywhere. */
+export function read_version(): string {
+    const root = new URL("../../", import.meta.url);
+    const cargo = fs.readFileSync(new URL("Cargo.toml", root), "utf8");
+    const version = /^version = "(?<version>.+)"$/m.exec(cargo)?.groups?.["version"];
+    const package_json = fs.readFileSync(new URL("package.json", root), "utf8");
+    if (version === undefined || !package_json.includes(`"version": "${version}"`)) {
+        throw new Error("Cargo.toml and package.json have different versions.");
+    }
+    return version;
+}
+
+/** Whether the updater needs a file, which has to be signed then. */
+export function is_update(name: string): boolean {
+    return Object.values(UPDATE_FILES).some((pattern) => pattern.test(name));
+}
+
+/** Returns what a release adds to tauri.conf.json, so that it can update itself. */
+export function release_config(repository: string, public_key: string): object {
+    if (public_key === "") {
+        return {};
+    }
+    return {
+        bundle: {createUpdaterArtifacts: true},
+        plugins: {
+            updater: {
+                endpoints: [
+                    `https://github.com/${repository}/releases/download/updates/{{channel}}.json`,
+                ],
+                pubkey: public_key,
+                // Otherwise, whoever controls the address could offer an old
+                // version, with its known problems, as a new one.
+                requireSignedVersion: true,
+            },
+        },
+    };
+}
+
+/**
+ * Returns the name of a bundle in a release, or undefined if it isn't a part of
+ * one. GitHub changes spaces in names, and Tauri leaves the version and the
+ * architecture out of one of them.
+ */
+export function bundle_file_name(
+    name: string,
+    version: string,
+    architecture: string,
+): string | undefined {
+    if (!/\.(?:AppImage|app\.tar\.gz|deb|dmg|exe|msi)$/.test(name)) {
+        return undefined;
+    }
+    return name
+        .replace(".app.tar.gz", () => `_${version}_${architecture}.app.tar.gz`)
+        .replaceAll(" ", "-");
+}
+
+/** Describes a release to the copies of the app that can update to it. */
+export function update_manifest(release: {
+    version: string;
+    date: Date;
+    download_url: string;
+    /** By the name of the file that each one is for. */
+    signatures: Map<string, string>;
+}): UpdateManifest {
+    const platforms = Object.entries(UPDATE_FILES).map(([platform, pattern]) => {
+        const files = [...release.signatures].filter(([name]) => pattern.test(name));
+        if (files.length !== 1) {
+            throw new Error(`Expected one signed file for ${platform}, not ${files.length}.`);
+        }
+        const [name, signature] = files[0]!;
+        return [platform, {url: `${release.download_url}/${name}`, signature}] as const;
+    });
+    return {
+        version: release.version,
+        pub_date: release.date.toISOString(),
+        platforms: Object.fromEntries(platforms),
+    };
+}
