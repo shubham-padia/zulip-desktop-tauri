@@ -148,6 +148,18 @@ impl OrganizationList {
         Some(self.0.remove(position))
     }
 
+    /// Moves an organization to a position, or to the end if there are fewer.
+    /// Returns whether anything changed.
+    pub fn move_to(&mut self, organization_id: OrganizationId, position: usize) -> bool {
+        let Some(old_position) = self.position(organization_id) else {
+            return false;
+        };
+        let position = position.min(self.0.len() - 1);
+        let organization = self.0.remove(old_position);
+        self.0.insert(position, organization);
+        position != old_position
+    }
+
     #[must_use]
     pub fn get(&self, organization_id: OrganizationId) -> Option<&Organization> {
         self.0
@@ -240,7 +252,8 @@ impl OrganizationList {
         self.0.is_empty()
     }
 
-    pub(crate) fn position(&self, organization_id: OrganizationId) -> Option<usize> {
+    #[must_use]
+    pub fn position(&self, organization_id: OrganizationId) -> Option<usize> {
         self.0
             .iter()
             .position(|organization| organization.organization_id == organization_id)

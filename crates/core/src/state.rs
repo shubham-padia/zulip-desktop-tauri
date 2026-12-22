@@ -422,6 +422,31 @@ impl State {
         Ok(())
     }
 
+    /// Moves an organization down the list, or up if the number is negative. It
+    /// stops at the end of the list.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such organization, or the list can't be
+    /// saved.
+    pub fn move_organization(
+        &mut self,
+        organization_id: OrganizationId,
+        step_count: isize,
+    ) -> Result<(), StateError> {
+        let position = self
+            .organizations()
+            .position(organization_id)
+            .ok_or(StateError::UnknownOrganization)?
+            .saturating_add_signed(step_count);
+        let mut saved = self.saved.clone();
+        // Saving nothing would hide that an earlier change could not be saved.
+        if saved.organizations.move_to(organization_id, position) {
+            self.save_organizations(saved)?;
+        }
+        Ok(())
+    }
+
     /// Whether there is a file from an administrator that can't be read.
     #[must_use]
     pub const fn has_unusable_enterprise_config(&self) -> bool {
@@ -1488,6 +1513,52 @@ mod tests {
     }
 
     #[test]
+    fn a_new_order_is_saved() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let [a, b, c] = add(&mut state, &["a.test", "b.test", "c.test"])[..] else {
+            panic!("there are three organizations");
+        };
+
+        for (organization_id, step_count, order) in [
+            (a, 1, [b, a, c]),
+            (a, 1, [b, c, a]),
+            (c, -1, [c, b, a]),
+            (b, 0, [c, b, a]),
+            (c, 2, [b, a, c]),
+            (c, 1, [b, a, c]),
+            (a, -9, [a, b, c]),
+            (a, 9, [b, c, a]),
+        ] {
+            state
+                .move_organization(organization_id, step_count)
+                .unwrap();
+
+            for state in [&state, &fixture.load()] {
+                assert_eq!(state.organizations().ids(), order);
+                assert_eq!(state.active_organization_id(), Some(c));
+            }
+        }
+        assert_eq!(
+            state.move_organization(OrganizationId::generate(), 1),
+            Err(StateError::UnknownOrganization)
+        );
+    }
+
+    #[test]
+    fn a_move_that_changes_nothing_keeps_an_earlier_error() {
+        let mut state = Fixture::new().load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+        state.show_save_error(Some(SaveError::Failed));
+
+        state.move_organization(ids[0], -1).unwrap();
+        assert_eq!(state.snapshot().save_error, Some(SaveError::Failed));
+
+        state.move_organization(ids[0], 1).unwrap();
+        assert_eq!(state.snapshot().save_error, None);
+    }
+
+    #[test]
     fn the_user_can_switch_even_if_nothing_can_be_saved() {
         let fixture = Fixture::new();
         let mut state = fixture.load();
@@ -1664,10 +1735,15 @@ mod tests {
         let fixture = Fixture::new();
         let mut state = fixture.load();
         let organization_id = state.add_organization(info("a.test")).unwrap();
+        state.add_organization(info("c.test")).unwrap();
         fixture.break_config_folder();
 
         assert_eq!(
             state.add_organization(info("b.test")),
+            Err(SaveError::Failed.into())
+        );
+        assert_eq!(
+            state.move_organization(organization_id, 1),
             Err(SaveError::Failed.into())
         );
         assert_eq!(
@@ -1678,7 +1754,7 @@ mod tests {
             state.change_setting("do_not_disturb", json!(true)),
             Err(SaveError::Failed.into())
         );
-        assert_eq!(names(&state), ["a.test"]);
+        assert_eq!(names(&state), ["a.test", "c.test"]);
         assert!(!state.settings().settings.do_not_disturb);
     }
 
