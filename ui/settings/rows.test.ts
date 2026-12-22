@@ -55,6 +55,19 @@ const checkboxes: [SectionId, keyof Settings, Labels][] = [
     ],
     ["general", "quit_on_close", on_every_system("Quit when you close the window")],
     ["general", "check_spelling", on_every_system("Check spelling while you type")],
+    ["notifications", "do_not_disturb", on_every_system("Do not disturb")],
+    ["notifications", "show_notifications", on_every_system("Show desktop notifications")],
+    ["notifications", "mute_sounds", on_every_system("Mute notification sounds")],
+    [
+        "notifications",
+        "show_unread_badge",
+        {
+            macos: "Show the unread count on the Dock icon",
+            windows: "Show the unread count on the taskbar icon",
+            linux: "Show the unread count on the app icon",
+        },
+    ],
+    ["notifications", "flash_taskbar", {windows: "Flash the taskbar for new messages"}],
 ];
 
 describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
@@ -74,4 +87,16 @@ describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
             expect(commands.change_setting).toHaveBeenLastCalledWith(name, !value);
         }
     });
+});
+
+test("the taskbar doesn't flash while the user doesn't want to be disturbed", () => {
+    vi.mocked(platform).mockReturnValue("windows");
+    const snapshot = example_snapshot();
+    snapshot.settings.settings.do_not_disturb = true;
+    show_section("notifications");
+    shell.show({...snapshot, view: "settings"});
+
+    const checkbox = document.querySelector<HTMLInputElement>("#setting-flash_taskbar")!;
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
 });

@@ -21,7 +21,10 @@ export type Row = {
 
 export type Group = {
     title: string;
+    // A title that only repeats another one is for screen readers.
+    is_title_hidden?: boolean;
     rows: Row[];
+    note?: string;
 };
 
 export type Section = {
@@ -47,27 +50,38 @@ export function checkbox_row(
     {
         label,
         hint,
+        value_while_do_not_disturb,
     }: {
         label: string;
         hint?: string;
+        // Do not disturb decides about some settings while it is on.
+        value_while_do_not_disturb?: boolean;
     },
 ): Row {
     const id = `setting-${name}`;
     const is_locked = locked.includes(name);
-    const description = [hint === undefined ? "" : `${id}-hint`, is_locked ? `${id}-lock` : ""]
+    const is_quiet = settings.do_not_disturb && value_while_do_not_disturb !== undefined;
+    const is_disabled = is_locked || is_quiet;
+    const shown_hint =
+        is_quiet && !is_locked ? $t({defaultMessage: "Set by Do not disturb."}) : hint;
+    const is_checked = is_quiet ? value_while_do_not_disturb : settings[name];
+    const description = [
+        shown_hint === undefined ? "" : `${id}-hint`,
+        is_locked ? `${id}-lock` : "",
+    ]
         .join(" ")
         .trim();
 
     return {
         label,
         search_text: hint ?? "",
-        content: html`<div class="setting is-check ${is_locked ? "is-off" : ""}">
+        content: html`<div class="setting is-check ${is_disabled ? "is-off" : ""}">
             <label class="checkbox"
                 ><input
                     type="checkbox"
                     id=${id}
-                    .checked=${live(settings[name])}
-                    ?disabled=${is_locked}
+                    .checked=${live(is_checked)}
+                    ?disabled=${is_disabled}
                     aria-labelledby="${id}-label"
                     aria-describedby=${ifDefined(description === "" ? undefined : description)}
                     @change=${({currentTarget: input}: Event) => {
@@ -78,7 +92,9 @@ export function checkbox_row(
                 /><i>${settings_icon("check")}</i
                 ><span
                     ><span id="${id}-label">${label}</span>${
-                        hint === undefined ? nothing : html`<small id="${id}-hint">${hint}</small>`
+                        shown_hint === undefined
+                            ? nothing
+                            : html`<small id="${id}-hint">${shown_hint}</small>`
                     }</span
                 ></label
             >${is_locked ? locked_line(`${id}-lock`) : nothing}

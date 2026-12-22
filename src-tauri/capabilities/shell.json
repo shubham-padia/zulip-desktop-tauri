@@ -15,6 +15,7 @@
         "allow-download-update",
         "allow-find-downloads-folder",
         "allow-find-organization",
+        "allow-focus-page",
         "allow-get-translation",
         "allow-go-back",
         "allow-is-custom-css-file-missing",

@@ -18,6 +18,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "download_update",
     "find_downloads_folder",
     "find_organization",
+    "focus_page",
     "get_translation",
     "go_back",
     "is_custom_css_file_missing",

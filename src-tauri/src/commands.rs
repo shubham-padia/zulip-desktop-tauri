@@ -60,6 +60,12 @@ pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result
     Ok(())
 }
 
+/// Gives the keyboard to the page that the user sees, if there is one.
+#[tauri::command]
+pub(crate) fn focus_page(app: AppHandle) {
+    pages::focus(&app);
+}
+
 /// Removes an organization, if the user confirms that.
 #[tauri::command]
 pub(crate) fn disconnect_organization(app: AppHandle, organization_id: OrganizationId) {

@@ -338,6 +338,24 @@ test("a second click on the button to add an organization keeps the focus in the
     expect(commands.show_view).not.toHaveBeenCalled();
 });
 
+test("a button switches do not disturb", () => {
+    const snapshot = example_snapshot(a, b);
+    expect(button("Do not disturb").ariaPressed).toBe("false");
+    button("Do not disturb").click();
+    expect(commands.change_setting).toHaveBeenLastCalledWith("do_not_disturb", true);
+    expect(commands.focus_page).toHaveBeenCalledOnce();
+
+    snapshot.settings.settings.do_not_disturb = true;
+    shell.show(snapshot);
+    expect(button("Do not disturb").ariaPressed).toBe("true");
+    button("Do not disturb").click();
+    expect(commands.change_setting).toHaveBeenLastCalledWith("do_not_disturb", false);
+
+    snapshot.settings.locked = ["do_not_disturb"];
+    shell.show(snapshot);
+    expect(is_turned_off("Do not disturb")).toBe(true);
+});
+
 test("the user can hide the list", () => {
     const rail = document.querySelector<HTMLElement>(".rail")!;
     expect(rail.hidden).toBe(false);
