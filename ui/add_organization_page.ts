@@ -8,14 +8,18 @@ import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 
 import {run} from "./actions.ts";
 import * as commands from "./commands.ts";
+import {is_command_error, save_error_text} from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
 import {icon} from "./icons.ts";
+import {display_url} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
 const ACCOUNTS_URL = "https://zulipchat.com/accounts/find";
 const NEW_ORGANIZATION_URL = "https://zulip.com/new/";
 
-type Status = {type: "typing"} | {type: "connecting"} | {type: "failed"};
+type Problem = {text: string; organization_id?: string};
+
+type Status = {type: "typing"} | {type: "connecting"} | {type: "failed"; problem: Problem};
 
 let address = "";
 let status: Status = {type: "typing"};
@@ -69,7 +73,7 @@ export function add_organization_page(organizations: OrganizationSnapshot[]): Te
                     ?disabled=${is_connecting}
                     @input=${on_input}
                 />
-                <div id="organization-url-description">${description()}</div>
+                <div id="organization-url-description">${description(organizations)}</div>
                 <div class="buttons">
                     <button class="button is-primary" ?disabled=${is_connecting}>
                         ${
@@ -121,18 +125,42 @@ function page_header(): TemplateResult {
     </header>`;
 }
 
-function description(): TemplateResult {
+function description(organizations: OrganizationSnapshot[]): TemplateResult {
     if (status.type === "failed") {
-        return html`<p class="field-error" role="alert">
-            ${icon("exclamation-circle")}<span
-                >${$t({defaultMessage: "Something went wrong. Try again."})}</span
-            >
-        </p>`;
+        return problem_description(status.problem, organizations);
     }
     return html`<p class="hint soft">
         ${$t({
             defaultMessage: "A Zulip Cloud organization needs only its name, such as fernwood.",
         })}
+    </p>`;
+}
+
+function problem_description(
+    {text, organization_id}: Problem,
+    organizations: OrganizationSnapshot[],
+): TemplateResult {
+    const existing = organizations.find((each) => each.organization_id === organization_id);
+    return html`<p class="field-error" role="alert">
+        ${icon("exclamation-circle")}<span
+            >${
+                existing === undefined
+                    ? text
+                    : html`${$t(
+                              {defaultMessage: "You're already connected to {name}."},
+                              {name: existing.name},
+                          )}
+                          <button
+                              type="button"
+                              class="link"
+                              @click=${() => {
+                                  run(commands.activate_organization(existing.organization_id));
+                              }}
+                          >
+                              ${$t({defaultMessage: "Open it"})}
+                          </button>`
+            }</span
+        >
     </p>`;
 }
 
@@ -179,8 +207,7 @@ async function submit(event: Event): Promise<void> {
         }
     } catch (error) {
         if (question === last_question) {
-            console.error(error);
-            stop_connecting({type: "failed"});
+            stop_connecting({type: "failed", problem: explain(error)});
         }
     }
 }
@@ -193,4 +220,44 @@ function stop_connecting(new_status: Status): void {
 
 export function focus_address(): void {
     document.querySelector<HTMLElement>("#organization-url")?.focus();
+}
+
+function explain(error: unknown): Problem {
+    if (!is_command_error(error)) {
+        console.error(error);
+        return {text: $t({defaultMessage: "Something went wrong. Try again."})};
+    }
+    if (typeof error !== "string") {
+        if ("not_found" in error) {
+            return {
+                text: $t(
+                    {
+                        defaultMessage:
+                            "No Zulip organization found at {address}. Check the address and try again.",
+                    },
+                    {address: display_url(error.not_found)},
+                ),
+            };
+        }
+        if ("invalid_certificate" in error) {
+            return {
+                text: $t(
+                    {
+                        defaultMessage:
+                            "The certificate for {address} isn't valid, so Zulip didn't connect.",
+                    },
+                    {address: display_url(error.invalid_certificate)},
+                ),
+            };
+        }
+        if ("not_saved" in error) {
+            return {text: save_error_text(error.not_saved)};
+        }
+        // If that organization is gone meanwhile, the user can add it now.
+        return {
+            text: $t({defaultMessage: "Something went wrong. Try again."}),
+            organization_id: error.already_added,
+        };
+    }
+    return {text: $t({defaultMessage: "Enter an address such as your-org.zulipchat.com."})};
 }

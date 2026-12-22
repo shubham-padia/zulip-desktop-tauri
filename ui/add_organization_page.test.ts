@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import {afterEach, beforeAll, beforeEach, expect, test, vi} from "vitest";
 
+import type {FindOrganizationError} from "../generated/FindOrganizationError.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
+import type {StateError} from "../generated/StateError.ts";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
@@ -12,6 +14,7 @@ vi.mock("./commands.ts");
 let shell: Awaited<ReturnType<typeof start_shell>>;
 
 const FIELD = "#organization-url";
+const DESCRIPTION = "#organization-url-description";
 const a = example_organization("a");
 const found: ServerInfo = {
     name: "B",
@@ -163,15 +166,64 @@ test("an error after the user stopped is ignored", async () => {
     expect(document.querySelector(".field-error")).toBeNull();
 });
 
-test("the page says that it failed, and keeps the address", async () => {
-    vi.spyOn(console, "error").mockReturnValue();
-    vi.mocked(commands.find_organization).mockRejectedValue("invalid_address");
+test.each<[FindOrganizationError, string]>([
+    ["invalid_address", "Enter an address such as your-org.zulipchat.com."],
+    [
+        {not_found: "https://b.test"},
+        "No Zulip organization found at b.test. Check the address and try again.",
+    ],
+    [
+        {invalid_certificate: "https://b.test"},
+        "The certificate for b.test isn't valid, so Zulip didn't connect.",
+    ],
+])("the page explains %j", async (error, message) => {
+    vi.mocked(commands.find_organization).mockRejectedValue(error);
+    type_into(FIELD, "b.test");
+
+    await submit();
+
+    expect(text(".field-error")).toBe(message);
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    expect(field().getAttribute("aria-describedby")).toBe(DESCRIPTION.slice(1));
+    expect(document.activeElement).toBe(field());
+
+    type_into(FIELD, "b.tes");
+    expect(document.querySelector(".field-error")).toBeNull();
+});
+
+test.each<[StateError, string]>([
+    [{already_added: a.organization_id}, "You're already connected to a. Open it"],
+    [
+        {not_saved: {not_allowed: "/config"}},
+        "Zulip couldn't save your last change, because it isn't allowed to write to /config.",
+    ],
+])("the page explains %j when it adds the organization", async (error, message) => {
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+    vi.mocked(commands.add_organization).mockRejectedValue(error);
+    type_into(FIELD, "b.test");
+
+    await submit();
+
+    expect(text(".field-error")).toBe(message);
+});
+
+test("the page has an error if the organization that was there is gone", async () => {
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+    vi.mocked(commands.add_organization).mockRejectedValue({already_added: "gone"});
     type_into(FIELD, "b.test");
 
     await submit();
 
     expect(text(".field-error")).toBe("Something went wrong. Try again.");
-    expect(field().value).toBe("b.test");
-    expect(field().getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(field());
+});
+
+test("an organization that is already there can be opened", async () => {
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+    vi.mocked(commands.add_organization).mockRejectedValue({already_added: a.organization_id});
+    type_into(FIELD, "b.test");
+    await submit();
+
+    button("Open it").click();
+
+    expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith(a.organization_id);
 });
