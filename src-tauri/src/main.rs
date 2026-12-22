@@ -52,7 +52,7 @@ use log::LevelFilter;
 use tauri::{App, AppHandle, Context, Manager, RunEvent, plugin::TauriPlugin};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
-use zulip_desktop_core::{AppInfo, JsonFileError, ServerClient, State};
+use zulip_desktop_core::{AppInfo, ServerClient, State};
 
 use crate::{
     app_state::AppState,
@@ -141,7 +141,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         ])
         .on_menu_event(|app, event| menu::handle(app, event.id()))
         .on_menu_event(|app, event| organization_menu::handle(app, event.id()))
-        .setup(move |app| set_up(app, &arguments));
+        .setup(move |app| {
+            set_up(app, &arguments);
+            Ok(())
+        });
     // A copy for development must not start in place of the installed one.
     let builder = if tauri::is_dev() || has_own_profile {
         builder
@@ -159,7 +162,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         builder
     };
-    builder.build(context)?.run(|app, event| match event {
+    let app = builder
+        .build(context)
+        .inspect_err(|error| dialogs::show_without_app(&start_failure(error)))?;
+    app.run(|app, event| match event {
         RunEvent::ExitRequested { code, .. } => updates::exit_requested(app, code),
         RunEvent::Exit => {
             #[cfg(target_os = "macos")]
@@ -189,24 +195,31 @@ fn context() -> Context {
     tauri::generate_context!()
 }
 
-fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
+fn set_up(app: &App, arguments: &Arguments) {
+    if let Err(error) = try_to_set_up(app, arguments) {
+        stop(app.handle(), error.as_ref());
+    }
+}
+
+fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     let reset_result = reset::finish(app.handle());
     let folders = app_state::folders(app, arguments.profile.is_some())?;
     let app_info = AppInfo {
         version: app.package_info().version.to_string(),
         updated_by_package_manager: installation::is_left_to_package_manager(app.config()),
     };
-    let state = match State::load(&folders, app_info) {
-        Ok(state) => state,
-        Err(error) => {
-            stop(app.handle(), &error);
-            return Ok(());
-        }
-    };
-    let proxy = state.proxy();
-    let proxy_problem = proxy.err();
-    app.manage(ServerClient::new(&platform::user_agent(), proxy.ok()));
+    let state = State::load(&folders, app_info)?;
+    let proxy = state.proxy().cloned();
     app.manage(AppState::new(state));
+    app.manage(AppMenu::default());
+    app.manage(Tray::default());
+    app.manage(Language::default());
+    // A dialog can come before the first update of everything.
+    i18n::update(app.handle());
+    app.manage(ServerClient::new(
+        &platform::user_agent(),
+        proxy.as_ref().ok(),
+    ));
     app.manage(SavedDrafts::default());
     app.manage(Connections::default());
     #[cfg(not(windows))]
@@ -214,7 +227,6 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(RecentLinks::default());
     app.manage(shell::ShownColors::default());
     app.manage(sounds::Sounds::default());
-    app.manage(Language::default());
     app.manage(Spelling::default());
     app.manage(CustomCss::default());
     app.manage(SavedLogs::default());
@@ -224,9 +236,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(WaitingReports::default());
     app.manage(LastShortcut::default());
     app.manage(AppClipboard::default());
-    app.manage(AppMenu::default());
     app.manage(PageLayout::default());
-    app.manage(Tray::default());
     app.manage(WaitingMoves::default());
     app.manage(Opening::default());
     app.manage(PrintLimit::default());
@@ -244,13 +254,11 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     }
     #[cfg(target_os = "macos")]
     spelling::turn_on_in_system();
-    // A dialog can come before the first update of everything.
-    i18n::update(app.handle());
     shell::open(app.handle(), arguments)?;
     if let Err(error) = reset_result {
         reset::explain_failure(app.handle(), error.as_ref());
     }
-    if let Some(problem) = proxy_problem {
+    if let Err(problem) = proxy {
         log::error!("The app can't use the proxy settings: {problem:?}");
     }
     if app
@@ -335,16 +343,20 @@ fn explain_damaged_settings(app: &AppHandle) {
 
 /// Tells the user why the app can't start. Going on could replace files that
 /// can still be repaired.
-fn stop(app: &AppHandle, error: &JsonFileError) {
+fn stop(app: &AppHandle, error: &dyn Error) {
     log::error!("{error}");
     let app_to_exit = app.clone();
     app.dialog()
-        .message(tr_with(
-            "Zulip can't start: {error}.",
-            &[("error", &error.to_string())],
-        ))
+        .message(start_failure(error))
         .kind(MessageDialogKind::Error)
         .show(move |_| app_to_exit.exit(1));
+}
+
+fn start_failure(error: &dyn Error) -> String {
+    tr_with(
+        "Zulip can't start: {error}.",
+        &[("error", &error.to_string())],
+    )
 }
 
 fn log_plugin() -> TauriPlugin<tauri::Wry> {
