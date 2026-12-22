@@ -1,0 +1,229 @@
+use url::Url;
+
+use crate::{Organization, OrganizationId, OrganizationList, ServerUrl};
+
+/// What to do with a link that asks for a new window.
+///
+/// The app never opens another window. A page in one would look like a part of
+/// the app, without an address bar to show that it isn't.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LinkAction {
+    /// Go to it in the page of this organization.
+    Show(OrganizationId),
+    /// Open it with the app that the system uses for it.
+    OpenExternally,
+    /// Open it through a page in the browser.
+    ///
+    /// Opening a link with an unusual scheme can start any program on the
+    /// computer. Browsers know which ones to warn about, so this leaves it to
+    /// them. See CVE-2020-10857.
+    OfferInBrowser,
+    /// Save it with the organization's login, which the browser may not have.
+    Download,
+    Ignore,
+}
+
+impl LinkAction {
+    /// Decides about a link in the page of `organization`.
+    #[must_use]
+    pub fn for_new_window(
+        organizations: &OrganizationList,
+        organization: &Organization,
+        url: &Url,
+    ) -> Self {
+        let target = organizations
+            .iter()
+            .find(|organization| is_in_web_app(&organization.url, url));
+        if let Some(target) = target {
+            return Self::Show(target.organization_id);
+        }
+        match url.scheme() {
+            "http" | "https" if is_uploaded_file(&organization.url, url) => Self::Download,
+            "http" | "https" | "mailto" => Self::OpenExternally,
+            // These only have a meaning inside the page that made them.
+            "about" | "blob" | "data" | "javascript" => Self::Ignore,
+            _ => Self::OfferInBrowser,
+        }
+    }
+}
+
+/// Whether the link is to a message or another view of the web app, and not to
+/// another page on the server.
+///
+/// With a query or a password, a web view would load the web app again.
+fn is_in_web_app(organization_url: &ServerUrl, url: &Url) -> bool {
+    organization_url.contains(url)
+        && url.path() == "/"
+        && url.fragment().is_some_and(|fragment| !fragment.is_empty())
+        && url.query().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+fn is_uploaded_file(organization_url: &ServerUrl, url: &Url) -> bool {
+    organization_url.contains(url) && url.path().starts_with("/user_uploads/")
+}
+
+/// Whether a page or a frame in it may go to an address.
+///
+/// Leaving the organization's site is allowed, because some organizations log
+/// in through another one. No page can use the app's commands.
+#[must_use]
+pub fn may_navigate(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https" | "about" | "blob")
+}
+
+/// A page that goes to a link with an unusual scheme.
+///
+/// The browser asks the user first, or shows an error. The link on the page is
+/// for one that does neither.
+#[must_use]
+pub fn link_page(url: &Url) -> String {
+    let url = escape_html(url.as_str());
+    format!(
+        "<!doctype html>\n\
+         <meta charset=\"utf-8\">\n\
+         <meta http-equiv=\"refresh\" content=\"0; url={url}\">\n\
+         <title>Zulip</title>\n\
+         <p><a href=\"{url}\">{url}</a></p>\n"
+    )
+}
+
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ServerInfo;
+
+    fn organizations() -> OrganizationList {
+        let mut organizations = OrganizationList::default();
+        for url in ["https://chat.example.com", "https://zulip.example.com"] {
+            organizations.add(ServerInfo {
+                url: url.parse().unwrap(),
+                name: "Example".to_owned(),
+                icon_url: None,
+                zulip_version: None,
+                zulip_feature_level: 0,
+            });
+        }
+        organizations
+    }
+
+    /// What happens to a link in the page of the last organization.
+    fn action_in(organizations: &OrganizationList, url: &str) -> LinkAction {
+        let organization = organizations.iter().last().unwrap();
+        LinkAction::for_new_window(organizations, organization, &url.parse().unwrap())
+    }
+
+    fn action(url: &str) -> LinkAction {
+        action_in(&organizations(), url)
+    }
+
+    #[test]
+    fn links_to_messages_stay_in_the_app() {
+        let organizations = organizations();
+
+        assert_eq!(
+            action_in(
+                &organizations,
+                "https://zulip.example.com/#narrow/channel/1"
+            ),
+            LinkAction::Show(organizations.id_at(1).unwrap())
+        );
+        assert_eq!(
+            action_in(&organizations, "https://chat.example.com/#narrow/channel/1"),
+            LinkAction::Show(organizations.id_at(0).unwrap())
+        );
+    }
+
+    #[test]
+    fn web_and_mail_links_open_externally() {
+        for url in [
+            "https://example.org/a",
+            "http://example.org/a",
+            "mailto:iago@zulip.com",
+            "https://zulip.example.com/help/",
+            "https://zulip.example.com/",
+            "https://unknown.example.com/#narrow/channel/1-general",
+            "https://chat.example.com/#",
+            "https://chat.example.com/?#inbox",
+            "https://chat.example.com/?a=b#narrow/channel/1-general",
+            "https://iago@chat.example.com/#narrow/channel/1-general",
+            "https://:secret@chat.example.com/#narrow/channel/1-general",
+        ] {
+            assert_eq!(action(url), LinkAction::OpenExternally, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_the_organizations_own_uploads_are_downloaded() {
+        assert_eq!(
+            action("https://zulip.example.com/user_uploads/2/ab/report.pdf"),
+            LinkAction::Download
+        );
+        for url in [
+            "https://other.example.com/user_uploads/2/ab/report.pdf",
+            "http://zulip.example.com/user_uploads/2/ab/report.pdf",
+            "https://zulip.example.com/help/#/user_uploads/2/ab/report.pdf",
+        ] {
+            assert_eq!(action(url), LinkAction::OpenExternally, "{url}");
+        }
+    }
+
+    #[test]
+    fn other_programs_are_never_started_directly() {
+        for url in [
+            "file:///Applications/Calculator.app",
+            "smb://server/share",
+            "zoommtg://join",
+        ] {
+            assert_eq!(action(url), LinkAction::OfferInBrowser, "{url}");
+        }
+    }
+
+    #[test]
+    fn links_that_belong_to_a_page_are_ignored() {
+        for url in [
+            "about:blank",
+            "javascript:alert(1)",
+            "data:text/html,hello",
+            "blob:https://zulip.example.com/5c0d",
+        ] {
+            assert_eq!(action(url), LinkAction::Ignore, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_page_can_only_go_to_web_addresses() {
+        for url in [
+            "https://zulip.example.com/",
+            "https://login.example.org/",
+            "about:srcdoc",
+        ] {
+            assert!(may_navigate(&url.parse().unwrap()), "{url}");
+        }
+        for url in [
+            "file:///etc/passwd",
+            "tauri://localhost",
+            "smb://server/share",
+            "data:,a",
+        ] {
+            assert!(!may_navigate(&url.parse().unwrap()), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_link_cannot_add_html_to_the_page() {
+        let page = link_page(&r#"zoommtg:"><script>alert('a&b')</script>"#.parse().unwrap());
+
+        assert!(!page.contains("<script>"));
+        assert!(page.contains("&quot;&gt;&lt;script&gt;alert(&#39;a&amp;b&#39;)"));
+    }
+}
