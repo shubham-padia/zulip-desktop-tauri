@@ -1,18 +1,5 @@
-:root {
-    color-scheme: light dark;
-}
+/* What only this app needs, on top of the shared files in design/. */
 
-body {
-    display: flex;
-    height: 100vh;
-    margin: 0;
-}
-
-#organizations {
-    display: flex;
-    flex-direction: column;
-}
-
-#page {
-    flex: 1;
+html {
+    height: 100%;
 }

@@ -27,7 +27,7 @@ export async function start_shell(): Promise<TestShell> {
             }
         },
     );
-    document.body.innerHTML = '<nav id="organizations"></nav><main id="page"></main>';
+    Element.prototype.scrollIntoView = vi.fn();
     await initialize();
     const [show] = vi.mocked(commands.subscribe).mock.lastCall!;
     return {
@@ -40,9 +40,14 @@ export async function start_shell(): Promise<TestShell> {
     };
 }
 
+// Without the characters that mark where a name starts and ends.
+export function plain(content: string): string {
+    return content.replaceAll(/[\u{2068}\u{2069}]/gu, "");
+}
+
 export function button(name: string): HTMLButtonElement {
     const found = [...document.querySelectorAll("button")].find(
-        (each) => (each.ariaLabel ?? each.textContent).trim() === name,
+        (each) => plain(each.ariaLabel ?? each.textContent).trim() === name,
     );
     if (found === undefined) {
         throw new Error(`There is no button ${name}`);
@@ -52,5 +57,5 @@ export function button(name: string): HTMLButtonElement {
 
 export function text(selector: string): string | undefined {
     const content = document.querySelector(selector)?.textContent;
-    return content === undefined ? undefined : content.replaceAll(/\s+/g, " ").trim();
+    return content === undefined ? undefined : plain(content).replaceAll(/\s+/g, " ").trim();
 }
