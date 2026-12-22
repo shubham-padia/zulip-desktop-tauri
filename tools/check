@@ -6,7 +6,7 @@
 #   tools/check PART...       # only some of: ui, rust, scripts
 #
 # To fix what a tool can fix by itself, run `pnpm format`,
-# `pnpm lint:eslint --fix` and `cargo fmt`.
+# `pnpm lint:eslint --fix`, `pnpm lint:css --fix` and `cargo fmt`.
 
 set -euo pipefail
 
@@ -15,6 +15,7 @@ cd "$(dirname "$0")/.."
 check_ui() {
     pnpm --silent check
     pnpm --silent lint:eslint
+    pnpm --silent lint:css
     pnpm --silent lint:prettier
     pnpm --silent test run
 }
