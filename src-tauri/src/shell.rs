@@ -324,6 +324,16 @@ pub(crate) fn show(app: &AppHandle) {
     }
 }
 
+/// Gives the keyboard to the app's own page, inside of the window.
+pub(crate) fn focus(app: &AppHandle) {
+    if let Some(Err(error)) = app
+        .get_webview(WEBVIEW_LABEL)
+        .map(|webview| webview.set_focus())
+    {
+        log::error!("Could not focus the shell: {error}");
+    }
+}
+
 fn try_show(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     app.show()?;

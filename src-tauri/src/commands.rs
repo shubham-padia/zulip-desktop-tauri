@@ -20,7 +20,7 @@ use crate::{
     downloads::{self, DownloadsFolder},
     i18n, organization_menu,
     pages::{self, PageInsets, PageLayout},
-    reset, restart, save_logs,
+    reset, restart, save_logs, shell,
     spelling::SpellingLanguages,
     unsaved,
     updates::{self, Trigger},
@@ -62,6 +62,12 @@ pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result
     let organization_id = app_state::change(&app, |state| state.add_organization(info))?;
     pages::open(&app, organization_id);
     Ok(())
+}
+
+/// Gives the keyboard to the shell. It can need keys while a page has them.
+#[tauri::command]
+pub(crate) fn focus_shell(app: AppHandle) {
+    shell::focus(&app);
 }
 
 /// Gives the keyboard to the page that the user sees, if there is one.

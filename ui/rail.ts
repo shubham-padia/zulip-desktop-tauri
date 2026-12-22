@@ -16,6 +16,14 @@ import {type ConnectionMark, connection_mark} from "./connection.ts";
 import {$t} from "./i18n.ts";
 import {type IconName, icon} from "./icons.ts";
 import {organization_icon} from "./organization.ts";
+import {
+    check_drag,
+    initialize_organization_drag,
+    is_dragged,
+    is_dragging,
+    is_end_of_drag,
+    start_press,
+} from "./organization_drag.ts";
 import {platform} from "./platform.ts";
 
 // The organizations after these have no shortcut.
@@ -34,6 +42,7 @@ let announcement = "";
 
 export function initialize_rail(): HTMLElement {
     new ResizeObserver(update_below).observe(element);
+    initialize_organization_drag();
     return element;
 }
 
@@ -46,6 +55,7 @@ export function render_rail(snapshot: Snapshot): void {
     const {active_organization_id, view, settings} = snapshot;
     element.hidden = !settings.settings.show_sidebar;
     element.classList.toggle("is-offline", !navigator.onLine);
+    check_drag(element.hidden ? [] : snapshot.organizations);
     keep_focus(() => {
         render(rail_template(snapshot), element);
     });
@@ -141,16 +151,16 @@ function rail_template(snapshot: Snapshot): TemplateResult {
     const is_adding =
         view === "add_organization" || (view === "organization" && active === undefined);
 
-    return html`<div class="org-list ${below.length > 0 ? "has-more" : ""}" @scroll=${update_below}>
+    const list_class = `org-list ${below.length > 0 ? "has-more" : ""} ${is_dragging() ? "is-reordering" : ""}`;
+    return html`<div class=${list_class} @scroll=${update_below}>
             ${repeat(
                 organizations,
                 ({organization_id}) => organization_id,
                 (organization, index) =>
-                    organization_button(
-                        organization,
-                        index,
-                        organization.organization_id === current_id,
-                    ),
+                    organization_button(organization, index, {
+                        is_current: organization.organization_id === current_id,
+                        organizations,
+                    }),
             )}
         </div>
         ${more_button(organizations)}
@@ -222,19 +232,33 @@ function can_go_back(active: OrganizationSnapshot | undefined): boolean {
 function organization_button(
     organization: OrganizationSnapshot,
     index: number,
-    is_current: boolean,
+    {is_current, organizations}: {is_current: boolean; organizations: OrganizationSnapshot[]},
 ): TemplateResult {
     const {organization_id, name, unread_count, connection} = organization;
     const digit = index < LAST_SHORTCUT ? index + 1 : null;
     return html`<button
         type="button"
-        class="org ${connection.type === "failed" ? "has-problem" : ""}"
-        title=${name}
+        class="org ${connection.type === "failed" ? "has-problem" : ""} ${
+            is_dragged(organization) ? "is-dragged" : ""
+        }"
+        title=${ifDefined(is_dragging() ? undefined : name)}
         aria-label=${organization_label(organization)}
         aria-current=${ifDefined(is_current ? "page" : undefined)}
         aria-keyshortcuts=${ifDefined(digit === null ? undefined : spoken_shortcut(digit))}
-        @click=${() => {
-            run(commands.activate_organization(organization_id));
+        @pointerdown=${(event: PointerEvent) => {
+            start_press(event, index, organizations);
+        }}
+        @pointermove=${(event: PointerEvent) => {
+            // There is no `pointerdown` while another button is pressed. After
+            // the menu, WebKit still thinks that of the right button.
+            if (event.button === 0 && event.buttons % 2 === 1) {
+                start_press(event, index, organizations);
+            }
+        }}
+        @click=${(event: MouseEvent) => {
+            if (!is_end_of_drag(event)) {
+                run(commands.activate_organization(organization_id));
+            }
         }}
         @keydown=${(event: KeyboardEvent) => {
             const step = step_of_key(event);
@@ -248,6 +272,9 @@ function organization_button(
         }}
         @contextmenu=${(event: MouseEvent) => {
             event.preventDefault();
+            if (is_dragging()) {
+                return;
+            }
             run(commands.open_organization_menu(organization_id, menu_position(event)));
         }}
     >
