@@ -4,13 +4,13 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use thiserror::Error;
 use url::Url;
 
 use crate::{
     EffectiveSettings, ElectronImport, EnterpriseConfig, ImportRecord, JsonFile, JsonFileError,
-    OrganizationId, SavedOrganizations, SavedSettings, ServerInfo,
+    OrganizationId, SavedOrganizations, SavedSettings, ServerInfo, Settings,
 };
 
 /// Where the app finds its files.
@@ -55,6 +55,8 @@ pub enum StateError {
     UnknownOrganization,
     #[error("the system administrator manages this")]
     Managed,
+    #[error("the value is not valid")]
+    InvalidSetting,
     #[error("the change could not be saved: {0}")]
     NotSaved(#[from] SaveError),
 }
@@ -197,6 +199,30 @@ impl State {
                 organizations.set_icon_url(organization_id, url);
             }
         }
+    }
+
+    /// Changes one setting, by its name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such setting, the value isn't valid for
+    /// it, an administrator set it, or it can't be saved.
+    pub fn change_setting(&mut self, name: &str, value: Value) -> Result<(), StateError> {
+        if !Settings::NAMES.contains(&name) {
+            return Err(StateError::InvalidSetting);
+        }
+        if self.settings().locked.contains(&name) {
+            return Err(StateError::Managed);
+        }
+        let mut settings = self.settings.clone();
+        if !settings
+            .settings
+            .apply(&Map::from_iter([(name.to_owned(), value)]))
+            .is_empty()
+        {
+            return Err(StateError::InvalidSetting);
+        }
+        self.save_settings(settings)
     }
 
     /// Saves a change that the user asked for. If that fails, nothing changes,
@@ -354,11 +380,11 @@ fn log_error(result: Result<(), JsonFileError>) {
 mod tests {
     use std::fs;
 
-    use serde_json::{Value, json};
+    use serde_json::json;
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{ServerUrl, Settings};
+    use crate::ServerUrl;
 
     struct Fixture {
         folder: TempDir,
@@ -640,6 +666,50 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_is_changed_and_saved() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+
+        state.change_setting("mute_sounds", json!(true)).unwrap();
+
+        assert!(state.settings().settings.mute_sounds);
+        assert!(fixture.load().settings().settings.mute_sounds);
+    }
+
+    #[test]
+    fn an_invalid_setting_is_refused() {
+        let mut state = Fixture::new().load();
+
+        for (name, value) in [
+            ("mute_sounds", json!("yes")),
+            ("mute_everything", json!(true)),
+        ] {
+            assert_eq!(
+                state.change_setting(name, value),
+                Err(StateError::InvalidSetting)
+            );
+        }
+        assert_eq!(state.settings().settings, Settings::default());
+    }
+
+    #[test]
+    fn an_administrators_setting_cannot_be_changed() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "config/settings.json",
+            &json!({"update_automatically": true}),
+        );
+        fixture.write("global_config.json", &json!({"autoUpdate": false}));
+        let mut state = fixture.load();
+
+        assert!(!state.settings().settings.update_automatically);
+        assert_eq!(
+            state.change_setting("update_automatically", json!(true)),
+            Err(StateError::Managed)
+        );
+    }
+
+    #[test]
     fn a_change_that_cannot_be_saved_is_undone() {
         let fixture = Fixture::new();
         let mut state = fixture.load();
@@ -654,6 +724,31 @@ mod tests {
             state.remove_organization(organization_id),
             Err(SaveError::Failed.into())
         );
+        assert_eq!(
+            state.change_setting("do_not_disturb", json!(true)),
+            Err(SaveError::Failed.into())
+        );
         assert_eq!(names(&state), ["a.test"]);
+        assert!(!state.settings().settings.do_not_disturb);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_user_learns_which_folder_the_app_may_not_write_to() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        state.add_organization(info("a.test")).unwrap();
+        let folder = &fixture.folders.config;
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o500)).unwrap();
+        // Permissions don't stop the root user, whom containers often have.
+        if fs::write(folder.join("test"), "").is_ok() {
+            return;
+        }
+
+        let result = state.change_setting("do_not_disturb", json!(true));
+
+        assert_eq!(result, Err(SaveError::NotAllowed(folder.clone()).into()));
     }
 }
