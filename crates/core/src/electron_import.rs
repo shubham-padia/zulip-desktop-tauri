@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::{
     JsonFile, JsonFileError, SavedOrganizations, ServerInfo, ServerUrl, Settings,
     server_info::{read_name, read_text},
-    settings::ELECTRON_NAMES,
+    settings::{ELECTRON_NAMES, read_electron_settings},
 };
 
 /// What zulip-desktop saves with the settings, but isn't one.
@@ -121,6 +121,11 @@ impl ElectronImport {
             && let Some(Value::Object(previous)) = saved.remove("dndPreviousSettings")
         {
             saved.extend(previous);
+        }
+        read_electron_settings(&mut saved);
+        // This was the default, so it doesn't tell who chose English.
+        if saved.get("appLanguage") == Some(&json!("en")) {
+            saved.remove("appLanguage");
         }
 
         let settings = ELECTRON_NAMES
@@ -352,6 +357,22 @@ mod tests {
                 "show_tray_icon is not valid",
             ]
         );
+    }
+
+    #[test]
+    fn the_language_gets_its_usual_code() {
+        for (saved, expected) in [
+            ("de", Some("de")),
+            ("pt_PT", Some("pt-PT")),
+            ("no", Some("nb")),
+            ("en", None),
+        ] {
+            let settings = json!({"appLanguage": saved});
+
+            let import = import(&[("config/settings.json", &settings.to_string())]);
+
+            assert_eq!(import.settings.language.as_deref(), expected);
+        }
     }
 
     #[test]

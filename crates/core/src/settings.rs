@@ -40,7 +40,8 @@ macro_rules! settings {
 
 /// zulip-desktop's names for the settings that it has too, and their names
 /// here.
-pub(crate) const ELECTRON_NAMES: [(&str, &str); 15] = [
+pub(crate) const ELECTRON_NAMES: [(&str, &str); 16] = [
+    ("appLanguage", "language"),
     ("autoHideMenubar", "hide_menu_bar"),
     ("autoUpdate", "update_automatically"),
     ("badgeOption", "show_unread_badge"),
@@ -57,6 +58,16 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 15] = [
     ("startMinimized", "start_minimized"),
     ("trayIcon", "show_tray_icon"),
 ];
+
+/// Changes zulip-desktop's settings to fit ours, but keeps its names.
+pub(crate) fn read_electron_settings(values: &mut Map<String, Value>) {
+    if let Some(Value::String(language)) = values.get_mut("appLanguage") {
+        *language = match language.as_str() {
+            "no" => "nb".to_owned(),
+            other => other.replace('_', "-"),
+        };
+    }
+}
 
 /// The colors of the app's own page. Each organization has a setting of its own.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, TS)]
