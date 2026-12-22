@@ -12,11 +12,12 @@ import {redraw} from "../redraw.ts";
 
 import {general_section} from "./general.ts";
 import {settings_icon} from "./icons.ts";
+import {organizations_section} from "./organizations.ts";
 import type {Group, Section} from "./rows.ts";
 import {settings_state, show_section} from "./state.ts";
 
 function all_sections(snapshot: Snapshot): Section[] {
-    return [general_section(snapshot.settings)];
+    return [general_section(snapshot.settings), organizations_section(snapshot)];
 }
 
 export function settings_page(snapshot: Snapshot): TemplateResult {
@@ -56,7 +57,7 @@ function navigation(sections: Section[], current: Section): TemplateResult {
                 ${settings_icon("arrow-left")}</button
             ><span>${$t({defaultMessage: "App settings"})}</span>
         </h1>
-        <ul>
+        <ul @keydown=${move_between_sections}>
             ${sections.map(
                 ({section_id, name, icon_name}) =>
                     html`<li>
@@ -77,6 +78,17 @@ function navigation(sections: Section[], current: Section): TemplateResult {
             )}
         </ul>
     </nav>`;
+}
+
+function move_between_sections(event: KeyboardEvent): void {
+    const {key, target} = event;
+    if ((key !== "ArrowUp" && key !== "ArrowDown") || !(target instanceof Element)) {
+        return;
+    }
+    event.preventDefault();
+    const item = target.closest("li");
+    const next = key === "ArrowUp" ? item?.previousElementSibling : item?.nextElementSibling;
+    next?.querySelector("button")?.focus();
 }
 
 function section_content({groups}: Section): TemplateResult {
