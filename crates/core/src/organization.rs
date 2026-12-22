@@ -200,13 +200,17 @@ impl OrganizationList {
         })
     }
 
-    /// Notes that an organization can also be reached at this address.
-    pub(crate) fn add_earlier_url(&mut self, organization_id: OrganizationId, url: ServerUrl) {
-        self.edit(organization_id, |organization| {
-            if !organization.is_known_as(&url) {
-                organization.earlier_urls.push(url);
+    /// Notes that the server at an address can also be reached at another one.
+    pub(crate) fn add_earlier_url(&mut self, url: &ServerUrl, earlier_url: &ServerUrl) {
+        let Some(server) = self.with_url(url).cloned() else {
+            return;
+        };
+        // One of the accounts can still have an older address.
+        for organization in &mut self.0 {
+            if organization.has_same_server(&server) && !organization.is_known_as(earlier_url) {
+                organization.earlier_urls.push(earlier_url.clone());
             }
-        });
+        }
     }
 
     pub fn rename(&mut self, organization_id: OrganizationId, name: &str) -> bool {

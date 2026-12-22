@@ -607,22 +607,29 @@ impl State {
     /// other address, as in `may_relocate`.
     ///
     /// This is only so while the app knows nothing else about it and the user
-    /// isn't logged in there, because removing it deletes its data.
+    /// isn't logged in there, because removing it deletes its data. And if both
+    /// have an address in common, it is another account that the user added.
     #[must_use]
     pub fn is_repeated_preset(&self, organization_id: OrganizationId, url: &ServerUrl) -> bool {
         let Some(organization) = self.organizations().get(organization_id) else {
             return false;
         };
-        let existing = self.organizations().with_url(url);
+        let mut existing = self
+            .organizations()
+            .iter()
+            .filter(|existing| existing.url == *url)
+            .peekable();
         organization.zulip_version.is_none()
             && self.is_preset(organization)
             && !self.page(organization_id).is_in_use()
             && !loses_encryption(organization.url.as_url(), url.as_url())
-            && existing.is_some_and(|existing| existing.organization_id != organization_id)
+            && existing.peek().is_some()
+            && existing.all(|existing| !existing.has_same_server(organization))
     }
 
     /// Removes an organization that is here a second time. The other one belongs
-    /// to the administrator from then on.
+    /// to the administrator from then on, with every account that the user has
+    /// there.
     ///
     /// Returns whether this was possible. See `is_repeated_preset`.
     pub fn remove_repeated_preset(
@@ -634,21 +641,16 @@ impl State {
             return false;
         }
         let mut saved = self.saved.clone();
-        let (Some(repeated), Some(existing_id)) = (
-            saved.organizations.remove(organization_id),
-            saved
-                .organizations
-                .with_url(url)
-                .map(|existing| existing.organization_id),
-        ) else {
+        let Some(repeated) = saved.organizations.remove(organization_id) else {
             return false;
         };
-        saved
-            .organizations
-            .add_earlier_url(existing_id, repeated.url);
+        saved.organizations.add_earlier_url(url, &repeated.url);
         saved.removed_organization_ids.push(organization_id);
         if saved.active_organization_id == Some(organization_id) {
-            saved.active_organization_id = Some(existing_id);
+            saved.active_organization_id = saved
+                .organizations
+                .with_url(url)
+                .map(|existing| existing.organization_id);
         }
         self.keep_organizations(saved);
         self.unread_counts.remove(organization_id);
@@ -1456,13 +1458,15 @@ mod tests {
     #[test]
     fn an_administrator_can_choose_an_organization_that_the_user_has() {
         let fixture = Fixture::new();
-        let ids = add(&mut fixture.load(), &["chat.test", "b.test"]);
+        let mut state = fixture.load();
+        let mut ids = add(&mut state, &["chat.test", "b.test"]);
+        ids.push(add_account(&mut state, ids[0]));
         fixture.write(
             "global_config.json",
             &json!({"presetOrganizations": ["alias.test"]}),
         );
         let mut state = fixture.load();
-        let preset_id = state.organizations().id_at(2).unwrap();
+        let preset_id = state.organizations().id_at(3).unwrap();
         state.activate_organization(preset_id).unwrap();
 
         for (organization_id, address) in [
@@ -1483,7 +1487,51 @@ mod tests {
             assert_eq!(state.organizations().ids(), ids);
             assert_eq!(state.active_organization_id(), Some(ids[0]));
             assert_eq!(state.removed_organization_ids(), [preset_id]);
-            assert!(state.is_preset(state.organizations().get(ids[0]).unwrap()));
+            for organization_id in [ids[0], ids[2]] {
+                assert!(state.is_preset(state.organizations().get(organization_id).unwrap()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_second_account_of_an_administrator_stays() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "global_config.json",
+            &json!({"presetOrganizations": ["chat.test"]}),
+        );
+        let mut state = fixture.load();
+        let first = state.organizations().id_at(0).unwrap();
+        let second = add_account(&mut state, first);
+
+        // The app knows nothing about the server yet.
+        for organization_id in [first, second] {
+            assert!(!state.remove_repeated_preset(organization_id, &info("chat.test").url));
+        }
+
+        assert!(state.relocate_organization(first, info("moved.test")));
+        assert!(!state.remove_repeated_preset(second, &info("moved.test").url));
+        assert_eq!(state.organizations().ids(), [first, second]);
+    }
+
+    #[test]
+    fn an_administrator_can_choose_a_server_that_one_account_has_followed() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let first = add(&mut state, &["a.test"])[0];
+        let second = add_account(&mut state, first);
+        assert!(state.relocate_organization(first, info("moved.test")));
+        fixture.write(
+            "global_config.json",
+            &json!({"presetOrganizations": ["alias.test"]}),
+        );
+        let mut state = fixture.load();
+        let preset_id = state.organizations().id_at(2).unwrap();
+
+        assert!(state.remove_repeated_preset(preset_id, &info("moved.test").url));
+
+        for organization_id in [first, second] {
+            assert!(state.is_preset(state.organizations().get(organization_id).unwrap()));
         }
     }
 
