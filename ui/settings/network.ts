@@ -286,6 +286,7 @@ function field_row(
         control: html`<input
             class="field"
             type="text"
+            dir="ltr"
             id=${id}
             placeholder=${placeholder}
             autocomplete="off"

@@ -15,6 +15,9 @@ let intl_with_elements = createIntl<TemplateResult>({locale: "en"});
 type Message = MessageDescriptor & {defaultMessage: string};
 type Values = Record<string, string | number>;
 
+// Not every web view can tell the direction of a language.
+const RIGHT_TO_LEFT = new Set(["ar", "bqi", "ckb", "dv", "fa", "he", "ps", "sd", "ug", "ur", "yi"]);
+
 const START_OF_VALUE = "\u{2068}";
 const END_OF_VALUE = "\u{2069}";
 
@@ -33,6 +36,8 @@ export function set_translation({locale, messages}: Translation): void {
     intl = createIntl(config);
     intl_with_elements = createIntl<TemplateResult>(config);
     document.documentElement.lang = locale;
+    const is_right_to_left = RIGHT_TO_LEFT.has(new Intl.Locale(locale).language);
+    document.documentElement.dir = is_right_to_left ? "rtl" : "ltr";
 }
 
 // Tag every string that a user can see with this. A tool collects the tagged
