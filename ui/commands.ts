@@ -141,3 +141,16 @@ export async function restart(): Promise<void> {
 export async function place_page(insets: PageInsets | null): Promise<void> {
     await invoke("place_page", {insets});
 }
+
+// The snapshot's `update` says how the check goes.
+export async function check_for_updates(): Promise<void> {
+    await invoke("check_for_updates");
+}
+
+export async function download_update(): Promise<void> {
+    await invoke("download_update");
+}
+
+export async function restart_to_update(): Promise<void> {
+    await invoke("restart_to_update");
+}

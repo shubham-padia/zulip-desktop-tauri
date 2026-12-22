@@ -231,6 +231,19 @@ pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
     }
 }
 
+/// Leaves every page, before the app quits. The web app saves a draft only once
+/// in a while, but also when the user leaves it.
+pub(crate) fn unload_all(app: &AppHandle) {
+    let organization_ids = app
+        .state::<AppState>()
+        .read(|state| state.organizations().ids());
+    for organization_id in organization_ids {
+        if let Err(error) = run_script(app, organization_id, "location.replace(\"about:blank\")") {
+            log::error!("Could not leave the page of an organization: {error}");
+        }
+    }
+}
+
 /// Loads the web app again after a problem.
 pub(crate) fn load(app: &AppHandle, organization_id: OrganizationId) {
     let url = app.state::<AppState>().read(|state| {

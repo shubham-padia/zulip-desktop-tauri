@@ -20,6 +20,7 @@ mod disconnect;
 mod downloads;
 mod i18n;
 mod idle;
+mod installation;
 #[cfg(target_os = "macos")]
 mod keep_awake;
 mod links;
@@ -41,16 +42,17 @@ mod start_at_login;
 mod temporary;
 mod tray;
 mod unsaved;
+mod updates;
 mod window_place;
 mod zoom;
 
 use std::{env, error::Error};
 
 use log::LevelFilter;
-use tauri::{App, AppHandle, Context, Manager, plugin::TauriPlugin};
+use tauri::{App, AppHandle, Context, Manager, RunEvent, plugin::TauriPlugin};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
-use zulip_desktop_core::{JsonFileError, ServerClient, State};
+use zulip_desktop_core::{AppInfo, JsonFileError, ServerClient, State};
 
 use crate::{
     app_state::AppState,
@@ -109,10 +111,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::activate_organization,
             commands::add_organization,
             commands::change_setting,
+            commands::check_for_updates,
             commands::choose_custom_css_file,
             commands::choose_downloads_folder,
             commands::disconnect_organization,
             commands::dismiss_unsaved_change,
+            commands::download_update,
             commands::find_downloads_folder,
             commands::find_organization,
             commands::get_translation,
@@ -126,6 +130,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::reload_page,
             commands::reset_app,
             commands::restart,
+            commands::restart_to_update,
             commands::retry_connection,
             commands::retry_unsaved_change,
             commands::save_logs,
@@ -147,16 +152,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         .activate_ignoring_other_apps(takes_focus)
         .enable_macos_default_menu(false)
         .on_web_content_process_terminate(recover);
-    let app = builder.build(context)?;
-    #[cfg(target_os = "macos")]
-    app.run(|app, event| {
+    // This plugin can't start without its configuration.
+    let builder = if updates::is_configured(context.config()) {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    };
+    builder.build(context)?.run(|app, event| match event {
+        RunEvent::ExitRequested { code, .. } => updates::exit_requested(app, code),
+        RunEvent::Exit => updates::install(app),
         // The user clicked the icon in the Dock.
-        if let tauri::RunEvent::Reopen { .. } = event {
-            shell::show(app);
-        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => shell::show(app),
+        _ => {}
     });
-    #[cfg(not(target_os = "macos"))]
-    app.run(|_, _| {});
     Ok(())
 }
 
@@ -178,7 +187,11 @@ fn context() -> Context {
 fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     let reset_result = reset::finish(app.handle());
     let folders = app_state::folders(app, arguments.profile.is_some())?;
-    let state = match State::load(&folders) {
+    let app_info = AppInfo {
+        version: app.package_info().version.to_string(),
+        updated_by_package_manager: installation::is_left_to_package_manager(app.config()),
+    };
+    let state = match State::load(&folders, app_info) {
         Ok(state) => state,
         Err(error) => {
             stop(app.handle(), &error);
@@ -250,6 +263,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     idle::watch(app.handle());
     #[cfg(target_os = "macos")]
     keep_awake::start(app.handle());
+    updates::start(app.handle());
     Ok(())
 }
 

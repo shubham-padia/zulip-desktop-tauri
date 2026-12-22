@@ -4,12 +4,13 @@ import type { OrganizationId } from "./OrganizationId.ts";
 import type { OrganizationSnapshot } from "./OrganizationSnapshot.ts";
 import type { ProxyProblem } from "./ProxyProblem.ts";
 import type { SaveError } from "./SaveError.ts";
+import type { UpdateStatus } from "./UpdateStatus.ts";
 import type { View } from "./View.ts";
 
 /**
  * What the app's own page needs in order to draw itself.
  */
-export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, settings: EffectiveSettings, 
+export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, settings: EffectiveSettings, app_version: string, updated_by_package_manager: boolean, update: UpdateStatus, 
 /**
  * What the app can't do with the proxy in `settings`.
  */
