@@ -561,7 +561,8 @@ impl State {
     /// up with a wrong one.
     ///
     /// It follows each server only once until it stops. Two addresses could name
-    /// each other.
+    /// each other. And it doesn't follow a server to an address in the list,
+    /// unless the user has two accounts there and the other one moved first.
     #[must_use]
     pub fn may_relocate(&self, organization_id: OrganizationId, url: &ServerUrl) -> bool {
         let Some(organization) = self.organizations().get(organization_id) else {
@@ -569,7 +570,12 @@ impl State {
         };
         !self.relocated.contains(&organization_id)
             && !loses_encryption(organization.url.as_url(), url.as_url())
-            && self.organizations().with_url(url).is_none()
+            && organization.url != *url
+            && self
+                .organizations()
+                .iter()
+                .filter(|other| other.url == *url)
+                .all(|other| other.has_same_server(organization))
     }
 
     /// Follows the server of an organization to its new address. Everything
@@ -1297,6 +1303,17 @@ mod tests {
             .collect()
     }
 
+    /// Adds another account on the server of an organization.
+    fn add_account(state: &mut State, organization_id: OrganizationId) -> OrganizationId {
+        let mut saved = state.saved.clone();
+        let mut organization = saved.organizations.get(organization_id).unwrap().clone();
+        organization.organization_id = OrganizationId::generate();
+        let organization_id = organization.organization_id;
+        saved.organizations.push(organization).unwrap();
+        state.save_organizations(saved).unwrap();
+        organization_id
+    }
+
     #[test]
     fn a_new_organization_is_active_and_saved() {
         let fixture = Fixture::new();
@@ -1411,6 +1428,29 @@ mod tests {
         let mut state = fixture.load();
         assert!(state.relocate_organization(ids[0], info("a.test")));
         assert!(!state.relocate_organization(ids[0], info("c.test")));
+    }
+
+    #[test]
+    fn two_accounts_follow_their_server() {
+        let mut state = Fixture::new().load();
+        let [first, unrelated] = add(&mut state, &["a.test", "b.test"])[..] else {
+            panic!("there are two organizations");
+        };
+        let second = add_account(&mut state, first);
+
+        assert!(state.relocate_organization(second, info("moved.test")));
+        let [one, other] =
+            [first, second].map(|organization_id| state.organizations().get(organization_id));
+        assert!(one.unwrap().has_same_server(other.unwrap()));
+        assert!(other.unwrap().has_same_server(one.unwrap()));
+        assert!(!state.relocate_organization(unrelated, info("moved.test")));
+        assert!(!state.relocate_organization(first, info("b.test")));
+        assert!(state.relocate_organization(first, info("moved.test")));
+
+        for organization_id in [first, second] {
+            let organization = state.organizations().get(organization_id).unwrap();
+            assert_eq!(organization.url, info("moved.test").url);
+        }
     }
 
     #[test]
