@@ -172,6 +172,30 @@ test("only a problem that a proxy could solve offers the network settings", () =
     expect(() => button("Network settings")).toThrow();
 });
 
+test("with a damaged file of the administrator, the user can only start again", () => {
+    show_problem("unusable_enterprise_config");
+    expect(text("h1")).toBe("Can't use your administrator's settings");
+    expect(text("main p")).toContain("global_config.json is damaged");
+    expect(() => button("Network settings")).toThrow();
+
+    button("Restart Zulip").click();
+    expect(commands.restart).toHaveBeenCalledOnce();
+});
+
+test("nobody is asked to change a proxy that their administrator chose", () => {
+    const snapshot = example_snapshot({
+        ...a,
+        connection: {type: "failed", problem: "proxy_unsupported", next_attempt: null},
+    });
+    shell.show(snapshot);
+    expect(text("main p")).toContain("Change them");
+
+    shell.show({...snapshot, settings: {...snapshot.settings, locked: ["proxy_mode"]}});
+    expect(text("main p")).toBe(
+        "This system can't follow what your administrator chose, so Zulip didn't connect.",
+    );
+});
+
 test("a proxy that the app can't use leads to the network settings", () => {
     const snapshot = example_snapshot({
         ...a,

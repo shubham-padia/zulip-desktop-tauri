@@ -40,6 +40,11 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
                 description: $t({defaultMessage: "proxy problem"}),
                 title: $t({defaultMessage: "Proxy problem"}),
             };
+        case "unusable_enterprise_config":
+            return {
+                description: $t({defaultMessage: "can't connect"}),
+                title: $t({defaultMessage: "Can't connect"}),
+            };
         default:
             return {
                 description: $t({defaultMessage: "certificate problem"}),

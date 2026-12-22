@@ -11,9 +11,13 @@ type CommandError = FindOrganizationError | StateError;
 // A command can only reject with these, or with a message from Tauri itself.
 export function is_command_error(error: unknown): error is CommandError {
     if (typeof error === "string") {
-        return ["invalid_address", "proxy_unsupported", "unknown_organization", "managed"].includes(
-            error,
-        );
+        return [
+            "invalid_address",
+            "proxy_unsupported",
+            "unusable_enterprise_config",
+            "unknown_organization",
+            "managed",
+        ].includes(error);
     }
     return (
         typeof error === "object" &&
@@ -39,4 +43,11 @@ export function save_error_text(error: SaveError): string {
               },
               {folder: error.not_allowed},
           );
+}
+
+export function unusable_enterprise_config_text(): string {
+    return $t({
+        defaultMessage:
+            "The file global_config.json is damaged, so Zulip didn't connect. Ask your administrator to repair it, and then restart Zulip.",
+    });
 }

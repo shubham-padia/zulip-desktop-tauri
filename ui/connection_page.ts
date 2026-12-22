@@ -12,12 +12,13 @@ import type {Snapshot} from "../generated/Snapshot.ts";
 import {open_settings, run} from "./actions.ts";
 import * as commands from "./commands.ts";
 import {certificate_reason} from "./connection.ts";
+import {unusable_enterprise_config_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {icon} from "./icons.ts";
 import {display_url, organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
-type PageProblem = Exclude<ConnectionProblem, "proxy_unsupported">;
+type PageProblem = Exclude<ConnectionProblem, "proxy_unsupported" | "unusable_enterprise_config">;
 
 type Explanation = {
     title: string;
@@ -166,10 +167,25 @@ function prevents_connections(problem: ProxyProblem): boolean {
     }
 }
 
+// Only the administrator can repair the file, and the app reads it only when it
+// starts.
+export function unusable_enterprise_config_page(
+    organization: OrganizationSnapshot,
+): TemplateResult {
+    return html`<main tabindex="-1" class="page">
+        ${page_header(organization)}
+        <div class="card">
+            <h1>${$t({defaultMessage: "Can't use your administrator's settings"})}</h1>
+            <p>${unusable_enterprise_config_text()}</p>
+            <div class="buttons">${restart_button()}</div>
+        </div>
+    </main>`;
+}
+
 // The app connects to nothing until it starts with a proxy that it can use.
 export function proxy_problem_page(
     organization: OrganizationSnapshot,
-    {needs_restart, proxy_problem}: Snapshot,
+    {needs_restart, proxy_problem, settings}: Snapshot,
 ): TemplateResult {
     const is_solved =
         needs_restart && (proxy_problem === null || !prevents_connections(proxy_problem));
@@ -187,26 +203,21 @@ export function proxy_problem_page(
                           </p>`
                     : html`<h1>${$t({defaultMessage: "Can't use your proxy settings"})}</h1>
                           <p>
-                              ${$t({
-                                  defaultMessage:
-                                      "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
-                              })}
+                              ${
+                                  settings.locked.includes("proxy_mode")
+                                      ? $t({
+                                            defaultMessage:
+                                                "This system can't follow what your administrator chose, so Zulip didn't connect.",
+                                        })
+                                      : $t({
+                                            defaultMessage:
+                                                "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
+                                        })
+                              }
                           </p>`
             }
             <div class="buttons">
-                ${
-                    is_solved
-                        ? html`<button
-                              type="button"
-                              class="button is-primary"
-                              @click=${() => {
-                                  run(commands.restart());
-                              }}
-                          >
-                              ${$t({defaultMessage: "Restart Zulip"})}
-                          </button>`
-                        : nothing
-                }${network_settings_button({is_primary: !is_solved})}
+                ${is_solved ? restart_button() : nothing}${network_settings_button({is_primary: !is_solved})}
             </div>
         </div>
     </main>`;
@@ -219,6 +230,18 @@ function page_header(organization: OrganizationSnapshot): TemplateResult {
         ${organization_icon(organization)}<b dir="auto">${organization.name}</b
         ><span class="address" dir="ltr">${display_url(organization.url)}</span>
     </header>`;
+}
+
+function restart_button(): TemplateResult {
+    return html`<button
+        type="button"
+        class="button is-primary"
+        @click=${() => {
+            run(commands.restart());
+        }}
+    >
+        ${$t({defaultMessage: "Restart Zulip"})}
+    </button>`;
 }
 
 function network_settings_button({is_primary}: {is_primary: boolean}): TemplateResult {
