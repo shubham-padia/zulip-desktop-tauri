@@ -11,7 +11,7 @@ A desktop shell for the Zulip web app, built on Tauri. Each organization's
 Zulip server sends its own web app, which does all the messaging. This
 app adds what a browser tab can't: several organizations in one window,
 native notifications, a tray icon and unread badges, downloads,
-auto-update and settings. Not all of this is written yet.
+auto-update and settings.
 
 Don't rebuild a web app feature here. If the web app needs something new
 from the desktop, extend `window.electron_bridge` in both repositories.
@@ -68,7 +68,8 @@ The source of truth is the zulip/zulip repository.
   change it, but `node tools/extract-strings.ts` updates `en.json`.
 - `tools/`: scripts for development.
 
-Put new logic in `crates/core/` unless it needs Tauri.
+Put new logic in `crates/core/` unless it needs Tauri. To learn how the parts
+work together, read `docs/architecture.md`.
 
 ## Architecture rules
 
