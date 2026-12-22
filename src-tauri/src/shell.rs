@@ -4,13 +4,14 @@ use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window, WindowEvent,
     utils::config::BackgroundThrottlingPolicy, webview::WebviewBuilder, window::WindowBuilder,
 };
+use zulip_desktop_core::State;
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
 #[cfg(not(windows))]
 use {std::time::Duration, tauri::async_runtime, tokio::time};
 
-use crate::{arguments::Arguments, pages};
+use crate::{app_state::AppState, arguments::Arguments, pages};
 
 const WINDOW_LABEL: &str = "main";
 pub(crate) const WEBVIEW_LABEL: &str = "shell";
@@ -23,7 +24,7 @@ const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
 /// the page of each organization, so that they can be placed side by side.
 pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
-        .title("Zulip")
+        .title(app.state::<AppState>().read(State::title))
         .inner_size(DEFAULT_SIZE.width, DEFAULT_SIZE.height)
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
         .visible(!arguments.is_hidden)
@@ -112,6 +113,15 @@ pub(crate) fn recover(app: &AppHandle) {
             log::error!("Could not load the shell again: {error}");
         }
     });
+}
+
+/// Shows the state in the parts of the window that the system draws.
+pub(crate) fn update(app: &AppHandle) {
+    let Some(window) = window(app) else { return };
+    let title = app.state::<AppState>().read(State::title);
+    if let Err(error) = window.set_title(&title) {
+        log::error!("Could not change the title of the window: {error}");
+    }
 }
 
 pub(crate) fn window(app: &AppHandle) -> Option<Window> {
