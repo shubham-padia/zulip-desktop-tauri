@@ -21,6 +21,21 @@ pub(crate) fn report(app: &AppHandle, title: String, text: String) {
         .show(|_| {});
 }
 
+/// Shows an error while there is no app yet that could show it.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn show_without_app(text: &str) {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Zulip")
+        .set_description(text)
+        .show();
+}
+
+/// GTK can't show a dialog so early. `main` returns the error, which then goes
+/// to the log of the system.
+#[cfg(target_os = "linux")]
+pub(crate) const fn show_without_app(_text: &str) {}
+
 /// Shows an error, and waits until the user has seen it.
 ///
 /// This is not a notification, because the user can have turned those off.
