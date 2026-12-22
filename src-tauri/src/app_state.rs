@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State};
 
-use crate::{badge, i18n, pages, platform, shell, sounds};
+use crate::{badge, i18n, pages, platform, shell, sounds, tray};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -82,6 +82,9 @@ pub(crate) fn show_outside_window(app: &AppHandle) {
             if let Err(error) = badge::update(&app) {
                 log::error!("Could not update the badge: {error}");
             }
+            if let Err(error) = tray::update(&app) {
+                log::error!("Could not update the tray icon: {error}");
+            }
         }
     };
     // Changes on several threads are shown in turn here, so that the last one
@@ -111,7 +114,6 @@ impl<T: PartialEq> Shown<T> {
     }
 
     /// Makes the next update happen even without a change.
-    #[cfg(windows)]
     pub(crate) fn forget(&self) {
         *lock(&self.0) = None;
     }

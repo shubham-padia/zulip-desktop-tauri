@@ -28,6 +28,7 @@ mod pages;
 mod platform;
 mod shell;
 mod sounds;
+mod tray;
 mod unsaved;
 mod window_place;
 
@@ -51,6 +52,7 @@ use crate::{
     login::Logins,
     notifications::PageNotifications,
     pages::PageLayout,
+    tray::Tray,
     unsaved::UnsavedChange,
     window_place::SavedPlace,
 };
@@ -155,6 +157,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
     app.manage(PageLayout::default());
+    app.manage(Tray::default());
     app.manage(Badge::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());

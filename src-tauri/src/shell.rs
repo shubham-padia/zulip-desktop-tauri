@@ -286,6 +286,19 @@ pub(crate) fn hide(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Shows the window, or hides it if the user can see it.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn toggle(app: &AppHandle) {
+    let is_visible = window(app).is_some_and(|window| {
+        window.is_visible().unwrap_or_default() && !window.is_minimized().unwrap_or_default()
+    });
+    if !is_visible {
+        show(app);
+    } else if let Err(error) = hide(app) {
+        log::error!("Could not hide the window: {error}");
+    }
+}
+
 pub(crate) fn window(app: &AppHandle) -> Option<Window> {
     app.get_window(WINDOW_LABEL)
 }
