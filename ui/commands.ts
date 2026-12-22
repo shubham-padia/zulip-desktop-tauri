@@ -2,6 +2,7 @@
 
 import {Channel, invoke} from "@tauri-apps/api/core";
 
+import type {DownloadsFolder} from "../generated/DownloadsFolder.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {PageInsets} from "../generated/PageInsets.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
@@ -78,6 +79,16 @@ export async function retry_unsaved_change(): Promise<void> {
 
 export async function dismiss_unsaved_change(): Promise<void> {
     await invoke("dismiss_unsaved_change");
+}
+
+// Asks the user for a folder. Nothing changes if they cancel.
+export async function choose_downloads_folder(): Promise<void> {
+    await invoke("choose_downloads_folder");
+}
+
+// Null if the system has no folder for downloads.
+export async function find_downloads_folder(): Promise<DownloadsFolder | null> {
+    return await invoke("find_downloads_folder");
 }
 
 export async function restart(): Promise<void> {

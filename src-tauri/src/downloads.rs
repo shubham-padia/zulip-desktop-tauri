@@ -9,22 +9,26 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde::Serialize;
+use serde_json::json;
 use tauri::{AppHandle, Manager, async_runtime, webview::DownloadEvent};
 use tauri_plugin_dialog::FileDialogBuilder;
 use tauri_plugin_opener::reveal_item_in_dir;
 use tempfile::{NamedTempFile, TempPath};
 use tokio::sync::OwnedMutexGuard;
+use ts_rs::TS;
 use zulip_desktop_core::{
-    Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, asks_where_to_save,
-    is_uploaded_file, reserve_path, safe_file_name,
+    Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, StateError,
+    asks_where_to_save, is_uploaded_file, reserve_path, safe_file_name,
 };
 
 use crate::{
-    app_state::{AppState, lock},
+    app_state::{self, AppState, lock},
     dialogs,
     i18n::{tr, tr_with},
     notifications::{self, Notification, Outcome},
     pages::PageLayout,
+    unsaved,
 };
 
 const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(3);
@@ -74,6 +78,48 @@ fn take_turn(
 ) -> Option<OwnedMutexGuard<LastRefusal>> {
     let turn = dialog_lock(app, organization_id).try_lock_owned().ok()?;
     turn.may_ask(Instant::now()).then_some(turn)
+}
+
+/// Where downloads go, for the settings page.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub(crate) struct DownloadsFolder {
+    path: PathBuf,
+    /// Whether nothing can be saved there now. Downloads then go to the
+    /// system's folder.
+    is_missing: bool,
+}
+
+/// Returns `None` if the user has no home folder, and has not chosen another
+/// one.
+pub(crate) fn find_folder(app: &AppHandle) -> Option<DownloadsFolder> {
+    let chosen = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings.downloads_folder);
+    let path = chosen.or_else(|| system_folder(app).ok())?;
+    let is_missing = !is_usable(&path);
+    Some(DownloadsFolder { path, is_missing })
+}
+
+/// Asks for another folder. Nothing changes if the user cancels.
+pub(crate) async fn choose_folder(app: &AppHandle) -> Result<(), StateError> {
+    let folder = find_folder(app);
+    let answer = dialogs::choose_path(
+        app,
+        |dialog| match folder {
+            Some(folder) => dialog.set_directory(folder.path),
+            None => dialog,
+        },
+        FileDialogBuilder::pick_folder,
+    );
+    let Some(folder) = answer.await else {
+        return Ok(());
+    };
+    unsaved::attempt(app, move |app| {
+        app_state::change(app, |state| {
+            state.change_setting("downloads_folder", json!(folder))
+        })
+    })
 }
 
 /// Handles a download in the page of an organization. Returns whether the web
