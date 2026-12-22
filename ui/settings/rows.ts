@@ -44,6 +44,111 @@ export function locked_line(id: string): TemplateResult {
     </p>`;
 }
 
+function error_line(id: string, text: string): TemplateResult {
+    return html`<p class="field-error" id=${id}>${settings_icon("circle-alert")}${text}</p>`;
+}
+
+// The ids of the lines that explain a control, for screen readers.
+export function description_ids(
+    id: string,
+    {
+        hint,
+        error,
+        is_locked,
+    }: {hint?: string | undefined; error?: string | undefined; is_locked: boolean},
+): string | undefined {
+    const ids = [
+        ...(hint === undefined ? [] : [`${id}-hint`]),
+        ...(error === undefined ? [] : [`${id}-error`]),
+        ...(is_locked ? [`${id}-lock`] : []),
+    ];
+    return ids.length === 0 ? undefined : ids.join(" ");
+}
+
+// A setting with its name above the control.
+export function setting_row({
+    id,
+    label,
+    hint,
+    error,
+    is_locked = false,
+    is_off = is_locked,
+    is_field = false,
+    search_text = hint ?? "",
+    control,
+}: {
+    id: string;
+    label: string;
+    hint?: string | undefined;
+    error?: string | undefined;
+    is_locked?: boolean;
+    is_off?: boolean;
+    // Whether the control has the id. Otherwise, it consists of several.
+    is_field?: boolean;
+    search_text?: string;
+    control: TemplateResult;
+}): Row {
+    return {
+        label,
+        search_text,
+        content: html`<div class="setting ${is_off ? "is-off" : ""}">
+            ${
+                is_field
+                    ? html`<label class="label" for=${id}>${label}</label>`
+                    : html`<div class="label">${label}</div>`
+            }${hint === undefined ? nothing : html`<small id="${id}-hint">${hint}</small>`}
+            <div class="control">${control}</div>
+            ${error === undefined ? nothing : error_line(`${id}-error`, error)}${
+                is_locked ? locked_line(`${id}-lock`) : nothing
+            }
+        </div>`,
+    };
+}
+
+type Option<Value> = {value: Value; name: string};
+
+export function picker<Value extends string>({
+    id,
+    options,
+    value,
+    is_short = false,
+    is_disabled,
+    described_by,
+    on_choose,
+}: {
+    id: string;
+    options: Option<Value>[];
+    value: Value;
+    is_short?: boolean;
+    is_disabled: boolean;
+    described_by: string | undefined;
+    on_choose: (value: Value) => void;
+}): TemplateResult {
+    return html`<span class="picker ${is_short ? "is-short" : ""}"
+        ><select
+            id=${id}
+            ?disabled=${is_disabled}
+            aria-describedby=${ifDefined(described_by)}
+            @change=${({currentTarget: select}: Event) => {
+                const chosen = options.find(
+                    (option) =>
+                        select instanceof HTMLSelectElement && option.value === select.value,
+                );
+                if (chosen !== undefined) {
+                    on_choose(chosen.value);
+                }
+            }}
+        >
+            ${options.map(
+                (option) =>
+                    html`<option value=${option.value} .selected=${live(option.value === value)}>
+                        ${option.name}
+                    </option>`,
+            )}</select
+        >${settings_icon("chevron-down")}</span
+    >`;
+}
+
 export function checkbox_row(
     {settings, locked}: EffectiveSettings,
     name: BooleanSetting,
@@ -65,12 +170,7 @@ export function checkbox_row(
     const shown_hint =
         is_quiet && !is_locked ? $t({defaultMessage: "Set by Do not disturb."}) : hint;
     const is_checked = is_quiet ? value_while_do_not_disturb : settings[name];
-    const description = [
-        shown_hint === undefined ? "" : `${id}-hint`,
-        is_locked ? `${id}-lock` : "",
-    ]
-        .join(" ")
-        .trim();
+    const described_by = description_ids(id, {hint: shown_hint, is_locked});
 
     return {
         label,
@@ -83,7 +183,7 @@ export function checkbox_row(
                     .checked=${live(is_checked)}
                     ?disabled=${is_disabled}
                     aria-labelledby="${id}-label"
-                    aria-describedby=${ifDefined(description === "" ? undefined : description)}
+                    aria-describedby=${ifDefined(described_by)}
                     @change=${({currentTarget: input}: Event) => {
                         if (input instanceof HTMLInputElement) {
                             change_setting(name, input.checked);
