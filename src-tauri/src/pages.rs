@@ -12,11 +12,11 @@ use tauri::{
     webview::{NewWindowResponse, PermissionResponse, WebviewBuilder},
 };
 use ts_rs::TS;
-use zulip_desktop_core::{Organization, OrganizationId, State, may_navigate};
+use zulip_desktop_core::{Organization, OrganizationId, State};
 
 use crate::{
     app_state::{AppState, lock},
-    platform, shell,
+    links, platform, shell,
 };
 
 /// The space that the shell needs on each side of the page, in CSS pixels.
@@ -73,6 +73,7 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
         return Ok(());
     };
     let organization_id = organization.organization_id;
+    let app_for_links = app.clone();
     let builder = WebviewBuilder::<Wry>::new(
         label(organization_id),
         WebviewUrl::External(organization.url.as_url().clone()),
@@ -84,8 +85,14 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     .background_throttling(BackgroundThrottlingPolicy::Disabled)
     // This handler would keep files from reaching the page's own upload box.
     .disable_drag_drop_handler()
-    .on_navigation(may_navigate)
-    .on_new_window(|_, _| NewWindowResponse::Deny)
+    .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
+    .on_new_window({
+        let app = app.clone();
+        move |url, _| {
+            links::follow(&app, organization_id, url);
+            NewWindowResponse::Deny
+        }
+    })
     .on_permission_request(|_, _| PermissionResponse::Deny);
     // WebKitGTK has no profiles, only folders.
     #[cfg(target_os = "linux")]
@@ -98,6 +105,16 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
 
     let webview = window.add_child(builder, LogicalPosition::new(0, 0), LogicalSize::new(0, 0))?;
     webview.hide()
+}
+
+pub(crate) fn run_script(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    script: &str,
+) -> tauri::Result<()> {
+    app.get_webview(&label(organization_id))
+        .ok_or(tauri::Error::WebviewNotFound)?
+        .eval(script)
 }
 
 /// Shows the page of the active organization in its place, and hides the rest.
