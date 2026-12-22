@@ -51,8 +51,8 @@ const MINIMUM_SUPPORTED_FEATURE_LEVEL: u32 = 65;
 pub struct Organization {
     pub organization_id: OrganizationId,
     pub url: ServerUrl,
-    /// The addresses that its server had before. The administrator's file or an
-    /// import can still have one of them.
+    /// The other addresses that lead to it, such as those that its server had
+    /// before. The administrator's file or an import can still have one of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier_urls: Vec<ServerUrl>,
     pub name: String,
@@ -177,6 +177,15 @@ impl OrganizationList {
                 .earlier_urls
                 .retain(|url| *url != organization.url);
         })
+    }
+
+    /// Notes that an organization can also be reached at this address.
+    pub(crate) fn add_earlier_url(&mut self, organization_id: OrganizationId, url: ServerUrl) {
+        self.edit(organization_id, |organization| {
+            if !organization.is_known_as(&url) {
+                organization.earlier_urls.push(url);
+            }
+        });
     }
 
     pub fn rename(&mut self, organization_id: OrganizationId, name: &str) -> bool {
