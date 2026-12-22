@@ -60,8 +60,19 @@ impl From<&rustls::CertificateError> for CertificateProblem {
             E::NotValidForName | E::NotValidForNameContext { .. } => Self::WrongAddress,
             E::UnknownIssuer => Self::UnknownIssuer,
             E::Revoked => Self::Revoked,
+            E::Other(error) => certificate_problem_on_macos(&error.to_string()),
             _ => Self::Other,
         }
+    }
+}
+
+/// On macOS, rustls-platform-verifier only gives most errors as a text in the
+/// user's language, with the system's number of the error at the end.
+fn certificate_problem_on_macos(error: &str) -> CertificateProblem {
+    match error.rsplit(' ').next() {
+        Some("-67818") => CertificateProblem::Expired,
+        Some("-67819") => CertificateProblem::NotYetValid,
+        _ => CertificateProblem::Other,
     }
 }
 
@@ -151,6 +162,21 @@ mod tests {
             certificate_problem(&wrap(rustls::Error::HandshakeNotComplete)),
             None
         );
+    }
+
+    #[test]
+    fn the_errors_of_macos_are_recognized_by_their_number() {
+        for (error, problem) in [
+            (
+                "“*.example.com” certificate is expired: -67818",
+                CertificateProblem::Expired,
+            ),
+            ("Zertifikat: -67819", CertificateProblem::NotYetValid),
+            ("Something else: -67820", CertificateProblem::Other),
+            ("", CertificateProblem::Other),
+        ] {
+            assert_eq!(certificate_problem_on_macos(error), problem, "{error}");
+        }
     }
 
     /// Answers one request, and returns that request.
