@@ -113,6 +113,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::activate_organization,
             commands::add_organization,
             commands::change_setting,
+            commands::change_settings,
             commands::check_for_updates,
             commands::choose_custom_css_file,
             commands::choose_downloads_folder,

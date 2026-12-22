@@ -146,8 +146,8 @@ pub enum StateError {
     UnknownOrganization,
     #[error("the system administrator manages this")]
     Managed,
-    #[error("the value is not valid")]
-    InvalidSetting,
+    #[error("the value of {0} is not valid")]
+    InvalidSetting(String),
     #[error("the change could not be saved: {0}")]
     NotSaved(#[from] SaveError),
 }
@@ -651,19 +651,28 @@ impl State {
     /// Returns an error if there is no such setting, the value isn't valid for
     /// it, an administrator set it, or it can't be saved.
     pub fn change_setting(&mut self, name: &str, value: Value) -> Result<(), StateError> {
-        if !Settings::NAMES.contains(&name) {
-            return Err(StateError::InvalidSetting);
-        }
-        if self.settings().locked.contains(&name) {
-            return Err(StateError::Managed);
+        self.change_settings(&Map::from_iter([(name.to_owned(), value)]))
+    }
+
+    /// Changes all of these settings, or none of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if that isn't possible for one of them. See
+    /// `change_setting`.
+    pub fn change_settings(&mut self, values: &Map<String, Value>) -> Result<(), StateError> {
+        let locked = self.settings().locked;
+        for name in values.keys() {
+            if !Settings::NAMES.contains(&name.as_str()) {
+                return Err(StateError::InvalidSetting(name.clone()));
+            }
+            if locked.contains(&name.as_str()) {
+                return Err(StateError::Managed);
+            }
         }
         let mut settings = self.settings.clone();
-        if !settings
-            .settings
-            .apply(&Map::from_iter([(name.to_owned(), value)]))
-            .is_empty()
-        {
-            return Err(StateError::InvalidSetting);
+        if let Some(name) = settings.settings.apply(values).first() {
+            return Err(StateError::InvalidSetting((*name).to_owned()));
         }
         self.save_settings(settings)
     }
@@ -1499,10 +1508,33 @@ mod tests {
         ] {
             assert_eq!(
                 state.change_setting(name, value),
-                Err(StateError::InvalidSetting)
+                Err(StateError::InvalidSetting(name.to_owned()))
             );
         }
         assert_eq!(state.settings().settings, Settings::default());
+    }
+
+    #[test]
+    fn several_settings_are_changed_together_or_not_at_all() {
+        let fixture = Fixture::new();
+        let change =
+            |state: &mut State, values: Value| state.change_settings(values.as_object().unwrap());
+        let mut state = fixture.load();
+        let pac = json!({"proxy_mode": "manual", "proxy_pac_url": "https://a.test/proxy.pac"});
+        change(&mut state, pac).unwrap();
+        let saved = state.settings().settings;
+
+        let result = change(
+            &mut state,
+            json!({"proxy_pac_url": null, "proxy_rules": "a b"}),
+        );
+
+        assert_eq!(
+            result,
+            Err(StateError::InvalidSetting("proxy_rules".to_owned()))
+        );
+        assert_eq!(state.settings().settings, saved);
+        assert_eq!(fixture.load().settings().settings, saved);
     }
 
     #[test]
@@ -1520,6 +1552,12 @@ mod tests {
             state.change_setting("update_automatically", json!(true)),
             Err(StateError::Managed)
         );
+        let both = json!({"mute_sounds": true, "update_automatically": true});
+        assert_eq!(
+            state.change_settings(both.as_object().unwrap()),
+            Err(StateError::Managed)
+        );
+        assert!(!state.settings().settings.mute_sounds);
     }
 
     #[test]

@@ -297,11 +297,13 @@ function explain(error: unknown): Problem {
         if ("not_saved" in error) {
             return {text: save_error_text(error.not_saved)};
         }
-        // If that organization is gone meanwhile, the user can add it now.
-        return {
-            text: $t({defaultMessage: "Something went wrong. Try again."}),
-            organization_id: error.already_added,
-        };
+        if ("already_added" in error) {
+            // If that organization is gone meanwhile, the user can add it now.
+            return {
+                text: $t({defaultMessage: "Something went wrong. Try again."}),
+                organization_id: error.already_added,
+            };
+        }
     }
     if (error === "proxy_unsupported") {
         return {
