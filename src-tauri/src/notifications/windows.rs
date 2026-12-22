@@ -1,5 +1,7 @@
+use std::path::{Path, PathBuf};
+
 use tauri::{AppHandle, async_runtime};
-use tauri_winrt_notification::{Sound, Toast, ToastDismissalReason};
+use tauri_winrt_notification::{IconCrop, Sound, Toast, ToastDismissalReason};
 use tokio::sync::mpsc;
 
 use super::{Appearance, NativeResult, Notification, Outcome};
@@ -7,15 +9,22 @@ use super::{Appearance, NativeResult, Notification, Outcome};
 pub(super) async fn show(
     app: &AppHandle,
     notification: Notification,
+    picture: Option<&Path>,
     appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
     let (clicked, mut outcomes) = mpsc::unbounded_channel();
     let dismissed = clicked.clone();
     let app_id = app.config().identifier.clone();
+    let picture = picture.map(PathBuf::from);
     async_runtime::spawn_blocking(move || {
         // Windows shows nothing for an app that isn't installed.
-        Toast::new(&app_id)
+        let toast = Toast::new(&app_id);
+        let toast = match &picture {
+            Some(picture) => toast.icon(picture, IconCrop::Square, ""),
+            None => toast,
+        };
+        toast
             .title(&notification.title)
             .text1(&notification.body)
             .sound(appearance.has_sound.then_some(Sound::Default))

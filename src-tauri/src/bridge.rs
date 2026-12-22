@@ -29,7 +29,7 @@ use zulip_desktop_core::{
 use crate::{
     app_state::{self, AppState, lock},
     attention, idle, login, menu,
-    notifications::{self, Notification, PageNotifications, Topic},
+    notifications::{self, Notification, PageNotifications, Picture, Topic},
     pages, sounds,
 };
 
@@ -307,6 +307,7 @@ pub(crate) fn show_notification(
     number: u32,
     title: String,
     body: String,
+    picture: Option<Vec<u8>>,
 ) -> Result<(), BridgeError> {
     let organization_id = calling_organization(&webview)?.organization_id;
     notifications::show_from_page(
@@ -317,6 +318,7 @@ pub(crate) fn show_notification(
             title,
             body,
             topic: Topic::Message,
+            picture: picture.and_then(Picture::from_pixels),
         },
     );
     Ok(())
