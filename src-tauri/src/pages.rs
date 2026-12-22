@@ -61,11 +61,15 @@ impl PageInsets {
 
 /// Where the page goes, or `None` while the shell covers the whole window.
 #[derive(Default)]
-pub(crate) struct PageLayout(Mutex<Option<PageInsets>>);
+pub(crate) struct PageLayout {
+    insets: Mutex<Option<PageInsets>>,
+    /// The label of the page that the user sees.
+    shown: Mutex<Option<String>>,
+}
 
 impl PageLayout {
     pub(crate) fn set(&self, insets: Option<PageInsets>) {
-        *lock(&self.0) = insets;
+        *lock(&self.insets) = insets;
     }
 }
 
@@ -353,7 +357,8 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
     let Some(window) = shell::window(app) else {
         return Ok(());
     };
-    let insets = *lock(&app.state::<PageLayout>().0);
+    let layout = app.state::<PageLayout>();
+    let insets = *lock(&layout.insets);
     let active = app.state::<AppState>().read(|state| {
         state
             .active_organization_id()
@@ -377,6 +382,13 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
             log::error!("Could not place {}: {error}", webview.label());
         }
     }
+
+    let shown = active_label.filter(|label| insets.is_some() && app.get_webview(label).is_some());
+    let has_changed = shown != *lock(&layout.shown);
+    lock(&layout.shown).clone_from(&shown);
+    if has_changed {
+        focus(app);
+    }
     Ok(())
 }
 
@@ -389,6 +401,30 @@ fn room(window: &Window) -> tauri::Result<LogicalSize<f64>> {
         _ => window.inner_size()?,
     };
     Ok(size.to_logical(window.scale_factor()?))
+}
+
+/// Gives the keyboard to the page that the user sees, or else to the shell, so
+/// that typing works at once.
+///
+/// This does nothing while the user works in another app.
+pub(crate) fn focus(app: &AppHandle) {
+    if let Err(error) = try_focus(app) {
+        log::error!("Could not focus the page: {error}");
+    }
+}
+
+fn try_focus(app: &AppHandle) -> tauri::Result<()> {
+    let Some(window) = shell::window(app) else {
+        return Ok(());
+    };
+    if !window.is_focused()? {
+        return Ok(());
+    }
+    let shown = lock(&app.state::<PageLayout>().shown).clone();
+    let webview = shown
+        .and_then(|label| app.get_webview(&label))
+        .or_else(|| app.get_webview(shell::WEBVIEW_LABEL));
+    webview.map_or(Ok(()), |webview| webview.set_focus())
 }
 
 const LABEL_PREFIX: &str = "organization-";

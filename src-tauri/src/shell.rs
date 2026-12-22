@@ -69,6 +69,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     let app = app.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => pages::lay_out(&app),
+        WindowEvent::Focused(true) => pages::focus(&app),
         WindowEvent::ThemeChanged(_) => show_colors(&app),
         _ => {}
     });

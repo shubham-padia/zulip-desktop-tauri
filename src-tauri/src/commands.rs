@@ -31,7 +31,10 @@ pub(crate) fn activate_organization(
     app: AppHandle,
     organization_id: OrganizationId,
 ) -> Result<(), StateError> {
-    app_state::change(&app, |state| state.activate_organization(organization_id))
+    app_state::change(&app, |state| state.activate_organization(organization_id))?;
+    // It can be the one that is already open.
+    pages::focus(&app);
+    Ok(())
 }
 
 /// Finds the organization at an address that the user typed.
@@ -65,11 +68,13 @@ pub(crate) async fn disconnect_organization(
 #[tauri::command]
 pub(crate) fn reload_page(app: AppHandle, organization_id: OrganizationId) {
     pages::reload(&app, organization_id);
+    pages::focus(&app);
 }
 
 #[tauri::command]
 pub(crate) fn go_back(app: AppHandle, organization_id: OrganizationId) {
     pages::go_back(&app, organization_id);
+    pages::focus(&app);
 }
 
 /// Asks the server of an organization again now, or without an ID, that of
