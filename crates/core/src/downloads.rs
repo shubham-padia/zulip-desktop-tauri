@@ -1,5 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use icu_normalizer::DecomposingNormalizerBorrowed;
+use url::Url;
+
+use crate::OrganizationId;
+
 const FALLBACK_NAME: &str = "download";
 /// Most systems allow 255. This leaves room for a number.
 const LONGEST_NAME_IN_BYTES: usize = 200;
@@ -7,13 +12,228 @@ const LONGEST_NAME_IN_BYTES: usize = 200;
 /// extension is.
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 
-/// Returns a path in `folder` that isn't used yet, for a file whose name comes
-/// from a server.
-#[must_use]
-pub fn download_path(folder: &Path, suggested_name: &str) -> PathBuf {
+/// The downloads that are not in their place yet.
+///
+/// A web view wants to know at once where to write a file. If the user is
+/// asked, the file is written somewhere else until they answer.
+#[derive(Debug, Default)]
+pub struct Downloads {
+    unfinished: Vec<Download>,
+    /// The ends of downloads that a web view didn't tell apart, and whether
+    /// each was a success.
+    unclear_ends: Vec<(DownloadSource, bool)>,
+    /// The downloads that the app refused, until the web view reports their
+    /// end.
+    refused: Vec<DownloadSource>,
+}
+
+/// What a web view says about a download. It can be the same for two of them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DownloadSource {
+    pub organization_id: OrganizationId,
+    pub url: Url,
+}
+
+#[derive(Debug)]
+struct Download {
+    source: DownloadSource,
+    /// Where the web view writes. No other download uses this path.
+    file: PathBuf,
+    destination: Destination,
+    /// `None` while the web view still writes to the file.
+    is_success: Option<bool>,
+}
+
+impl Download {
+    const fn is_running(&self) -> bool {
+        self.is_success.is_none()
+    }
+}
+
+/// Where the user wants a file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Destination {
+    /// The user hasn't answered yet.
+    Unknown,
+    /// This can be where the file already is.
+    Path(PathBuf),
+    /// The user doesn't want the file after all.
+    Nowhere,
+}
+
+/// What to do with a file that the web view doesn't write to any more.
+#[derive(Debug, Eq, PartialEq)]
+pub enum EndedDownload {
+    /// The file is complete, and belongs at `destination`.
+    Save { file: PathBuf, destination: PathBuf },
+    /// The user doesn't want the file, so it has to be deleted.
+    Unwanted { file: PathBuf },
+    /// A part of the file can be there, and has to be deleted. The user knows it
+    /// by the name in `destination`, because `file` can have another one.
+    Failed { file: PathBuf, destination: PathBuf },
+}
+
+impl Downloads {
+    /// Returns a path in `folder` that isn't used yet, for a file whose name
+    /// comes from a server.
+    #[must_use]
+    pub fn unused_path(&self, folder: &Path, suggested_name: &str) -> PathBuf {
+        unused_path(folder, suggested_name, |path| {
+            path.exists()
+                || self
+                    .unfinished
+                    .iter()
+                    .any(|download| is_same_file(&download.file, path))
+        })
+    }
+
+    /// Records that the web view writes to `file`.
+    pub fn start(&mut self, source: DownloadSource, file: PathBuf, destination: Destination) {
+        self.unfinished.push(Download {
+            source,
+            file,
+            destination,
+            is_success: None,
+        });
+    }
+
+    /// Records that the app didn't let the web view start a download.
+    ///
+    /// Web views report the end of these too, as a failure. After a double click
+    /// on a file, that must not end the first download, which has the same
+    /// address.
+    pub fn refuse(&mut self, source: DownloadSource) {
+        self.refused.push(source);
+    }
+
+    /// Records the user's answer. Returns the download if it was waiting for
+    /// that.
+    pub fn choose(&mut self, file: &Path, destination: Destination) -> Option<EndedDownload> {
+        let index = self
+            .unfinished
+            .iter()
+            .position(|download| download.file == file)?;
+        self.unfinished[index].destination = destination;
+        self.take_if_ready(index)
+    }
+
+    /// Records that a download ended. Returns the downloads that the app can
+    /// go on with. One that is complete still waits for the user's answer.
+    ///
+    /// Not every web view says which `file` it is. If that isn't clear, this
+    /// waits until all downloads with this source have ended. If one of them
+    /// failed, all of them count as failed, because the user must not get a
+    /// file that is only there in part.
+    pub fn end(
+        &mut self,
+        source: &DownloadSource,
+        file: Option<&Path>,
+        is_success: bool,
+    ) -> Vec<EndedDownload> {
+        let known = self
+            .unfinished
+            .iter_mut()
+            .find(|download| download.is_running() && Some(download.file.as_path()) == file);
+        if let Some(download) = known {
+            download.is_success = Some(is_success);
+        } else if let Some(index) = self.refused.iter().position(|refused| refused == source)
+            && !is_success
+        {
+            self.refused.swap_remove(index);
+            return Vec::new();
+        } else {
+            self.unclear_ends.push((source.clone(), is_success));
+        }
+
+        let is_from_source = |(end, _): &(DownloadSource, bool)| end == source;
+        let running: Vec<&mut Download> = self
+            .unfinished
+            .iter_mut()
+            .filter(|download| download.is_running() && download.source == *source)
+            .collect();
+        let end_count = self
+            .unclear_ends
+            .iter()
+            .filter(|end| is_from_source(end))
+            .count();
+        if end_count >= running.len() {
+            let are_successes = self
+                .unclear_ends
+                .extract_if(.., |end| is_from_source(end))
+                .all(|(_, is_success)| is_success);
+            for download in running {
+                download.is_success = Some(are_successes);
+            }
+        }
+        self.take_ready()
+    }
+
+    /// Forgets the downloads of an organization, because its page closes. This
+    /// includes those that wait for the user's answer. Returns the files, which
+    /// can be there in part.
+    pub fn cancel(&mut self, organization_id: OrganizationId) -> Vec<PathBuf> {
+        self.unclear_ends
+            .retain(|(source, _)| source.organization_id != organization_id);
+        self.refused
+            .retain(|source| source.organization_id != organization_id);
+        self.unfinished
+            .extract_if(.., |download| {
+                download.source.organization_id == organization_id
+            })
+            .map(|download| download.file)
+            .collect()
+    }
+
+    fn take_ready(&mut self) -> Vec<EndedDownload> {
+        let mut ready = Vec::new();
+        let mut index = 0;
+        while index < self.unfinished.len() {
+            match self.take_if_ready(index) {
+                Some(download) => ready.push(download),
+                None => index += 1,
+            }
+        }
+        ready
+    }
+
+    fn take_if_ready(&mut self, index: usize) -> Option<EndedDownload> {
+        let download = &self.unfinished[index];
+        let is_success = download.is_success?;
+        if is_success && download.destination == Destination::Unknown {
+            return None;
+        }
+        let Download {
+            file, destination, ..
+        } = self.unfinished.remove(index);
+        Some(match destination {
+            Destination::Nowhere => EndedDownload::Unwanted { file },
+            Destination::Path(destination) if is_success => {
+                EndedDownload::Save { file, destination }
+            }
+            Destination::Path(destination) => EndedDownload::Failed { file, destination },
+            Destination::Unknown => EndedDownload::Failed {
+                destination: file.clone(),
+                file,
+            },
+        })
+    }
+}
+
+/// Whether a system could take two paths for the same file. Most ignore the
+/// case, and macOS also ignores how an accent is written.
+fn is_same_file(first: &Path, second: &Path) -> bool {
+    let [first, second] = [first, second].map(|path| {
+        DecomposingNormalizerBorrowed::new_nfd()
+            .normalize(&path.to_string_lossy())
+            .to_lowercase()
+    });
+    first == second
+}
+
+fn unused_path(folder: &Path, suggested_name: &str, is_used: impl Fn(&Path) -> bool) -> PathBuf {
     let name = safe_file_name(suggested_name);
     let path = folder.join(&name);
-    if !path.exists() {
+    if !is_used(&path) {
         return path;
     }
 
@@ -21,7 +241,7 @@ pub fn download_path(folder: &Path, suggested_name: &str) -> PathBuf {
     let mut number = 1;
     loop {
         let path = folder.join(format!("{stem} ({number}){extension}"));
-        if !path.exists() {
+        if !is_used(&path) {
             return path;
         }
         number += 1;
@@ -111,11 +331,211 @@ mod tests {
 
     use super::*;
 
+    const FILE: &str = "/cache/1";
+    const OTHER_FILE: &str = "/cache/2";
+
+    fn source() -> DownloadSource {
+        DownloadSource {
+            organization_id: OrganizationId::generate(),
+            url: "https://zulip.test/user_uploads/a.pdf".parse().unwrap(),
+        }
+    }
+
+    fn start(destination: Destination) -> (Downloads, DownloadSource) {
+        let source = source();
+        let mut downloads = Downloads::default();
+        downloads.start(source.clone(), FILE.into(), destination);
+        (downloads, source)
+    }
+
+    /// Starts two downloads that a web view doesn't tell apart.
+    fn start_two() -> (Downloads, DownloadSource) {
+        let (mut downloads, source) = start(Destination::Path(FILE.into()));
+        downloads.start(
+            source.clone(),
+            OTHER_FILE.into(),
+            Destination::Path(OTHER_FILE.into()),
+        );
+        (downloads, source)
+    }
+
+    fn save(file: &str, destination: &str) -> EndedDownload {
+        EndedDownload::Save {
+            file: file.into(),
+            destination: destination.into(),
+        }
+    }
+
+    fn unwanted(file: &str) -> EndedDownload {
+        EndedDownload::Unwanted { file: file.into() }
+    }
+
+    fn failed(file: &str, destination: &str) -> EndedDownload {
+        EndedDownload::Failed {
+            file: file.into(),
+            destination: destination.into(),
+        }
+    }
+
+    #[test]
+    fn a_file_stays_in_a_known_place() {
+        let (mut downloads, source) = start(Destination::Path(FILE.into()));
+
+        assert_eq!(downloads.end(&source, None, true), [save(FILE, FILE)]);
+        assert_eq!(downloads.end(&source, None, true), []);
+    }
+
+    #[test]
+    fn a_file_moves_once_it_is_complete_and_the_user_has_answered() {
+        let file = Path::new(FILE);
+        let answers = || {
+            [
+                (
+                    Destination::Path("/home/a.pdf".into()),
+                    save(FILE, "/home/a.pdf"),
+                ),
+                (Destination::Nowhere, unwanted(FILE)),
+            ]
+        };
+        for (answer, expected) in answers() {
+            let (mut downloads, source) = start(Destination::Unknown);
+            assert_eq!(downloads.choose(file, answer), None);
+            assert_eq!(downloads.end(&source, None, true), [expected]);
+        }
+        for (answer, expected) in answers() {
+            let (mut downloads, source) = start(Destination::Unknown);
+            assert_eq!(downloads.end(&source, None, true), []);
+            assert_eq!(downloads.choose(file, answer), Some(expected));
+        }
+    }
+
+    #[test]
+    fn an_answer_after_a_failure_does_nothing() {
+        let (mut downloads, source) = start(Destination::Unknown);
+        assert_eq!(downloads.end(&source, None, false), [failed(FILE, FILE)]);
+        assert_eq!(
+            downloads.choose(Path::new(FILE), Destination::Nowhere),
+            None
+        );
+    }
+
+    #[test]
+    fn a_failure_of_an_unwanted_download_is_no_news() {
+        let (mut downloads, source) = start(Destination::Nowhere);
+
+        assert_eq!(downloads.end(&source, None, false), [unwanted(FILE)]);
+    }
+
+    #[test]
+    fn the_same_address_can_be_downloaded_twice_at_once() {
+        let (mut downloads, source) = start_two();
+        assert_eq!(
+            downloads.end(&source, Some(Path::new(OTHER_FILE)), true),
+            [save(OTHER_FILE, OTHER_FILE)]
+        );
+        assert_eq!(downloads.end(&source, None, true), [save(FILE, FILE)]);
+    }
+
+    #[test]
+    fn a_file_that_can_be_incomplete_does_not_move() {
+        let (mut downloads, source) = start(Destination::Unknown);
+        downloads.start(source.clone(), OTHER_FILE.into(), Destination::Unknown);
+        let answer = Destination::Path("/home/a.pdf".into());
+        assert_eq!(downloads.choose(Path::new(FILE), answer), None);
+
+        assert_eq!(downloads.end(&source, None, true), []);
+        assert_eq!(
+            downloads.end(&source, None, true),
+            [save(FILE, "/home/a.pdf")]
+        );
+    }
+
+    #[test]
+    fn a_file_that_can_be_incomplete_counts_as_failed() {
+        let (mut downloads, source) = start_two();
+
+        assert_eq!(downloads.end(&source, None, false), []);
+        assert_eq!(
+            downloads.end(&source, None, true),
+            [failed(FILE, FILE), failed(OTHER_FILE, OTHER_FILE)]
+        );
+    }
+
+    #[test]
+    fn an_unclear_end_becomes_clear_with_the_other_one() {
+        let (mut downloads, source) = start_two();
+
+        assert_eq!(downloads.end(&source, None, true), []);
+        assert_eq!(
+            downloads.end(&source, Some(Path::new(FILE)), false),
+            [failed(FILE, FILE), save(OTHER_FILE, OTHER_FILE)]
+        );
+    }
+
+    #[test]
+    fn the_end_of_an_unknown_download_does_nothing() {
+        let (mut downloads, source) = start(Destination::Path(FILE.into()));
+
+        assert_eq!(downloads.end(&self::source(), None, false), []);
+        assert_eq!(downloads.end(&source, None, true), [save(FILE, FILE)]);
+        assert_eq!(downloads.end(&source, None, false), []);
+        downloads.start(source.clone(), FILE.into(), Destination::Unknown);
+        assert_eq!(downloads.end(&source, None, false), [failed(FILE, FILE)]);
+    }
+
+    #[test]
+    fn the_end_of_a_refused_download_does_not_end_the_first_one() {
+        let (mut downloads, source) = start(Destination::Path(FILE.into()));
+        downloads.refuse(source.clone());
+
+        assert_eq!(downloads.end(&source, None, false), []);
+        assert_eq!(downloads.end(&source, None, false), [failed(FILE, FILE)]);
+
+        downloads.start(source.clone(), FILE.into(), Destination::Path(FILE.into()));
+        downloads.refuse(source.clone());
+        assert_eq!(downloads.end(&source, None, true), [save(FILE, FILE)]);
+    }
+
+    #[test]
+    fn a_page_that_closes_takes_its_downloads_along() {
+        let (mut downloads, source) = start(Destination::Unknown);
+        downloads.end(&source, None, true);
+        downloads.start(source.clone(), OTHER_FILE.into(), Destination::Unknown);
+
+        assert_eq!(
+            downloads.cancel(OrganizationId::generate()),
+            Vec::<PathBuf>::new()
+        );
+        assert_eq!(
+            downloads.cancel(source.organization_id),
+            [Path::new(FILE), Path::new(OTHER_FILE)]
+        );
+        // The user can still answer, but that does nothing.
+        let answer = Destination::Path("/home/a.pdf".into());
+        assert_eq!(downloads.choose(Path::new(FILE), answer), None);
+    }
+
+    #[test]
+    fn a_path_is_used_before_the_web_view_creates_the_file() {
+        let folder = TempDir::new().unwrap();
+        let mut downloads = Downloads::default();
+        for (name, expected) in [
+            ("é.pdf", "é.pdf"),
+            ("é.pdf", "é (1).pdf"),
+            ("É.pdf", "É (2).pdf"),
+            ("e\u{301}.pdf", "e\u{301} (3).pdf"),
+        ] {
+            let path = downloads.unused_path(folder.path(), name);
+            assert_eq!(path, folder.path().join(expected));
+            downloads.start(source(), path, Destination::Unknown);
+        }
+    }
+
     #[test]
     fn a_new_file_keeps_its_name() {
         let folder = TempDir::new().unwrap();
 
-        let path = download_path(folder.path(), "Quarterly report.pdf");
+        let path = Downloads::default().unused_path(folder.path(), "Quarterly report.pdf");
 
         assert_eq!(path, folder.path().join("Quarterly report.pdf"));
     }
@@ -129,7 +549,7 @@ mod tests {
             ["README", "README (1)", "README (2)"],
         ] {
             for expected in names {
-                let path = download_path(folder.path(), names[0]);
+                let path = Downloads::default().unused_path(folder.path(), names[0]);
                 assert_eq!(path, folder.path().join(expected));
                 fs::write(path, "").unwrap();
             }
