@@ -4,6 +4,7 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod picture;
 #[cfg(windows)]
 mod windows;
 
@@ -13,6 +14,7 @@ use std::{collections::HashMap, error::Error, sync::Mutex};
 use linux as native;
 #[cfg(target_os = "macos")]
 use macos as native;
+pub(crate) use picture::Picture;
 use tauri::{AppHandle, Manager, async_runtime};
 use tokio::sync::oneshot;
 #[cfg(windows)]
@@ -30,6 +32,7 @@ pub(crate) struct Notification {
     pub(crate) title: String,
     pub(crate) body: String,
     pub(crate) topic: Topic,
+    pub(crate) picture: Option<Picture>,
 }
 
 /// What a notification is about.
@@ -81,7 +84,14 @@ pub(crate) async fn show(
     let Some(appearance) = appearance else {
         return Outcome::Closed;
     };
-    native::show(app, notification, appearance, closed)
+    // The system can read the file until the notification is gone.
+    let picture = notification.picture.as_ref().and_then(|picture| {
+        picture
+            .save()
+            .inspect_err(|error| log::warn!("Could not save a picture: {error}"))
+            .ok()
+    });
+    native::show(app, notification, picture.as_deref(), appearance, closed)
         .await
         .unwrap_or_else(|error| {
             log::warn!("Could not show a notification: {error}");

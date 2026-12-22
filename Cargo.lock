@@ -6277,6 +6277,7 @@ dependencies = [
  "mac-usernotifications",
  "notify-rust",
  "objc2-foundation",
+ "png",
  "rfd",
  "serde",
  "serde_json",

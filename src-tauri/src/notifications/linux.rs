@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use notify_rust::{Hint, Notification as NativeNotification, NotificationResponse};
 use tauri::{AppHandle, async_runtime};
 
@@ -6,6 +8,7 @@ use super::{Appearance, NativeResult, Notification, Outcome};
 pub(super) async fn show(
     app: &AppHandle,
     notification: Notification,
+    picture: Option<&Path>,
     appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
@@ -23,16 +26,19 @@ pub(super) async fn show(
     } else {
         Hint::SuppressSound(true)
     };
-    let handle = NativeNotification::new()
+    let mut native = NativeNotification::new();
+    native
         .appname(&app.package_info().name)
         .summary(&notification.title)
         .body(&body)
         // The action of a click on the notification itself.
         .action("default", "")
         .hint(Hint::DesktopEntry(app.config().identifier.clone()))
-        .hint(sound)
-        .show_async()
-        .await?;
+        .hint(sound);
+    if let Some(picture) = picture {
+        native.hint(Hint::ImagePath(picture.display().to_string()));
+    }
+    let handle = native.show_async().await?;
 
     let mut outcome = Outcome::Closed;
     let response = handle.wait_for_action_async(|response: &NotificationResponse| {

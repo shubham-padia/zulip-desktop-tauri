@@ -1,5 +1,6 @@
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
+import {load_picture} from "./picture.ts";
 
 type Dispatch = (type: string, event_init: EventInit) => boolean;
 
@@ -17,6 +18,8 @@ export type NotificationData = {
 
 export class PageNotifications {
     readonly #dispatchers = new Map<number, Dispatch>();
+    // The app doesn't know these yet, because their pictures are loading.
+    readonly #waiting = new Set<number>();
 
     show(title: string, options: NotificationOptions, dispatch: Dispatch): NotificationData {
         // Notifications of an earlier page can still be on the screen, so a
@@ -25,7 +28,10 @@ export class PageNotifications {
         const {body = "", dir = "auto", lang = "", tag = "", icon = ""} = options;
         const data: unknown = options.data;
         this.#dispatchers.set(number!, dispatch);
-        void log_failure(commands.show_notification(number!, title, body));
+        void log_failure(this.#send(number!, title, body, icon));
+        const close = (): void => {
+            this.#close(number!);
+        };
         return {
             title,
             dir,
@@ -34,9 +40,7 @@ export class PageNotifications {
             tag,
             icon,
             data,
-            close() {
-                void log_failure(commands.close_notification(number!));
-            },
+            close,
         };
     }
 
@@ -49,5 +53,25 @@ export class PageNotifications {
         const dispatch = this.#dispatchers.get(number);
         this.#dispatchers.delete(number);
         dispatch?.("close", {});
+    }
+
+    async #send(number: number, title: string, body: string, icon: string): Promise<void> {
+        let picture: Uint8Array | undefined;
+        if (icon !== "") {
+            this.#waiting.add(number);
+            picture = await load_picture(icon);
+            if (!this.#waiting.delete(number)) {
+                return;
+            }
+        }
+        await commands.show_notification(number, title, body, picture);
+    }
+
+    #close(number: number): void {
+        if (this.#waiting.delete(number)) {
+            this.closed(number);
+        } else {
+            void log_failure(commands.close_notification(number));
+        }
     }
 }

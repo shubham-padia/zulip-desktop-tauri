@@ -21,8 +21,14 @@ export async function show_notification(
     number: number,
     title: string,
     body: string,
+    picture: Uint8Array | undefined,
 ): Promise<void> {
-    await invoke("show_notification", {number, title, body});
+    await invoke("show_notification", {
+        number,
+        title,
+        body,
+        picture: picture === undefined ? null : [...picture],
+    });
 }
 
 export async function wait_for_login_token(key: Uint8Array): Promise<string> {

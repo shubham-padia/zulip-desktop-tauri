@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use mac_usernotifications::{Notification as NativeNotification, close_delivered, request_auth};
 use tauri::AppHandle;
@@ -12,6 +12,7 @@ const LIFETIME: Duration = Duration::from_hours(24);
 pub(super) async fn show(
     _: &AppHandle,
     notification: Notification,
+    picture: Option<&Path>,
     appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
@@ -25,6 +26,9 @@ pub(super) async fn show(
         .timeout(LIFETIME);
     if appearance.has_sound {
         native = native.default_sound();
+    }
+    if let Some(picture) = picture {
+        native = native.image_path(picture.display());
     }
     let handle = native.send().await?;
     let id = handle.notification_id().to_owned();

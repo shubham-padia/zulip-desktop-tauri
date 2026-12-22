@@ -195,6 +195,7 @@ fn report_failure(app: &AppHandle, organization_id: OrganizationId, file_name: &
         // The user reads this as the name of the file, as they do in a folder.
         body: safe_file_name(file_name),
         topic: Topic::Download,
+        picture: None,
     };
     let app = app.clone();
     async_runtime::spawn(async move {
@@ -426,6 +427,7 @@ async fn notify(app: &AppHandle, file: PathBuf) {
             &[("file_name", &file_name(&file))],
         ),
         topic: Topic::Download,
+        picture: None,
     };
     let outcome = notifications::show(app, notification, future::pending()).await;
     if outcome == Outcome::Clicked
