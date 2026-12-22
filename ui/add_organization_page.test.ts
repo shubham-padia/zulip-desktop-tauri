@@ -110,7 +110,7 @@ test("without organizations, there is nothing to go back to", () => {
     expect(document.querySelector(".header-back")).toBeNull();
     expect(
         [...document.querySelectorAll("main button")].map((each) => each.textContent.trim()),
-    ).toEqual(["Connect"]);
+    ).toEqual(["Connect", "Network settings"]);
 });
 
 test("the organization is shown when the user stops typing", async () => {

@@ -15,6 +15,7 @@ import {redraw} from "../redraw.ts";
 import {files_section} from "./files.ts";
 import {general_section} from "./general.ts";
 import {settings_icon} from "./icons.ts";
+import {network_section} from "./network.ts";
 import {notifications_section} from "./notifications.ts";
 import {organizations_section} from "./organizations.ts";
 import type {Group, Section} from "./rows.ts";
@@ -27,6 +28,7 @@ function all_sections(snapshot: Snapshot): Section[] {
         notifications_section(settings),
         organizations_section(snapshot),
         files_section(settings),
+        network_section(snapshot),
     ];
 }
 
@@ -177,8 +179,9 @@ function matching_sections(sections: Section[], query: string): Section[] {
         .map((section) => ({
             ...section,
             groups: section.groups
-                .map(({note: _, ...group}) => ({
+                .map(({note: _, footer, ...group}) => ({
                     ...group,
+                    ...(footer !== undefined && {footer}),
                     rows: group.rows.filter(({label, search_text = ""}) => {
                         const text = [label, search_text, group.title, section.name]
                             .join(" ")
@@ -195,10 +198,16 @@ function section_content({groups}: Section): TemplateResult {
     return html`<section>${groups.map((group) => group_content(group))}</section>`;
 }
 
-function group_content({title, is_title_hidden = false, rows, note}: Group): TemplateResult {
+function group_content({
+    title,
+    is_title_hidden = false,
+    rows,
+    footer,
+    note,
+}: Group): TemplateResult {
     return html`<div class="settings-group" role="group" aria-label=${title}>
         ${is_title_hidden ? nothing : html`<h3>${title}</h3>`}${rows.map(
             ({content}) => content,
-        )}${note === undefined ? nothing : html`<p class="note">${note}</p>`}
+        )}${footer ?? nothing}${note === undefined ? nothing : html`<p class="note">${note}</p>`}
     </div>`;
 }

@@ -4,6 +4,7 @@ import type {Settings} from "../generated/Settings.ts";
 
 import * as commands from "./commands.ts";
 import {redraw} from "./redraw.ts";
+import {type SectionId, show_section} from "./settings/state.ts";
 
 // The app logs why a command failed, and the shell shows it in the state.
 export function run(command: Promise<unknown>): void {
@@ -55,4 +56,12 @@ async function save_settings(values: Partial<Settings>, saving: Promise<void>): 
         );
         redraw();
     }
+}
+
+// Settings open where the user left them, unless something leads to a section.
+export function open_settings(section?: SectionId): void {
+    if (section !== undefined) {
+        show_section(section);
+    }
+    run(commands.show_view("settings"));
 }

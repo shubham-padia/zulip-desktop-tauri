@@ -7,7 +7,7 @@ import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 
-import {run} from "./actions.ts";
+import {open_settings, run} from "./actions.ts";
 import * as commands from "./commands.ts";
 import {certificate_reason} from "./connection.ts";
 import {$t} from "./i18n.ts";
@@ -19,6 +19,8 @@ type Explanation = {
     title: string;
     text: string;
     reason?: string | null;
+    // Whether a proxy could be the solution.
+    offers_network_settings: boolean;
 };
 
 const LONGEST_USUAL_LOADING_MS = 15_000;
@@ -117,7 +119,7 @@ export function connection_problem_page(
     next_attempt: number | null,
 ): TemplateResult {
     const {name, url} = organization;
-    const {title, text, reason} = explain(organization, problem);
+    const {title, text, reason, offers_network_settings} = explain(organization, problem);
     // The button keeps the focus while it is turned off.
     const is_trying = next_attempt === null;
     return html`<main tabindex="-1" class="page">
@@ -141,8 +143,20 @@ export function connection_problem_page(
                         }
                     }}
                 >
-                    ${$t({defaultMessage: "Try now"})}
-                </button>
+                    ${$t({defaultMessage: "Try now"})}</button
+                >${
+                    offers_network_settings
+                        ? html`<button
+                              type="button"
+                              class="button"
+                              @click=${() => {
+                                  open_settings("network");
+                              }}
+                          >
+                              ${$t({defaultMessage: "Network settings"})}
+                          </button>`
+                        : nothing
+                }
             </div>
         </div>
     </main>`;
@@ -153,6 +167,7 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
         return {
             title: $t({defaultMessage: "You're offline"}),
             text: $t({defaultMessage: "{name} will load when you're back online."}, {name}),
+            offers_network_settings: true,
         };
     }
     switch (problem) {
@@ -163,6 +178,7 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
                     defaultMessage:
                         "The server may be down for a short time, it may have moved, or your network may need a proxy.",
                 }),
+                offers_network_settings: true,
             };
         case "server_error":
             return {
@@ -170,6 +186,7 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
                 text: $t({
                     defaultMessage: "The server answered, but Zulip isn't working there right now.",
                 }),
+                offers_network_settings: false,
             };
         case "proxy_unsupported":
             return {
@@ -178,6 +195,7 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
                     defaultMessage:
                         "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
                 }),
+                offers_network_settings: true,
             };
         default:
             return {
@@ -190,6 +208,7 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
                     {address: display_url(url)},
                 ),
                 reason: certificate_reason(problem.invalid_certificate),
+                offers_network_settings: false,
             };
     }
 }

@@ -9,7 +9,7 @@ import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {change_setting, run} from "./actions.ts";
+import {change_setting, open_settings, run} from "./actions.ts";
 import {focus_address} from "./add_organization_page.ts";
 import * as commands from "./commands.ts";
 import {type ConnectionMark, connection_mark} from "./connection.ts";
@@ -156,7 +156,7 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                 label: $t({defaultMessage: "Settings"}),
                 is_current: view === "settings",
                 on_click() {
-                    run(commands.show_view("settings"));
+                    open_settings();
                 },
             })}
         </div>`;
