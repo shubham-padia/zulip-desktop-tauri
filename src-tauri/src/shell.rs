@@ -11,7 +11,7 @@ use tauri::{
     webview::WebviewBuilder,
     window::WindowBuilder,
 };
-use zulip_desktop_core::{self as core, WindowContent};
+use zulip_desktop_core::{self as core, State, WindowContent};
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
@@ -19,7 +19,7 @@ use tauri::TitleBarStyle;
 use {tauri::async_runtime, tokio::time};
 
 use crate::{
-    app_state::{AppState, lock},
+    app_state::{self, AppState, lock},
     arguments::Arguments,
     i18n::tr,
     pages,
@@ -75,8 +75,13 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     let app = app.clone();
     let focus_events = FocusEvents::default();
     window.on_window_event(move |event| match event {
-        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => pages::lay_out(&app),
-        WindowEvent::Focused(true) if focus_events.is_new(Instant::now()) => pages::focus(&app),
+        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            pages::lay_out(&app);
+            follow_full_screen(&app);
+        }
+        WindowEvent::Focused(true) if focus_events.is_new(Instant::now()) => {
+            pages::focus(&app);
+        }
         WindowEvent::ThemeChanged(_) => show_colors(&app),
         _ => {}
     });
@@ -157,6 +162,16 @@ pub(crate) fn recover(app: &AppHandle) {
             log::error!("Could not load the shell again: {error}");
         }
     });
+}
+
+/// Tells the shell, which says how to leave the full screen. No event is only
+/// about that.
+fn follow_full_screen(app: &AppHandle) {
+    let is_full_screen =
+        window(app).is_some_and(|window| matches!(window.is_fullscreen(), Ok(true)));
+    if is_full_screen != app.state::<AppState>().read(State::is_full_screen) {
+        app_state::change(app, |state| state.set_full_screen(is_full_screen));
+    }
 }
 
 fn title(app: &AppHandle) -> String {

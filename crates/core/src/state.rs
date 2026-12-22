@@ -41,6 +41,7 @@ pub struct State {
     pages: HashMap<OrganizationId, PageState>,
     view: View,
     save_error: Option<SaveError>,
+    is_full_screen: bool,
 }
 
 /// What the window shows beside the list of organizations.
@@ -75,6 +76,7 @@ pub struct Snapshot {
     pub view: View,
     /// Why the last change that the user made was undone.
     pub save_error: Option<SaveError>,
+    pub is_full_screen: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
@@ -158,6 +160,7 @@ impl State {
             pages: HashMap::new(),
             view: View::default(),
             save_error: None,
+            is_full_screen: false,
         };
         if let Some(folder) = &folders.electron_data {
             let record_file = JsonFile::new(folders.config.join("import.json"));
@@ -197,6 +200,7 @@ impl State {
             settings: self.settings(),
             view: self.view,
             save_error: self.save_error.clone(),
+            is_full_screen: self.is_full_screen,
         }
     }
 
@@ -333,6 +337,16 @@ impl State {
         self.keep_organizations(saved);
         self.view = View::Organization;
         Ok(())
+    }
+
+    /// Whether the window covers the whole screen. The system decides that.
+    #[must_use]
+    pub const fn is_full_screen(&self) -> bool {
+        self.is_full_screen
+    }
+
+    pub const fn set_full_screen(&mut self, is_full_screen: bool) {
+        self.is_full_screen = is_full_screen;
     }
 
     pub const fn show_view(&mut self, view: View) {

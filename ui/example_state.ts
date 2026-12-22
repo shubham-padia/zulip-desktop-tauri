@@ -25,6 +25,7 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
         active_organization_id: organizations[0]?.organization_id ?? null,
         view: "organization",
         save_error: null,
+        is_full_screen: false,
         settings: {
             settings: {
                 show_notifications: true,
