@@ -4,6 +4,7 @@
 //! be tested quickly and offline. The `zulip-desktop` crate connects it to the
 //! operating system.
 
+mod downloads;
 mod electron_import;
 mod enterprise;
 mod json_file;
@@ -14,6 +15,7 @@ mod server_info;
 mod server_url;
 mod settings;
 
+pub use downloads::download_path;
 pub use electron_import::{ElectronImport, ImportRecord};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};
