@@ -15,6 +15,7 @@
         "allow-open-organization-settings",
         "allow-place-page",
         "allow-reload-page",
+        "allow-restart",
         "allow-retry-connection",
         "allow-retry-unsaved-change",
         "allow-show-view",

@@ -18,6 +18,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "open_organization_settings",
     "place_page",
     "reload_page",
+    "restart",
     "retry_connection",
     "retry_unsaved_change",
     "show_view",

@@ -29,6 +29,7 @@ mod organization_menu;
 mod pages;
 mod platform;
 mod proxy;
+mod restart;
 mod shell;
 mod sounds;
 mod tray;
@@ -103,6 +104,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::open_organization_settings,
             commands::place_page,
             commands::reload_page,
+            commands::restart,
             commands::retry_connection,
             commands::retry_unsaved_change,
             commands::show_view,

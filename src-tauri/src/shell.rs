@@ -23,7 +23,7 @@ use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
     i18n::tr,
-    links, pages, proxy, window_place,
+    links, pages, proxy, restart, window_place,
 };
 
 const WINDOW_LABEL: &str = "main";
@@ -44,10 +44,12 @@ pub(crate) struct ShownColors(Mutex<Option<bool>>);
 /// The window has no page of its own. The shell is a web view inside it, like
 /// the page of each organization, so that they can be placed side by side.
 pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
+    let is_restart = restart::finish(app);
     let starts_hidden = arguments.is_hidden
         || app
             .state::<AppState>()
-            .read(|state| state.settings().settings.start_minimized);
+            .read(|state| state.settings().settings.start_minimized)
+            && !is_restart;
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
         .title(title(app))
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
