@@ -252,6 +252,20 @@ pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) -> Result
     Ok(())
 }
 
+/// Removes an organization that is in the list a second time.
+pub(crate) fn remove_repeated_preset(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    url: &ServerUrl,
+) {
+    if app_state::change(app, |state| {
+        state.remove_repeated_preset(organization_id, url)
+    }) {
+        log::info!("Organization {organization_id} was in the list already");
+        close(app, organization_id);
+    }
+}
+
 /// Opens an organization at the new address of its server. The user has to log
 /// in again there, because a login belongs to one address. So do saved drafts.
 ///

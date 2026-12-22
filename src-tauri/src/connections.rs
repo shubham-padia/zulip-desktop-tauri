@@ -88,7 +88,11 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
             Ok(info) => {
                 canonical_url = Some(info.url.clone());
                 app_state::change(&app, |state| {
-                    state.update_organization(organization_id, OrganizationUpdate::Info(info));
+                    // If the other address doesn't answer now, the next start of
+                    // the app has to ask again.
+                    if !state.is_repeated_preset(organization_id, &info.url) {
+                        state.update_organization(organization_id, OrganizationUpdate::Info(info));
+                    }
                 });
                 None
             }
@@ -126,10 +130,13 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
 /// The address itself has to answer. One that only leads back to the old address
 /// has no page to show.
 async fn follow(app: &AppHandle, organization_id: OrganizationId, url: &ServerUrl) {
-    let may_relocate = app
-        .state::<AppState>()
-        .read(|state| state.may_relocate(organization_id, url));
-    if !may_relocate {
+    let (may_relocate, is_repeated) = app.state::<AppState>().read(|state| {
+        (
+            state.may_relocate(organization_id, url),
+            state.is_repeated_preset(organization_id, url),
+        )
+    });
+    if !may_relocate && !is_repeated {
         return;
     }
     match app
@@ -137,6 +144,9 @@ async fn follow(app: &AppHandle, organization_id: OrganizationId, url: &ServerUr
         .fetch_info(url, Redirects::None)
         .await
     {
+        Ok(info) if info.url == *url && is_repeated => {
+            pages::remove_repeated_preset(app, organization_id, url);
+        }
         Ok(info) if info.url == *url => {
             pages::relocate(app, organization_id, info);
         }
