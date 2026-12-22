@@ -3,3 +3,18 @@
 html {
     height: 100%;
 }
+
+/* With large text in a low window, the whole rail scrolls instead of leaving no
+   space for the organizations. */
+.rail {
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.rail::-webkit-scrollbar {
+    display: none;
+}
+
+.org-list:has(.org) {
+    min-height: min(var(--org-height), 100%);
+}
