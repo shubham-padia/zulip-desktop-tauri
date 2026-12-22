@@ -11,7 +11,9 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, Url, async_runtime};
 use tauri_plugin_opener::{open_path, open_url};
 use tokio::time;
-use zulip_desktop_core::{LinkAction, OrganizationId, PageContent, is_for_another_page, link_page};
+use zulip_desktop_core::{
+    LinkAction, OrganizationId, PageContent, StateError, address_in, is_for_another_page, link_page,
+};
 
 use crate::{
     app_state::{self, AppState, lock},
@@ -126,10 +128,18 @@ pub(crate) fn follow_waiting(app: &AppHandle, organization_id: OrganizationId) {
 ///
 /// A link to another organization opens there. Here, it would replace the
 /// page, and the list would still show this organization.
+///
+/// While a server moves, a page may go to the new address before its
+/// organization has it. That can be a redirect of the server, also at the end
+/// of a login. It looks like a link here, and stopping it would leave the user
+/// with a page that can't load.
 pub(crate) fn may_navigate(app: &AppHandle, organization_id: OrganizationId, url: &Url) -> bool {
-    let is_for_another_page = app
-        .state::<AppState>()
-        .read(|state| is_for_another_page(state.organizations(), organization_id, url));
+    let is_for_another_page = app.state::<AppState>().read(|state| {
+        let organizations = state.organizations();
+        organizations
+            .get(organization_id)
+            .is_some_and(|organization| is_for_another_page(organizations, organization, url))
+    });
     if is_for_another_page {
         follow(app, organization_id, url.clone());
     }
@@ -185,13 +195,20 @@ fn open_externally(url: &Url) -> io::Result<()> {
 }
 
 fn show(app: &AppHandle, organization_id: OrganizationId, url: &Url) -> Result<(), Box<dyn Error>> {
-    app_state::change(app, |state| state.activate_organization(organization_id))?;
+    let Some(address) = app_state::change(app, |state| {
+        state.activate_organization(organization_id)?;
+        let organization = state.organizations().get(organization_id);
+        Ok::<_, StateError>(organization.map(|organization| address_in(organization, url)))
+    })?
+    else {
+        return Ok(());
+    };
     // If the web app is there, this only changes the fragment, so it doesn't
     // load again.
     pages::run_script(
         app,
         organization_id,
-        &format!("location.href = {}", json!(url)),
+        &format!("location.href = {}", json!(address)),
     )?;
     Ok(())
 }

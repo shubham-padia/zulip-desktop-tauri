@@ -31,7 +31,7 @@ impl LinkAction {
         organization: &Organization,
         url: &Url,
     ) -> Self {
-        if let Some(target_id) = organization_shown_at(organizations, url) {
+        if let Some(target_id) = organization_shown_at(organizations, organization, url) {
             return Self::Show(target_id);
         }
         match url.scheme() {
@@ -44,11 +44,33 @@ impl LinkAction {
     }
 }
 
-fn organization_shown_at(organizations: &OrganizationList, url: &Url) -> Option<OrganizationId> {
-    organizations
-        .iter()
-        .find(|organization| is_in_web_app(&organization.url, url))
-        .map(|organization| organization.organization_id)
+/// Finds the organization that shows an address. This is the one with the link
+/// if possible, because the user can have several accounts on one server.
+fn organization_shown_at(
+    organizations: &OrganizationList,
+    with_link: &Organization,
+    url: &Url,
+) -> Option<OrganizationId> {
+    let target = organizations
+        .into_iter()
+        .find(|organization| is_in_web_app(&organization.url, url))?;
+    // This is also so while only one of them has followed their server to a new
+    // address.
+    let shown = if target.has_same_server(with_link) {
+        with_link
+    } else {
+        target
+    };
+    Some(shown.organization_id)
+}
+
+/// The address of a view, in the page of an organization that shows it. If the
+/// server moves, the page can still have the old address.
+#[must_use]
+pub fn address_in(organization: &Organization, url: &Url) -> Url {
+    let mut address = organization.url.as_url().clone();
+    address.set_fragment(url.fragment());
+    address
 }
 
 /// Whether the link is to a message or another view of the web app, and not to
@@ -85,10 +107,11 @@ pub fn may_navigate(url: &Url) -> bool {
 #[must_use]
 pub fn is_for_another_page(
     organizations: &OrganizationList,
-    organization_id: OrganizationId,
+    organization: &Organization,
     url: &Url,
 ) -> bool {
-    organization_shown_at(organizations, url).is_some_and(|target_id| target_id != organization_id)
+    organization_shown_at(organizations, organization, url)
+        .is_some_and(|target_id| target_id != organization.organization_id)
 }
 
 /// A page that goes to a link with an unusual scheme.
@@ -240,7 +263,7 @@ mod tests {
     #[test]
     fn a_page_does_not_turn_into_another_organization() {
         let organizations = organizations();
-        let here = organizations.id_at(1).unwrap();
+        let here = organizations.iter().last().unwrap();
         let is_elsewhere =
             |url: &str| is_for_another_page(&organizations, here, &url.parse().unwrap());
 
@@ -253,6 +276,58 @@ mod tests {
             "https://login.example.org/#a",
         ] {
             assert!(!is_elsewhere(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_link_to_its_own_server_stays_in_an_account() {
+        let mut organizations = organizations();
+        let info = ServerInfo::not_yet_known("https://chat.example.com".parse().unwrap());
+        let second_account = organizations.add(info);
+        let link = "https://chat.example.com/#narrow/channel/1";
+
+        assert_eq!(
+            action_in(&organizations, link),
+            LinkAction::Show(second_account)
+        );
+        for organization in &organizations {
+            assert_eq!(
+                is_for_another_page(&organizations, organization, &link.parse().unwrap()),
+                organization.url.to_string() == "https://zulip.example.com"
+            );
+        }
+    }
+
+    #[test]
+    fn a_link_stays_in_its_account_while_the_server_moves() {
+        const OLD: &str = "https://zulip.example.com/#narrow/channel/1";
+        const NEW: &str = "https://moved.example.com/#narrow/channel/1";
+        let mut organizations = organizations();
+        let [other, moved] = [0, 1].map(|position| organizations.id_at(position).unwrap());
+        let info = ServerInfo::not_yet_known("https://zulip.example.com".parse().unwrap());
+        let not_moved = organizations.add(info);
+        organizations.relocate(moved, "https://moved.example.com".parse().unwrap());
+
+        for (with_link, link, target, address) in [
+            (moved, NEW, moved, NEW),
+            (moved, OLD, moved, NEW),
+            (not_moved, NEW, not_moved, OLD),
+            (not_moved, OLD, not_moved, OLD),
+            (other, NEW, moved, NEW),
+            (other, OLD, not_moved, OLD),
+        ] {
+            let url = link.parse().unwrap();
+            let organization = organizations.get(with_link).unwrap();
+            assert_eq!(
+                LinkAction::for_new_window(&organizations, organization, &url),
+                LinkAction::Show(target)
+            );
+            assert_eq!(
+                is_for_another_page(&organizations, organization, &url),
+                target != with_link
+            );
+            let shown = address_in(organizations.get(target).unwrap(), &url);
+            assert_eq!(shown.as_str(), address);
         }
     }
 
