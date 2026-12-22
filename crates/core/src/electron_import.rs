@@ -1,0 +1,470 @@
+//! Reads the organizations and settings of zulip-desktop, the Electron app.
+//!
+//! Its files are only read, so that a user can go back to it.
+
+use std::{collections::BTreeSet, path::Path};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::{
+    JsonFile, JsonFileError, SavedOrganizations, ServerInfo, ServerUrl, Settings,
+    settings::ELECTRON_NAMES,
+};
+
+/// What zulip-desktop saves with the settings, but isn't one.
+const NOT_SETTINGS: [&str; 3] = ["dndPreviousSettings", "lastActiveTab", "windowState"];
+
+/// What was imported already.
+///
+/// A file can be damaged when the user starts the app for the first time, and
+/// a later version can have a setting that this one lacks. With this, the app
+/// can import the rest later.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ImportRecord {
+    organizations: bool,
+    settings: BTreeSet<String>,
+}
+
+impl ImportRecord {
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.organizations && self.settings.is_superset(&electron_setting_names())
+    }
+}
+
+fn electron_setting_names() -> BTreeSet<String> {
+    ELECTRON_NAMES
+        .iter()
+        .map(|(_, name)| (*name).to_owned())
+        .collect()
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ElectronImport {
+    /// `None` if they can't be read.
+    organizations: Option<SavedOrganizations>,
+    /// The settings by their names here, or `None` if they can't be read.
+    settings: Option<Map<String, Value>>,
+    /// What could not be read, to be logged.
+    pub problems: Vec<String>,
+}
+
+impl ElectronImport {
+    /// Reads the data folder of zulip-desktop. Returns `None` if it has never
+    /// been used.
+    #[must_use]
+    pub fn from_data_folder(folder: &Path) -> Option<Self> {
+        let domains = read_file(folder, "domain.json");
+        let settings = read_file(folder, "settings.json");
+        if matches!((&domains, &settings), (Ok(None), Ok(None))) {
+            return None;
+        }
+
+        let mut import = Self::default();
+        let settings = import.report(settings);
+        let domains = import.report(domains);
+        let last_active_tab = settings
+            .as_ref()
+            .map_or(Value::Null, |json| json["lastActiveTab"].clone());
+        import.settings = settings.map(|json| import.read_settings(&json));
+        import.organizations = domains.map(|json| import.read_domains(&json, &last_active_tab));
+        Some(import)
+    }
+
+    /// Adds what is not in `record` yet, and records it.
+    ///
+    /// The user can have used this app since the first attempt. What they did
+    /// here stays.
+    pub fn apply(
+        self,
+        organizations: &mut SavedOrganizations,
+        settings: &mut Settings,
+        record: &mut ImportRecord,
+    ) -> Vec<String> {
+        let mut problems = self.problems;
+        if let Some(mut values) = self.settings {
+            let choices = settings.changed_names();
+            values.retain(|name, _| {
+                !record.settings.contains(name) && !choices.contains(&name.as_str())
+            });
+            let invalid = settings.apply(&values);
+            problems.extend(invalid.iter().map(|name| format!("{name} is not valid")));
+            record.settings.extend(electron_setting_names());
+        }
+        if let Some(imported) = self.organizations
+            && !record.organizations
+        {
+            organizations.add_missing(&imported);
+            record.organizations = true;
+        }
+        problems
+    }
+
+    /// Returns the content of a file, or null if there is none.
+    fn report(&mut self, content: Result<Option<Value>, JsonFileError>) -> Option<Value> {
+        match content {
+            Ok(json) => Some(json.unwrap_or_default()),
+            Err(error) => {
+                self.problems.push(error.to_string());
+                None
+            }
+        }
+    }
+
+    fn read_settings(&mut self, json: &Value) -> Map<String, Value> {
+        let mut saved = json.as_object().cloned().unwrap_or_default();
+        // Do Not Disturb used to change other settings and keep their real
+        // values here.
+        if saved.get("dnd") == Some(&Value::Bool(true))
+            && let Some(Value::Object(previous)) = saved.remove("dndPreviousSettings")
+        {
+            saved.extend(previous);
+        }
+
+        let settings = ELECTRON_NAMES
+            .iter()
+            .filter_map(|(old, new)| Some(((*new).to_owned(), saved.remove(*old)?)))
+            .collect();
+        for name in saved.keys() {
+            if !NOT_SETTINGS.contains(&name.as_str()) {
+                self.problems
+                    .push(format!("{name} is not supported, and was not imported"));
+            }
+        }
+        settings
+    }
+
+    fn read_domains(&mut self, json: &Value, last_active_tab: &Value) -> SavedOrganizations {
+        let mut saved = SavedOrganizations::default();
+        // The oldest versions had one organization.
+        let only_domain = json["domain"]
+            .as_str()
+            .map(|url| vec![json!({"url": url, "alias": "Zulip"})]);
+        let domains = json["domains"].as_array().or(only_domain.as_ref());
+        for (index, domain) in domains.into_iter().flatten().enumerate() {
+            let Some(info) = read_domain(domain) else {
+                self.problems
+                    .push(format!("organization {index} is not valid"));
+                continue;
+            };
+            // zulip-desktop could save one organization twice.
+            let organization_id = match saved.organizations.with_url(&info.url) {
+                Some(existing) => existing.organization_id,
+                None => saved.organizations.add(info),
+            };
+            if last_active_tab.as_u64() == u64::try_from(index).ok() {
+                saved.active_organization_id = Some(organization_id);
+            }
+        }
+        saved
+    }
+}
+
+fn read_file(folder: &Path, name: &str) -> Result<Option<Value>, JsonFileError> {
+    // Old versions kept these files directly in the data folder.
+    match JsonFile::new(folder.join("config").join(name)).read()? {
+        Some(json) => Ok(Some(json)),
+        None => JsonFile::new(folder.join(name)).read(),
+    }
+}
+
+/// The icon is left out, because zulip-desktop saved the path of a copy. The
+/// app gets its address from the server the next time it starts.
+fn read_domain(json: &Value) -> Option<ServerInfo> {
+    let url: ServerUrl = json["url"].as_str()?.parse().ok()?;
+    Some(ServerInfo {
+        name: json["alias"]
+            .as_str()
+            .map_or_else(|| url.to_string(), str::to_owned),
+        icon_url: None,
+        zulip_version: json["zulipVersion"]
+            .as_str()
+            .filter(|version| *version != "unknown")
+            .map(str::to_owned),
+        zulip_feature_level: json["zulipFeatureLevel"]
+            .as_u64()
+            .and_then(|level| level.try_into().ok())
+            .unwrap_or_default(),
+        url,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// What the app has after an import.
+    #[derive(Debug, Default)]
+    struct Imported {
+        organizations: SavedOrganizations,
+        settings: Settings,
+        record: ImportRecord,
+        problems: Vec<String>,
+    }
+
+    impl Imported {
+        fn import(&mut self, files: &[(&str, &str)]) {
+            let folder = TempDir::new().unwrap();
+            fs::create_dir(folder.path().join("config")).unwrap();
+            for (name, content) in files {
+                fs::write(folder.path().join(name), content).unwrap();
+            }
+            self.problems = ElectronImport::from_data_folder(folder.path())
+                .unwrap()
+                .apply(
+                    &mut self.organizations,
+                    &mut self.settings,
+                    &mut self.record,
+                );
+        }
+    }
+
+    fn import(files: &[(&str, &str)]) -> Imported {
+        let mut imported = Imported::default();
+        imported.import(files);
+        imported
+    }
+
+    fn names(import: &Imported) -> Vec<&str> {
+        let organizations = &import.organizations.organizations;
+        organizations
+            .iter()
+            .map(|organization| organization.name.as_str())
+            .collect()
+    }
+
+    fn active_name(import: &Imported) -> Option<&str> {
+        let organization_id = import.organizations.active_organization_id?;
+        Some(
+            &import
+                .organizations
+                .organizations
+                .get(organization_id)?
+                .name,
+        )
+    }
+
+    #[test]
+    fn there_is_nothing_to_import_for_a_new_user() {
+        let empty_folder = TempDir::new().unwrap();
+        for folder in [empty_folder.path(), Path::new("/does/not/exist")] {
+            assert_eq!(ElectronImport::from_data_folder(folder), None);
+        }
+    }
+
+    #[test]
+    fn it_reads_organizations_in_order() {
+        let domains = json!({"domains": [
+            {
+                "url": "https://chat.zulip.org",
+                "alias": "Zulip Community",
+                "icon": "/home/iago/.config/Zulip/server-icons/a.png",
+                "zulipVersion": "12.0-dev",
+                "zulipFeatureLevel": 451,
+            },
+            {
+                "url": "https://zulip.example.com/",
+                "alias": "Example",
+                "icon": "../renderer/img/icon.png",
+            },
+        ]});
+
+        let import = import(&[
+            ("config/domain.json", &domains.to_string()),
+            ("config/settings.json", r#"{"lastActiveTab": 1}"#),
+        ]);
+
+        assert_eq!(names(&import), ["Zulip Community", "Example"]);
+        assert_eq!(active_name(&import), Some("Example"));
+        assert_eq!(import.problems, [] as [String; 0]);
+        let first = import.organizations.organizations.iter().next().unwrap();
+        assert_eq!(first.url.to_string(), "https://chat.zulip.org");
+        assert_eq!(first.zulip_version.as_deref(), Some("12.0-dev"));
+        assert_eq!(first.zulip_feature_level, 451);
+    }
+
+    #[test]
+    fn a_damaged_entry_does_not_change_which_organization_is_active() {
+        let domains = json!({"domains": [
+            {"alias": "No address"},
+            {"url": "https://a.test", "alias": "A"},
+            {"url": "https://b.test", "alias": "B"},
+        ]});
+
+        let import = import(&[
+            ("config/domain.json", &domains.to_string()),
+            ("config/settings.json", r#"{"lastActiveTab": 1}"#),
+        ]);
+
+        assert_eq!(names(&import), ["A", "B"]);
+        assert_eq!(active_name(&import), Some("A"));
+        assert_eq!(import.problems, ["organization 0 is not valid"]);
+    }
+
+    #[test]
+    fn an_organization_that_was_saved_twice_is_imported_once() {
+        let domains = json!({"domains": [
+            {"url": "https://a.test", "alias": "A"},
+            {"url": "https://a.test/", "alias": "A again"},
+        ]});
+
+        let import = import(&[
+            ("config/domain.json", &domains.to_string()),
+            ("config/settings.json", r#"{"lastActiveTab": 1}"#),
+        ]);
+
+        assert_eq!(names(&import), ["A"]);
+        assert_eq!(active_name(&import), Some("A"));
+    }
+
+    #[test]
+    fn it_reads_settings() {
+        let settings = json!({
+            "silent": true,
+            "autoUpdate": false,
+            "downloadsPath": "/home/iago/zulip",
+            "trayIcon": "no",
+            "proxyRules": "",
+        });
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        assert_eq!(
+            import.settings,
+            Settings {
+                mute_sounds: true,
+                update_automatically: false,
+                downloads_folder: Some("/home/iago/zulip".into()),
+                ..Settings::default()
+            }
+        );
+        assert_eq!(
+            import.problems,
+            [
+                "proxyRules is not supported, and was not imported",
+                "show_tray_icon is not valid",
+            ]
+        );
+    }
+
+    #[test]
+    fn it_reads_the_settings_that_do_not_disturb_replaced() {
+        let settings = json!({
+            "dnd": true,
+            "showNotification": false,
+            "silent": true,
+            "dndPreviousSettings": {"showNotification": true, "silent": false},
+        });
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        assert_eq!(
+            import.settings,
+            Settings {
+                do_not_disturb: true,
+                ..Settings::default()
+            }
+        );
+    }
+
+    #[test]
+    fn it_ignores_the_replaced_settings_without_do_not_disturb() {
+        let settings = json!({
+            "dnd": false,
+            "silent": true,
+            "dndPreviousSettings": {"showNotification": false, "silent": false},
+        });
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        assert_eq!(
+            import.settings,
+            Settings {
+                mute_sounds: true,
+                ..Settings::default()
+            }
+        );
+    }
+
+    #[test]
+    fn it_finds_the_files_of_old_versions() {
+        let import = import(&[(
+            "domain.json",
+            r#"{"domains": [{"url": "https://a.test", "alias": "A", "icon": ""}]}"#,
+        )]);
+
+        assert_eq!(names(&import), ["A"]);
+    }
+
+    #[test]
+    fn a_damaged_file_does_not_affect_the_other() {
+        let import = import(&[
+            ("config/domain.json", r#"{"domains": ["#),
+            ("config/settings.json", r#"{"silent": true}"#),
+        ]);
+
+        assert!(import.settings.mute_sounds);
+        assert!(import.organizations.organizations.is_empty());
+        assert_eq!(import.problems.len(), 1);
+    }
+
+    #[test]
+    fn it_reads_the_only_organization_of_the_oldest_versions() {
+        let import = import(&[("domain.json", r#"{"domain": "https://a.test"}"#)]);
+
+        assert_eq!(names(&import), ["Zulip"]);
+    }
+
+    #[test]
+    fn it_imports_a_repaired_file_later() {
+        let settings = ("config/settings.json", r#"{"silent": true, "dnd": true}"#);
+        let mut import = import(&[("config/domain.json", r#"{"domains": ["#), settings]);
+        assert!(!import.record.is_complete());
+
+        import.settings.mute_sounds = false;
+        import.settings.quit_on_close = true;
+        let domains = r#"{"domains": [{"url": "https://a.test", "alias": "A"}]}"#;
+        import.import(&[("config/domain.json", domains), settings]);
+
+        assert_eq!(names(&import), ["A"]);
+        assert!(import.record.is_complete());
+        assert_eq!(
+            import.settings,
+            Settings {
+                do_not_disturb: true,
+                quit_on_close: true,
+                ..Settings::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_later_import_keeps_what_the_user_did_here() {
+        let mut import = import(&[("config/settings.json", r#"{"silent": "#)]);
+        import.settings.show_sidebar = false;
+        import.record.organizations = false;
+        let a = read_domain(&json!({"url": "https://a.test", "alias": "a.test"})).unwrap();
+        import.organizations.organizations.add(a);
+
+        import.import(&[
+            (
+                "config/domain.json",
+                r#"{"domains": [{"url": "https://a.test"}, {"url": "https://b.test"}]}"#,
+            ),
+            (
+                "config/settings.json",
+                r#"{"silent": true, "showSidebar": true}"#,
+            ),
+        ]);
+
+        assert_eq!(names(&import), ["a.test", "https://b.test"]);
+        assert!(import.settings.mute_sounds);
+        assert!(!import.settings.show_sidebar);
+    }
+}

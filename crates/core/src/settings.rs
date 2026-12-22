@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 /// Defines the settings once: each one's name, type and default.
 macro_rules! settings {
@@ -87,6 +87,16 @@ settings! {
 }
 
 impl Settings {
+    /// The settings that differ from their default.
+    pub(crate) fn changed_names(&self) -> Vec<&'static str> {
+        let [values, defaults] = [self, &Self::default()].map(|settings| json!(settings));
+        Self::NAMES
+            .iter()
+            .copied()
+            .filter(|name| values[name] != defaults[name])
+            .collect()
+    }
+
     #[must_use]
     pub const fn may_notify(&self) -> bool {
         self.show_notifications && !self.do_not_disturb
