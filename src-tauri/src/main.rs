@@ -114,6 +114,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     #[cfg(not(windows))]
     app.manage(crashes::Crashes::default());
     app.manage(RecentLinks::default());
+    app.manage(shell::ShownColors::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(PageLayout::default());

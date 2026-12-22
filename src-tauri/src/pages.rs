@@ -231,6 +231,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     .background_throttling(BackgroundThrottlingPolicy::Disabled)
     // This handler would keep files from reaching the page's own upload box.
     .disable_drag_drop_handler()
+    .background_color(shell::page_background(app, &window))
     .initialization_script(bridge::script(organization))
     .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
     .on_page_load(move |webview, payload| {
