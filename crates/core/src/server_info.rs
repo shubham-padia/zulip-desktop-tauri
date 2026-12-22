@@ -45,6 +45,18 @@ struct Response {
 }
 
 impl ServerInfo {
+    /// Stands in for an organization until its server can be asked.
+    #[must_use]
+    pub fn not_yet_known(url: ServerUrl) -> Self {
+        Self {
+            name: url.as_url().host_str().unwrap_or_default().to_owned(),
+            url,
+            icon_url: None,
+            zulip_version: None,
+            zulip_feature_level: 0,
+        }
+    }
+
     /// Reads the body of a response.
     ///
     /// # Errors

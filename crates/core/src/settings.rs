@@ -86,6 +86,38 @@ settings! {
     language: Option<String> = None,
 }
 
+/// The settings as they are in the file.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct SavedSettings {
+    #[serde(flatten)]
+    pub settings: Settings,
+    /// The settings of a newer version. They stay in the file, for a user who
+    /// goes back to that version.
+    #[serde(flatten)]
+    unknown: Map<String, Value>,
+}
+
+impl SavedSettings {
+    /// Reads saved settings. Also returns a description of each part that was
+    /// not valid.
+    #[must_use]
+    pub fn from_json(json: &Value) -> (Self, Vec<String>) {
+        let Some(values) = json.as_object() else {
+            let problem = "the settings are not a JSON object".to_owned();
+            return (Self::default(), vec![problem]);
+        };
+        let mut settings = Settings::default();
+        let problems = settings
+            .apply(values)
+            .iter()
+            .map(|name| format!("the setting {name} is not valid"))
+            .collect();
+        let mut unknown = values.clone();
+        unknown.retain(|name, _| !Settings::NAMES.contains(&name.as_str()));
+        (Self { settings, unknown }, problems)
+    }
+}
+
 impl Settings {
     /// The settings that differ from their default.
     pub(crate) fn changed_names(&self) -> Vec<&'static str> {
@@ -164,6 +196,34 @@ mod tests {
             }
         );
         assert_eq!(invalid, ["mute_sounds"]);
+    }
+
+    #[test]
+    fn problems_in_a_file_are_described() {
+        for (json, problem) in [
+            (json!([]), "the settings are not a JSON object"),
+            (
+                json!({"mute_sounds": 1}),
+                "the setting mute_sounds is not valid",
+            ),
+        ] {
+            assert_eq!(
+                SavedSettings::from_json(&json),
+                (SavedSettings::default(), vec![problem.to_owned()])
+            );
+        }
+    }
+
+    #[test]
+    fn the_settings_of_a_newer_version_are_saved_again() {
+        let json = json!({"mute_sounds": true, "a_setting_from_a_newer_version": 7});
+
+        let (saved, problems) = SavedSettings::from_json(&json);
+
+        assert_eq!(problems, [] as [String; 0]);
+        let saved = serde_json::to_value(&saved).unwrap();
+        assert_eq!(saved["mute_sounds"], json!(true));
+        assert_eq!(saved["a_setting_from_a_newer_version"], json!(7));
     }
 
     #[test]

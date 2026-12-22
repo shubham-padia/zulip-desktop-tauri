@@ -16,6 +16,7 @@ mod saved_organizations;
 mod server_info;
 mod server_url;
 mod settings;
+mod state;
 mod unread_counts;
 mod user_agent;
 
@@ -30,6 +31,7 @@ pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationLi
 pub use saved_organizations::SavedOrganizations;
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
-pub use settings::Settings;
+pub use settings::{SavedSettings, Settings};
+pub use state::{Folders, SaveError, State};
 pub use unread_counts::UnreadCounts;
 pub use user_agent::{Platform, user_agent};
