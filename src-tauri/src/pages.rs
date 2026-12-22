@@ -9,7 +9,7 @@ use serde::Deserialize;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, Window, Wry,
     utils::config::BackgroundThrottlingPolicy,
-    webview::{NewWindowResponse, PermissionResponse, WebviewBuilder},
+    webview::{NewWindowResponse, PermissionKind, PermissionResponse, WebviewBuilder},
 };
 use ts_rs::TS;
 use zulip_desktop_core::{Organization, OrganizationId, State};
@@ -93,7 +93,10 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
             NewWindowResponse::Deny
         }
     })
-    .on_permission_request(|_, _| PermissionResponse::Deny);
+    .on_permission_request(move |webview, permission| {
+        let is_at_home = is_at_home(webview.app_handle(), organization_id);
+        answer_permission_request(is_at_home, permission)
+    });
     // WebKitGTK has no profiles, only folders.
     #[cfg(target_os = "linux")]
     let builder = builder.data_directory(
@@ -105,6 +108,37 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
 
     let webview = window.add_child(builder, LogicalPosition::new(0, 0), LogicalSize::new(0, 0))?;
     webview.hide()
+}
+
+/// Allows what the web app needs, and nothing else.
+///
+/// By default, the user is asked. WebKitGTK can't ask, and refuses.
+fn answer_permission_request(is_at_home: bool, permission: PermissionKind) -> PermissionResponse {
+    // The user only sees the name of the app, and not that another site asks.
+    if !is_at_home {
+        return PermissionResponse::Deny;
+    }
+    match permission {
+        // The sound of a notification plays without a click.
+        PermissionKind::Autoplay => PermissionResponse::Allow,
+        PermissionKind::AutomaticDownloads => PermissionResponse::Default,
+        _ => PermissionResponse::Deny,
+    }
+}
+
+/// Whether the web view of an organization is at the organization's address,
+/// and not at that of another site that it logs in through.
+fn is_at_home(app: &AppHandle, organization_id: OrganizationId) -> bool {
+    let Some(webview) = app.get_webview(&label(organization_id)) else {
+        return false;
+    };
+    let Ok(url) = webview.url() else { return false };
+    app.state::<AppState>().read(|state| {
+        state
+            .organizations()
+            .get(organization_id)
+            .is_some_and(|organization| organization.url.contains(&url))
+    })
 }
 
 pub(crate) fn run_script(
@@ -202,5 +236,33 @@ mod tests {
     #[test]
     fn a_page_is_never_smaller_than_nothing() {
         assert_eq!(bounds(20.0, 20.0).size, LogicalSize::new(0.0, 0.0).into());
+    }
+
+    #[test]
+    fn another_site_gets_no_permissions() {
+        for permission in [PermissionKind::Autoplay, PermissionKind::AutomaticDownloads] {
+            assert_ne!(
+                answer_permission_request(true, permission),
+                PermissionResponse::Deny
+            );
+            assert_eq!(
+                answer_permission_request(false, permission),
+                PermissionResponse::Deny
+            );
+        }
+    }
+
+    #[test]
+    fn no_page_can_record_the_user() {
+        for permission in [
+            PermissionKind::Camera,
+            PermissionKind::Microphone,
+            PermissionKind::DisplayCapture,
+        ] {
+            assert_eq!(
+                answer_permission_request(true, permission),
+                PermissionResponse::Deny
+            );
+        }
     }
 }
