@@ -46,6 +46,38 @@ test("the user learns about an old server once", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
 
+test.each(["organization", "add_organization"] as const)(
+    "the user learns how to leave the full screen, for a moment, while they see %s",
+    (view) => {
+        const snapshot = {...example_snapshot(a), view, is_full_screen: true};
+        shell.show(snapshot);
+        expect(text(".notice p")).toBe("Press F11 to exit full screen.");
+
+        vi.advanceTimersByTime(2999);
+        expect(document.querySelector(".notice")).not.toBeNull();
+        vi.advanceTimersByTime(1);
+        expect(document.querySelector(".notice")).toBeNull();
+
+        shell.show(snapshot);
+        expect(document.querySelector(".notice")).toBeNull();
+    },
+);
+
+test("the most important notice is shown first", () => {
+    const old = {...example_organization("very-old"), outdated_version: "3.4"};
+    const snapshot = {...example_snapshot(old), is_full_screen: true};
+
+    shell.show(snapshot);
+    expect(text(".notice")).toContain("full screen");
+
+    vi.advanceTimersByTime(3000);
+    expect(text(".notice")).toContain("very-old.test runs an outdated");
+
+    // It is about the organization only.
+    shell.show({...snapshot, view: "add_organization"});
+    expect(document.querySelector(".notice")).toBeNull();
+});
+
 test("closing a notice gives the keyboard to the page", () => {
     shell.show(example_snapshot({...example_organization("older"), outdated_version: "3.4"}));
     button("Close").focus();
