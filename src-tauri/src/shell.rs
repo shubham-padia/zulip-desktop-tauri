@@ -1,22 +1,39 @@
 //! The app's window, and the page in it that shows the app's own controls.
 
+use std::sync::Mutex;
+
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window, WindowEvent,
-    utils::config::BackgroundThrottlingPolicy, webview::WebviewBuilder, window::WindowBuilder,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Theme, WebviewUrl, Window, WindowEvent,
+    utils::config::{BackgroundThrottlingPolicy, Color},
+    webview::WebviewBuilder,
+    window::WindowBuilder,
 };
-use zulip_desktop_core::State;
+use zulip_desktop_core::{self as core, State};
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
 #[cfg(not(windows))]
 use {std::time::Duration, tauri::async_runtime, tokio::time};
 
-use crate::{app_state::AppState, arguments::Arguments, pages};
+use crate::{
+    app_state::{AppState, lock},
+    arguments::Arguments,
+    pages,
+};
 
 const WINDOW_LABEL: &str = "main";
 pub(crate) const WEBVIEW_LABEL: &str = "shell";
 const DEFAULT_SIZE: LogicalSize<f64> = LogicalSize::new(1100.0, 720.0);
 const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
+
+/// The colors behind a page until it is drawn, in the light and the dark theme.
+/// They are `--c-bg` and `--web-bg` in `ui/design/tokens.css`.
+const FRAME_COLORS: [Color; 2] = [Color(0x2a, 0x26, 0x4a, 0xff), Color(0x38, 0x32, 0x67, 0xff)];
+const PAGE_COLORS: [Color; 2] = [Color(0xf0, 0xf0, 0xf0, 0xff), Color(0x1c, 0x1c, 0x1c, 0xff)];
+
+/// Whether the window has the colors of the dark theme, once it has any.
+#[derive(Default)]
+pub(crate) struct ShownColors(Mutex<Option<bool>>);
 
 /// Opens the window.
 ///
@@ -38,23 +55,22 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         // Without this, it isn't drawn while another app covers the window.
         WebviewBuilder::new(WEBVIEW_LABEL, WebviewUrl::default())
             .auto_resize()
+            .background_color(choose(FRAME_COLORS, is_dark(app, &window)))
             .background_throttling(BackgroundThrottlingPolicy::Disabled),
         LogicalPosition::new(0, 0),
         size,
     )?;
+    show_colors(app);
     #[cfg(target_os = "linux")]
     {
         follow_size(app)?;
         watch_for_crash(app)?;
     }
     let app = app.clone();
-    window.on_window_event(move |event| {
-        if matches!(
-            event,
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
-        ) {
-            pages::lay_out(&app);
-        }
+    window.on_window_event(move |event| match event {
+        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => pages::lay_out(&app),
+        WindowEvent::ThemeChanged(_) => show_colors(&app),
+        _ => {}
     });
     Ok(())
 }
@@ -122,6 +138,54 @@ pub(crate) fn update(app: &AppHandle) {
     if let Err(error) = window.set_title(&title) {
         log::error!("Could not change the title of the window: {error}");
     }
+    show_colors(app);
+}
+
+/// Changes the colors behind the pages after a change of the theme.
+fn show_colors(app: &AppHandle) {
+    let Some(window) = window(app) else { return };
+    let is_dark = is_dark(app, &window);
+    if lock(&app.state::<ShownColors>().0).replace(is_dark) == Some(is_dark) {
+        return;
+    }
+    let frame = choose(FRAME_COLORS, is_dark);
+    let mut results = Vec::new();
+    // This would also color the title bar of macOS and the menu bar of Linux,
+    // but not the text in them.
+    if cfg!(windows) {
+        results.push(window.set_background_color(Some(frame)));
+    }
+    for webview in window.webviews() {
+        let color = if webview.label() == WEBVIEW_LABEL {
+            frame
+        } else {
+            choose(PAGE_COLORS, is_dark)
+        };
+        results.push(webview.set_background_color(Some(color)));
+    }
+    for error in results.into_iter().filter_map(Result::err) {
+        log::error!("Could not change a background color: {error}");
+    }
+}
+
+/// The color behind the page of an organization.
+pub(crate) fn page_background(app: &AppHandle, window: &Window) -> Color {
+    choose(PAGE_COLORS, is_dark(app, window))
+}
+
+fn is_dark(app: &AppHandle, window: &Window) -> bool {
+    let theme = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings.theme);
+    match theme {
+        core::Theme::Automatic => matches!(window.theme(), Ok(Theme::Dark)),
+        core::Theme::Light => false,
+        core::Theme::Dark => true,
+    }
+}
+
+fn choose([light, dark]: [Color; 2], is_dark: bool) -> Color {
+    if is_dark { dark } else { light }
 }
 
 pub(crate) fn window(app: &AppHandle) -> Option<Window> {
