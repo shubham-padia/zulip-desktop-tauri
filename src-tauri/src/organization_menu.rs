@@ -4,14 +4,14 @@ use tauri::{
     AppHandle, LogicalPosition, Manager,
     menu::{ContextMenu, Menu, MenuBuilder, MenuId, MenuItemBuilder},
 };
-use zulip_desktop_core::{Connection, OrganizationId, State};
+use zulip_desktop_core::{Connection, OrganizationId, State, StateError};
 
 use crate::{
     app_state::{self, AppState},
     bridge::{PageConnections, PageMessage, WebAppEvent},
     clipboard, disconnect,
     i18n::tr,
-    shell,
+    shell, unsaved,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,13 +19,17 @@ enum Command {
     Disconnect,
     ShowNotificationSettings,
     CopyUrl,
+    MoveUp,
+    MoveDown,
 }
 
 impl Command {
-    const ALL: [Self; 3] = [
+    const ALL: [Self; 5] = [
         Self::Disconnect,
         Self::ShowNotificationSettings,
         Self::CopyUrl,
+        Self::MoveUp,
+        Self::MoveDown,
     ];
 
     const fn prefix(self) -> &'static str {
@@ -33,6 +37,8 @@ impl Command {
             Self::Disconnect => "disconnect-",
             Self::ShowNotificationSettings => "show-notification-settings-",
             Self::CopyUrl => "copy-url-",
+            Self::MoveUp => "move-up-",
+            Self::MoveDown => "move-down-",
         }
     }
 
@@ -41,6 +47,22 @@ impl Command {
             Self::Disconnect => tr("Disconnect organization"),
             Self::ShowNotificationSettings => tr("Notification settings"),
             Self::CopyUrl => tr("Copy Zulip URL"),
+            Self::MoveUp => tr("Move up"),
+            Self::MoveDown => tr("Move down"),
+        }
+    }
+
+    fn is_enabled(self, state: &State, organization_id: OrganizationId) -> bool {
+        match self {
+            Self::Disconnect | Self::CopyUrl => true,
+            Self::ShowNotificationSettings => {
+                state.page(organization_id).connection() == Connection::Connected
+            }
+            Self::MoveUp => state.organizations().id_at(0) != Some(organization_id),
+            Self::MoveDown => {
+                let last = state.organizations().len().saturating_sub(1);
+                state.organizations().id_at(last) != Some(organization_id)
+            }
         }
     }
 
@@ -74,13 +96,14 @@ pub(crate) fn open(
 }
 
 fn build(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<Menu<tauri::Wry>> {
-    let connection = app
-        .state::<AppState>()
-        .read(|state| state.page(organization_id).connection());
     let mut menu = MenuBuilder::new(app);
     for command in Command::ALL {
-        let is_enabled =
-            command != Command::ShowNotificationSettings || connection == Connection::Connected;
+        let is_enabled = app
+            .state::<AppState>()
+            .read(|state| command.is_enabled(state, organization_id));
+        if command == Command::MoveUp {
+            menu = menu.separator();
+        }
         let item = MenuItemBuilder::with_id(command.id(organization_id), command.label())
             .enabled(is_enabled)
             .build(app)?;
@@ -98,7 +121,28 @@ pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
         Command::Disconnect => disconnect::ask(app, organization_id),
         Command::ShowNotificationSettings => show_notification_settings(app, organization_id),
         Command::CopyUrl => copy_url(app, organization_id),
+        Command::MoveUp => move_from_menu(app, organization_id, -1),
+        Command::MoveDown => move_from_menu(app, organization_id, 1),
     }
+}
+
+fn move_from_menu(app: &AppHandle, organization_id: OrganizationId, step_count: isize) {
+    if let Err(error) = move_by(app, organization_id, step_count) {
+        log::error!("Could not move an organization: {error}");
+    }
+}
+
+/// Moves an organization down the list, or up if the number is negative.
+fn move_by(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    step_count: isize,
+) -> Result<(), StateError> {
+    unsaved::attempt(app, move |app| {
+        app_state::change(app, |state| {
+            state.move_organization(organization_id, step_count)
+        })
+    })
 }
 
 fn show_notification_settings(app: &AppHandle, organization_id: OrganizationId) {
@@ -147,8 +191,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_url_is_that_of_the_organization_with_the_menu() {
+    /// Returns a state with an organization at each address.
+    fn state_with<const COUNT: usize>(
+        addresses: [&str; COUNT],
+    ) -> (State, [OrganizationId; COUNT]) {
         let folder = tempfile::tempdir().unwrap();
         let folders = Folders {
             config: folder.path().to_owned(),
@@ -156,15 +202,44 @@ mod tests {
             enterprise_config: folder.path().join("enterprise.json"),
         };
         let mut state = State::load(&folders, AppInfo::default()).unwrap();
-        let [first, second] = ["https://a.test", "https://b.test"].map(|address| {
+        let organization_ids = addresses.map(|address| {
             let url = ServerUrl::from_user_input(address).unwrap();
             state
                 .add_organization(ServerInfo::not_yet_known(url))
                 .unwrap()
         });
+        (state, organization_ids)
+    }
+
+    #[test]
+    fn the_url_is_that_of_the_organization_with_the_menu() {
+        let (state, [first, second]) = state_with(["https://a.test", "https://b.test"]);
 
         assert_eq!(url(&state, first).as_deref(), Some("https://a.test"));
         assert_eq!(url(&state, second).as_deref(), Some("https://b.test"));
+    }
+
+    #[test]
+    fn an_organization_moves_only_inside_the_list() {
+        let (state, [first, second, last]) = state_with(["a.test", "b.test", "c.test"]);
+        for (organization_id, can_move_up, can_move_down) in [
+            (first, false, true),
+            (second, true, true),
+            (last, true, false),
+        ] {
+            assert_eq!(
+                Command::MoveUp.is_enabled(&state, organization_id),
+                can_move_up
+            );
+            assert_eq!(
+                Command::MoveDown.is_enabled(&state, organization_id),
+                can_move_down
+            );
+        }
+
+        let (state, [only]) = state_with(["a.test"]);
+        assert!(!Command::MoveUp.is_enabled(&state, only));
+        assert!(!Command::MoveDown.is_enabled(&state, only));
     }
 
     #[test]
