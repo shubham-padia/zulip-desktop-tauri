@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     JsonFile, JsonFileError, SavedOrganizations, ServerInfo, ServerUrl, Settings,
+    server_info::{read_name, read_text},
     settings::ELECTRON_NAMES,
 };
 
@@ -176,12 +177,12 @@ fn read_domain(json: &Value) -> Option<ServerInfo> {
     Some(ServerInfo {
         name: json["alias"]
             .as_str()
-            .map_or_else(|| url.to_string(), str::to_owned),
+            .map_or_else(|| url.to_string(), |alias| read_name(alias, &url)),
         icon_url: None,
         zulip_version: json["zulipVersion"]
             .as_str()
             .filter(|version| *version != "unknown")
-            .map(str::to_owned),
+            .and_then(read_text),
         zulip_feature_level: json["zulipFeatureLevel"]
             .as_u64()
             .and_then(|level| level.try_into().ok())

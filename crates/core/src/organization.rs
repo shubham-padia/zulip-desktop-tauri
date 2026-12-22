@@ -7,7 +7,7 @@ use ts_rs::TS;
 use url::Url;
 use uuid::Uuid;
 
-use crate::{ServerInfo, ServerUrl, server_info::shorten};
+use crate::{ServerInfo, ServerUrl, server_info::read_name};
 
 /// Identifies an organization for as long as it is in the app.
 ///
@@ -150,7 +150,7 @@ impl OrganizationList {
 
     pub fn rename(&mut self, organization_id: OrganizationId, name: &str) -> bool {
         self.edit(organization_id, |organization| {
-            organization.name = shorten(name);
+            organization.name = read_name(name, &organization.url);
         })
     }
 
@@ -345,6 +345,9 @@ mod tests {
 
         assert_eq!(list.get(a).unwrap().name, "New name");
         assert_eq!(list.get(a).unwrap().icon_url, Some(icon_url));
+
+        list.rename(a, " ");
+        assert_eq!(list.get(a).unwrap().name, "a.test");
     }
 
     #[test]
