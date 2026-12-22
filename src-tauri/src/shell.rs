@@ -99,7 +99,6 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         }
         WindowEvent::Moved(_) => window_place::changed(&app),
         WindowEvent::CloseRequested { api, .. } => {
-            window_place::save(&app);
             api.prevent_close();
             close(&app);
         }
@@ -256,13 +255,15 @@ fn close(app: &AppHandle) {
         .state::<AppState>()
         .read(|state| state.settings().settings.quit_on_close);
     if quits {
-        app.exit(0);
+        restart::quit(app);
     } else if let Err(error) = hide(app) {
         log::error!("Could not hide the window: {error}");
     }
 }
 
 pub(crate) fn hide(app: &AppHandle) -> tauri::Result<()> {
+    // Nobody can tell afterwards.
+    window_place::save(app);
     // This also works in full screen, and gives the focus to another app.
     #[cfg(target_os = "macos")]
     app.hide()?;

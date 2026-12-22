@@ -231,15 +231,21 @@ pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
     }
 }
 
-/// Leaves every page, before the app quits. The web app saves a draft only once
-/// in a while, but also when the user leaves it.
-pub(crate) fn unload_all(app: &AppHandle) {
+/// Tells every page that the app ends. The web app saves a draft only once in a
+/// while, but also before the user leaves it.
+///
+/// macOS doesn't send this event by itself, not even if the page is left,
+/// because the app has no dialog that asks whether to leave.
+pub(crate) fn save_drafts(app: &AppHandle) {
+    const SCRIPT: &str = "window.dispatchEvent(new Event(\"beforeunload\"))";
     let organization_ids = app
         .state::<AppState>()
         .read(|state| state.organizations().ids());
     for organization_id in organization_ids {
-        if let Err(error) = run_script(app, organization_id, "location.replace(\"about:blank\")") {
-            log::error!("Could not leave the page of an organization: {error}");
+        if let Some(webview) = app.get_webview(&label(organization_id))
+            && let Err(error) = webview.eval(SCRIPT)
+        {
+            log::error!("Could not save the draft of an organization: {error}");
         }
     }
 }

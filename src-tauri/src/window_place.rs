@@ -187,9 +187,10 @@ pub(crate) fn save(app: &AppHandle) {
     }
 }
 
-/// Returns `None` if the window is nowhere, because it is minimized.
+/// Returns `None` if the window is nowhere, because it is minimized or hidden.
+/// A hidden window also isn't maximized on Linux.
 fn current(window: &Window) -> tauri::Result<Option<WindowPlace>> {
-    if window.is_minimized()? {
+    if window.is_minimized()? || !window.is_visible()? {
         return Ok(None);
     }
     let scale = scale(window.scale_factor()?);
