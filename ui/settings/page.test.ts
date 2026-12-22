@@ -100,6 +100,12 @@ test("Escape ends the search first, and then closes the settings", () => {
     expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("organization");
 });
 
+test("a button opens the settings of the organization", () => {
+    button("a settings").click();
+
+    expect(commands.open_organization_settings).toHaveBeenCalledExactlyOnceWith("id-of-a");
+});
+
 test("the theme can be changed", () => {
     expect(theme_options().map((option) => option.checked)).toEqual([true, false, false]);
 

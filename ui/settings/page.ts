@@ -1,10 +1,11 @@
 // The settings of the app.
 
-import {type TemplateResult, html} from "lit-html";
+import {type TemplateResult, html, nothing} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 import {keyed} from "lit-html/directives/keyed.js";
 import {live} from "lit-html/directives/live.js";
 
+import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import {run} from "../actions.ts";
 import * as commands from "../commands.ts";
@@ -27,7 +28,7 @@ export function settings_page(snapshot: Snapshot): TemplateResult {
     const current = sections.find(({section_id}) => section_id === settings_state.section_id)!;
     const is_searching = query !== "";
     return html`<div class="settings">
-        ${navigation(sections, is_searching ? undefined : current)}
+        ${navigation(sections, is_searching ? undefined : current, active_organization(snapshot))}
         <header>
             <h2>${is_searching ? $t({defaultMessage: "Search results"}) : current.name}</h2>
         </header>
@@ -56,7 +57,18 @@ export function handle_escape(): void {
     }
 }
 
-function navigation(sections: Section[], current: Section | undefined): TemplateResult {
+function active_organization({
+    organizations,
+    active_organization_id,
+}: Snapshot): OrganizationSnapshot | undefined {
+    return organizations.find((each) => each.organization_id === active_organization_id);
+}
+
+function navigation(
+    sections: Section[],
+    current: Section | undefined,
+    active: OrganizationSnapshot | undefined,
+): TemplateResult {
     return html`<nav aria-label=${$t({defaultMessage: "App settings"})}>
         <h1>
             <button
@@ -105,7 +117,23 @@ function navigation(sections: Section[], current: Section | undefined): Template
                     </li>`,
             )}
         </ul>
+        ${active === undefined ? nothing : organization_settings_link(active)}
     </nav>`;
+}
+
+function organization_settings_link({name, organization_id}: OrganizationSnapshot): TemplateResult {
+    const label = $t({defaultMessage: "{name} settings"}, {name});
+    return html`<footer>
+        <button
+            type="button"
+            title=${label}
+            @click=${() => {
+                run(commands.open_organization_settings(organization_id));
+            }}
+        >
+            ${settings_icon("external-link")}<span>${label}</span>
+        </button>
+    </footer>`;
 }
 
 function move_between_sections(event: KeyboardEvent): void {

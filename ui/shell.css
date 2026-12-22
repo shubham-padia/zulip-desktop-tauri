@@ -102,3 +102,7 @@ a.link:hover {
 .page.is-loading p {
     overflow-wrap: anywhere;
 }
+
+.settings > nav footer span {
+    overflow-wrap: anywhere;
+}
