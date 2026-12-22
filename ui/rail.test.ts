@@ -29,6 +29,32 @@ function labels(): string[] {
     return [...document.querySelectorAll(".org")].map((each) => plain(each.ariaLabel!));
 }
 
+// jsdom doesn't lay out pages, so this says where each part would be. The button
+// for more organizations takes the space of the list.
+function lay_out({
+    height,
+    row_height,
+    more_button_height = 0,
+}: {
+    height: number;
+    row_height: number;
+    more_button_height?: number;
+}): void {
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() =>
+        more_button().hidden ? height : height - more_button_height,
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(row_height);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+        this: HTMLElement,
+    ) {
+        return [...this.parentElement!.children].indexOf(this) * row_height;
+    });
+}
+
+function more_button(): HTMLElement {
+    return document.querySelector<HTMLElement>(".org-more")!;
+}
+
 test("the active organization is marked", () => {
     expect(button("a").getAttribute("aria-current")).toBe("page");
     expect(button("b").getAttribute("aria-current")).toBeNull();
@@ -123,6 +149,76 @@ test("an icon that doesn't load is replaced", () => {
     expect(image.src).toBe(new URL(default_icon_url, document.baseURI).href);
 });
 
+test("a button counts the organizations below the list, and their messages", () => {
+    lay_out({height: 74, row_height: 50});
+    shell.show(
+        example_snapshot(
+            a,
+            {...b, unread_count: 2},
+            {
+                ...example_organization("c"),
+                unread_count: 3,
+            },
+        ),
+    );
+
+    // The first is visible. The second is more than half hidden.
+    expect(more_button().title).toBe("2 more, 5 unread");
+
+    // Now the second is less than half hidden.
+    lay_out({height: 76, row_height: 50});
+    shell.resize();
+    expect(more_button().title).toBe("1 more, 3 unread");
+});
+
+test("the button for more organizations hides some of them itself", () => {
+    lay_out({height: 80, row_height: 50, more_button_height: 24});
+    shell.show(example_snapshot(a, b, example_organization("c")));
+
+    // Without the button, more than half of the second would be visible.
+    expect(more_button().title).toBe("2 more");
+});
+
+test("the count follows when the user scrolls", () => {
+    lay_out({height: 100, row_height: 50});
+    shell.show(example_snapshot(a, b, example_organization("c")));
+    expect(more_button().title).toBe("1 more");
+
+    const list = document.querySelector(".org-list")!;
+    list.scrollTop = 50;
+    list.dispatchEvent(new Event("scroll"));
+
+    expect(more_button().hidden).toBe(true);
+    list.scrollTop = 0;
+});
+
+test("the button for more organizations scrolls the list", () => {
+    lay_out({height: 100, row_height: 50});
+    shell.show(example_snapshot(a, b, example_organization("c")));
+    vi.stubGlobal("matchMedia", () => ({matches: false}));
+    const scroll_by = vi.fn();
+    document.querySelector(".org-list")!.scrollBy = scroll_by;
+
+    more_button().click();
+
+    expect(scroll_by).toHaveBeenCalledOnce();
+});
+
+test.each([
+    {is_motion_reduced: false, behavior: "smooth"},
+    {is_motion_reduced: true, behavior: "instant"},
+])("the list only glides if the user wants motion: %j", ({is_motion_reduced, behavior}) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: is_motion_reduced && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const scroll_by = vi.fn();
+    document.querySelector(".org-list")!.scrollBy = scroll_by;
+
+    more_button().click();
+
+    expect(scroll_by).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({behavior}));
+});
+
 test("the open organization is scrolled into view", () => {
     const scroll_into_view = vi.spyOn(Element.prototype, "scrollIntoView");
     shell.show({...example_snapshot(a, b), active_organization_id: b.organization_id});
@@ -134,4 +230,11 @@ test("the open organization is scrolled into view", () => {
         active_organization_id: b.organization_id,
     });
     expect(scroll_into_view).toHaveBeenCalledOnce();
+});
+
+test("the button for more organizations is hidden if all of them fit", () => {
+    lay_out({height: 100, row_height: 50});
+    shell.resize();
+
+    expect(more_button().hidden).toBe(true);
 });

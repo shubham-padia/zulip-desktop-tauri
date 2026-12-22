@@ -1,4 +1,6 @@
 {
+    "{count, number} more": "{count, number} more",
+    "{count, number} more, {unread_count, number} unread": "{count, number} more, {unread_count, number} unread",
     "{name} can't be disconnected.": "{name} can't be disconnected.",
     "{name}, {count, number} unread": "{name}, {count, number} unread",
     "{name}, {problem}": "{name}, {problem}",

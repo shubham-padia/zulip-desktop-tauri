@@ -18,41 +18,83 @@ import {platform} from "./platform.ts";
 
 // The organizations after these have no shortcut.
 const LAST_SHORTCUT = 9;
+const SCROLL_STEP = 3;
 
 const element = document.createElement("nav");
 element.className = "rail";
 
+// The organizations that are at least half hidden below the list.
+let below: OrganizationId[] = [];
 let shown_organization_id: OrganizationId | null = null;
+let last_snapshot: Snapshot | undefined;
 
 export function initialize_rail(): HTMLElement {
     element.ariaLabel = $t({defaultMessage: "Organizations"});
+    new ResizeObserver(update_below).observe(element);
     return element;
 }
 
 export function render_rail(snapshot: Snapshot): void {
+    last_snapshot = snapshot;
     const {active_organization_id} = snapshot;
     render(rail_template(snapshot), element);
+    update_below();
     if (active_organization_id !== shown_organization_id) {
         shown_organization_id = active_organization_id;
+        // The button for more organizations takes some of the space, so this
+        // comes after it.
         element.querySelector('.org[aria-current="page"]')?.scrollIntoView({block: "nearest"});
+        update_below();
     }
+}
+
+// This needs the layout, so it runs after the list is drawn.
+function update_below(): void {
+    // The button that tells the count makes the list shorter, so more can be
+    // below it once the button is there.
+    if (count_below()) {
+        count_below();
+    }
+}
+
+// Returns whether anything changed.
+function count_below(): boolean {
+    const list = element.querySelector(".org-list");
+    if (list === null || last_snapshot === undefined) {
+        return false;
+    }
+    const buttons = [...list.querySelectorAll<HTMLElement>(".org")];
+    const bottom = list.scrollTop + list.clientHeight;
+    const now_below = last_snapshot.organizations
+        .filter((_, index) => {
+            const {offsetTop, offsetHeight} = buttons[index]!;
+            return offsetTop + offsetHeight / 2 > bottom;
+        })
+        .map(({organization_id}) => organization_id);
+    if (now_below.join(",") === below.join(",")) {
+        return false;
+    }
+    below = now_below;
+    render(rail_template(last_snapshot), element);
+    return true;
 }
 
 function rail_template(snapshot: Snapshot): TemplateResult {
     const {organizations, active_organization_id} = snapshot;
 
-    return html`<div class="org-list">
-        ${repeat(
-            organizations,
-            ({organization_id}) => organization_id,
-            (organization, index) =>
-                organization_button(
-                    organization,
-                    index,
-                    organization.organization_id === active_organization_id,
-                ),
-        )}
-    </div>`;
+    return html`<div class="org-list ${below.length > 0 ? "has-more" : ""}" @scroll=${update_below}>
+            ${repeat(
+                organizations,
+                ({organization_id}) => organization_id,
+                (organization, index) =>
+                    organization_button(
+                        organization,
+                        index,
+                        organization.organization_id === active_organization_id,
+                    ),
+            )}
+        </div>
+        ${more_button(organizations)}`;
 }
 
 function organization_button(
@@ -131,4 +173,39 @@ function spoken_shortcut(digit: number): string {
 
 function short_count(count: number): string {
     return count > 999 ? `${Math.floor(count / 1000)}K+` : String(count);
+}
+
+function more_button(organizations: OrganizationSnapshot[]): TemplateResult {
+    const count = below.length;
+    const unread_count = organizations
+        .filter(({organization_id}) => below.includes(organization_id))
+        .reduce((sum, organization) => sum + organization.unread_count, 0);
+    const label =
+        unread_count > 0
+            ? $t(
+                  {defaultMessage: "{count, number} more, {unread_count, number} unread"},
+                  {count, unread_count},
+              )
+            : $t({defaultMessage: "{count, number} more"}, {count});
+    return html`<button
+        type="button"
+        class="org-more"
+        title=${label}
+        aria-label=${label}
+        ?hidden=${count === 0}
+        @click=${scroll_down}
+    >
+        ${icon("chevron-down")}${
+            unread_count > 0
+                ? html`<span class="count">${short_count(unread_count)}</span>`
+                : nothing
+        }
+    </button>`;
+}
+
+function scroll_down(): void {
+    const list = element.querySelector(".org-list")!;
+    const height = list.querySelector(".org")!.clientHeight;
+    const is_still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollBy({top: SCROLL_STEP * height, behavior: is_still ? "instant" : "smooth"});
 }
