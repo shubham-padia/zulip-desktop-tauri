@@ -25,6 +25,8 @@ const SHELL_COMMANDS: &[&str] = &[
     "restart",
     "retry_connection",
     "retry_unsaved_change",
+    "save_logs",
+    "show_saved_logs",
     "show_view",
     "subscribe",
 ];

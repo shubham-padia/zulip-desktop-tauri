@@ -24,7 +24,7 @@ use crate::{
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{tr, tr_with},
-    pages, shell, unsaved,
+    pages, save_logs, shell, unsaved,
     zoom::{self, Zoom},
 };
 
@@ -146,6 +146,7 @@ commands! {
     OpenHelpCenter = "open-help-center",
     ContactSupport = "contact-support",
     ShowReleaseNotes = "show-release-notes",
+    SaveLogs = "save-logs",
     ToggleFullScreen = "toggle-full-screen",
     #[cfg(windows)]
     Undo = "undo",
@@ -530,6 +531,14 @@ fn tools_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
             None,
             true,
         )?)
+        .separator()
+        .item(&item(
+            app,
+            Command::SaveLogs,
+            &tr("Download app logs"),
+            None,
+            true,
+        )?)
         .build()
 }
 
@@ -728,6 +737,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         Command::OpenHelpCenter => open_url(HELP_URL, None::<&str>)?,
         Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
         Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
+        Command::SaveLogs => save_logs::save_and_show(app),
         Command::ToggleFullScreen => {
             if let Some(window) = shell::window(app) {
                 window.set_fullscreen(!window.is_fullscreen()?)?;

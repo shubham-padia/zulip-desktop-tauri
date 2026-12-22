@@ -100,6 +100,17 @@ export async function is_custom_css_file_missing(): Promise<boolean> {
     return await invoke("is_custom_css_file_missing");
 }
 
+// Saves a file with the logs with the user's downloads. Returns whether that
+// worked.
+export async function save_logs(): Promise<boolean> {
+    return await invoke("save_logs");
+}
+
+// Shows the last saved file in its folder.
+export async function show_saved_logs(): Promise<void> {
+    await invoke("show_saved_logs");
+}
+
 export async function restart(): Promise<void> {
     await invoke("restart");
 }

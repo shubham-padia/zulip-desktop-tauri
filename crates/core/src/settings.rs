@@ -214,6 +214,17 @@ impl SavedSettings {
 }
 
 impl Settings {
+    /// The settings without the addresses for a proxy. Those can name computers
+    /// in the network of a company.
+    #[must_use]
+    pub fn without_proxy(&self) -> Value {
+        let mut values = json!(self);
+        for name in ["proxy_pac_url", "proxy_rules", "proxy_bypass"] {
+            values[name] = json!("(removed)");
+        }
+        values
+    }
+
     /// The settings that differ from their default.
     pub(crate) fn changed_names(&self) -> Vec<&'static str> {
         let [values, defaults] = [self, &Self::default()].map(|settings| json!(settings));
@@ -352,6 +363,21 @@ mod tests {
         let saved = serde_json::to_value(&saved).unwrap();
         assert_eq!(saved["mute_sounds"], json!(true));
         assert_eq!(saved["a_setting_from_a_newer_version"], json!(7));
+    }
+
+    #[test]
+    fn the_addresses_for_a_proxy_can_be_left_out() {
+        let settings = Settings {
+            proxy_rules: Some("proxy.test:3128".parse().unwrap()),
+            proxy_bypass: "*.test".parse().unwrap(),
+            proxy_pac_url: Some("https://proxy.test/pac".parse().unwrap()),
+            ..Settings::default()
+        };
+
+        let values = settings.without_proxy();
+
+        assert!(!values.to_string().contains(".test"), "{values}");
+        assert_eq!(values["proxy_mode"], json!(ProxyMode::default()));
     }
 
     #[test]

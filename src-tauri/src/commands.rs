@@ -19,7 +19,7 @@ use crate::{
     downloads::{self, DownloadsFolder},
     organization_menu,
     pages::{self, PageInsets, PageLayout},
-    restart, unsaved,
+    restart, save_logs, unsaved,
 };
 
 /// Sends the state to the page now, and whenever it changes.
@@ -155,6 +155,19 @@ pub(crate) async fn choose_custom_css_file(app: AppHandle) -> Result<(), StateEr
 #[tauri::command]
 pub(crate) async fn is_custom_css_file_missing(app: AppHandle) -> bool {
     custom_css::is_missing(&app)
+}
+
+/// Saves a file with the logs for the user, who can send it to us. Returns
+/// whether that worked.
+#[tauri::command]
+pub(crate) async fn save_logs(app: AppHandle) -> bool {
+    save_logs::save(&app).await.is_ok()
+}
+
+/// Shows the file that `save_logs` saved last.
+#[tauri::command]
+pub(crate) fn show_saved_logs(app: AppHandle) {
+    save_logs::show(&app);
 }
 
 /// Some settings take effect only when the app starts.

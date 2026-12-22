@@ -22,6 +22,8 @@
         "allow-restart",
         "allow-retry-connection",
         "allow-retry-unsaved-change",
+        "allow-save-logs",
+        "allow-show-saved-logs",
         "allow-show-view",
         "allow-subscribe"
     ]

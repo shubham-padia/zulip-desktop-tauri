@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-saved-logs"
+description = "Enables the show_saved_logs command without any pre-configured scope."
+commands.allow = ["show_saved_logs"]
+
+[[permission]]
+identifier = "deny-show-saved-logs"
+description = "Denies the show_saved_logs command without any pre-configured scope."
+commands.deny = ["show_saved_logs"]
