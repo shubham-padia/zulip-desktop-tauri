@@ -28,7 +28,6 @@ use crate::{
     zoom::{self, Zoom},
 };
 
-const RELEASES_URL: &str = "https://github.com/zulip/zulip-desktop/releases";
 const WEBSITE_URL: &str = "https://zulip.com";
 const HELP_URL: &str = "https://zulip.com/help/";
 const SUPPORT_URL: &str = "https://zulip.com/help/contact-support";
@@ -537,22 +536,23 @@ fn tools_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<W
     } else {
         ["Ctrl+Shift+I", "Ctrl+Shift+U"]
     };
-    SubmenuBuilder::new(app, tr("Tools"))
-        .item(&item(
-            app,
-            Command::CheckForUpdates,
-            &tr("Check for updates"),
-            None,
-            updates::is_configured(app.config()),
-        )?)
-        .item(&item(
+    let mut menu = SubmenuBuilder::new(app, tr("Tools")).item(&item(
+        app,
+        Command::CheckForUpdates,
+        &tr("Check for updates"),
+        None,
+        updates::is_configured(app.config()),
+    )?);
+    if updates::release_page(app).is_some() {
+        menu = menu.item(&item(
             app,
             Command::ShowReleaseNotes,
             &tr("Release notes"),
             None,
             true,
-        )?)
-        .separator()
+        )?);
+    }
+    menu.separator()
         .item(&item(
             app,
             Command::SaveLogs,
@@ -780,7 +780,11 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
             shell::show(app);
             update_messages::check_from_menu(app);
         }
-        Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
+        Command::ShowReleaseNotes => {
+            if let Some(url) = updates::release_page(app) {
+                open_url(url, None::<&str>)?;
+            }
+        }
         Command::SaveLogs => save_logs::save_and_show(app),
         Command::ToggleAppDeveloperTools => {
             if let Some(webview) = app.get_webview(shell::WEBVIEW_LABEL) {

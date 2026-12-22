@@ -87,6 +87,29 @@ struct UpdaterConfig {
     endpoints: Vec<Url>,
 }
 
+impl UpdaterConfig {
+    fn of(config: &Config) -> Result<Self, serde_json::Error> {
+        let config = config.plugins.0.get("updater").cloned();
+        Self::deserialize(config.unwrap_or_default())
+    }
+
+    /// The page about a version, where the updates come from.
+    fn release_page(&self, version: &str) -> Option<String> {
+        let (repository, _) = self
+            .endpoints
+            .first()?
+            .as_str()
+            .split_once("/releases/download/")?;
+        Some(format!("{repository}/releases/tag/v{version}"))
+    }
+}
+
+/// The page about this version, unless this copy of the app has no releases.
+pub(crate) fn release_page(app: &AppHandle) -> Option<String> {
+    let config = UpdaterConfig::of(app.config()).ok()?;
+    config.release_page(&app.package_info().version.to_string())
+}
+
 /// Whether this copy of the app can look for updates.
 pub(crate) fn is_configured(config: &Config) -> bool {
     config.plugins.0.contains_key("updater")
@@ -235,8 +258,7 @@ pub(crate) fn open_download_page() {
 }
 
 async fn find(app: &AppHandle) -> Result<Option<Update>, Box<dyn Error + Send + Sync>> {
-    let plugin_config = app.config().plugins.0.get("updater").cloned();
-    let config = UpdaterConfig::deserialize(plugin_config.unwrap_or_default())?;
+    let config = UpdaterConfig::of(app.config())?;
     let settings = settings(app);
     let endpoints = endpoints(&config.endpoints, &settings)?;
     let proxy = proxy(app).ok_or("the updater can't use the proxy settings")?;
@@ -509,6 +531,22 @@ fn set_status(app: &AppHandle, status: UpdateStatus) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_about_a_version_is_where_the_updates_are() {
+        let config = |address: &str| UpdaterConfig {
+            endpoints: vec![address.parse().unwrap()],
+        };
+        let version = "1.2.3-beta.1";
+
+        let updates = "https://github.com/a/b/releases/download/updates/{{channel}}.json";
+        assert_eq!(
+            config(updates).release_page(version).as_deref(),
+            Some("https://github.com/a/b/releases/tag/v1.2.3-beta.1")
+        );
+        let other = "https://example.com/stable.json";
+        assert_eq!(config(other).release_page(version), None);
+    }
 
     #[test]
     fn the_user_chooses_the_channel() {
