@@ -43,7 +43,7 @@ macro_rules! settings {
 
 /// zulip-desktop's names for the settings that it has too, and their names
 /// here.
-pub(crate) const ELECTRON_NAMES: [(&str, &str); 20] = [
+pub(crate) const ELECTRON_NAMES: [(&str, &str); 21] = [
     ("appLanguage", "language"),
     ("autoHideMenubar", "hide_menu_bar"),
     ("autoUpdate", "update_automatically"),
@@ -51,6 +51,7 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 20] = [
     ("betaUpdate", "install_beta_updates"),
     ("dnd", "do_not_disturb"),
     ("downloadsPath", "downloads_folder"),
+    ("enableSpellchecker", "check_spelling"),
     ("flashTaskbarOnMessage", "flash_taskbar"),
     ("promptDownload", "ask_where_to_save"),
     ("proxyBypass", "proxy_bypass"),
@@ -151,6 +152,8 @@ settings! {
     quit_on_close: bool = false,
     update_automatically: bool = true,
     install_beta_updates: bool = false,
+    /// Mark words that are not spelled correctly.
+    check_spelling: bool = true,
     /// Ask where to save each download.
     ask_where_to_save: bool = false,
     /// `None` is the system's folder for downloads.

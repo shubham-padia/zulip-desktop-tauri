@@ -6118,6 +6118,7 @@ dependencies = [
  "log",
  "mac-usernotifications",
  "notify-rust",
+ "objc2-foundation",
  "rfd",
  "serde",
  "serde_json",
