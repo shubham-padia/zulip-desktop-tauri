@@ -8,8 +8,10 @@ mod json_file;
 mod organization;
 mod server_info;
 mod server_url;
+mod settings;
 
 pub use json_file::{JsonFile, JsonFileError};
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
+pub use settings::Settings;
