@@ -16,7 +16,7 @@
                 "default-src": "'none'",
                 "connect-src": "ipc: http://ipc.localhost",
                 "font-src": "'self'",
-                "img-src": "'self' http: https:",
+                "img-src": "'self' data: http: https:",
                 "script-src": "'self'",
                 "style-src": "'self'"
             }
