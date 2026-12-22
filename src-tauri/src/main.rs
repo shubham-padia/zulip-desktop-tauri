@@ -193,6 +193,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     {
         explain_enterprise_config(app.handle());
     }
+    explain_incomplete_import(app.handle());
     explain_missing_organizations(app.handle());
     explain_damaged_settings(app.handle());
     pages::open_all(app.handle());
@@ -212,6 +213,21 @@ fn explain_enterprise_config(app: &AppHandle) {
         "We encountered an error while reading global_config.json, please make sure the file \
          contains valid JSON and valid values. Zulip won't connect to any server until this is \
          fixed.",
+    );
+    dialogs::report(app, title, text);
+}
+
+fn explain_incomplete_import(app: &AppHandle) {
+    let folder = app.state::<AppState>().read(|state| {
+        let folder = state.unimported_organizations_folder()?;
+        Some(folder.display().to_string())
+    });
+    let Some(folder) = folder else { return };
+    let title = tr("Some of your organizations are missing");
+    let text = tr_with(
+        "Zulip could not import everything from its previous version. You can add the missing \
+         organizations again. The old list is still in {directory}.",
+        &[("directory", &folder)],
     );
     dialogs::report(app, title, text);
 }
