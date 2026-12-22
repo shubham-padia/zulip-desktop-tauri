@@ -33,6 +33,16 @@ const PERMISSIONS: &[&str] = &[
     "allow-wait-for-login-token",
 ];
 
+/// What the app can ask the web app to do. These are the web app's own names.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub(crate) enum WebAppEvent {
+    Logout,
+    ShowKeyboardShortcuts,
+    ShowNotificationSettings,
+}
+
 #[derive(Debug, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
@@ -47,6 +57,7 @@ pub(crate) enum PageEvent {
 #[ts(export)]
 pub(crate) enum PageMessage {
     Activity { is_idle: bool },
+    Event { name: WebAppEvent },
 }
 
 /// The pages that listen to the app.

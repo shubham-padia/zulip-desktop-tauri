@@ -36,6 +36,20 @@ test("events that the app doesn't know are ignored", () => {
     expect(report_page_event).not.toHaveBeenCalled();
 });
 
+test("the web app hears the events that it listens to", () => {
+    const {on_event} = create_electron_bridge();
+    const [on_message] = connect_page.mock.lastCall!;
+    const on_logout = vi.fn();
+    const on_show_shortcuts = vi.fn();
+    on_event("logout", on_logout);
+    on_event("show-keyboard-shortcuts", on_show_shortcuts);
+
+    on_message({type: "event", name: "logout"});
+
+    expect(on_logout).toHaveBeenCalledOnce();
+    expect(on_show_shortcuts).not.toHaveBeenCalled();
+});
+
 test("the web app decides whether the user is idle until the app can tell", () => {
     const electron_bridge = create_electron_bridge();
     const [on_message] = connect_page.mock.lastCall!;
