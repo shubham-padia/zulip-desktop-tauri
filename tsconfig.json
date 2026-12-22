@@ -1,0 +1,38 @@
+{
+    "compilerOptions": {
+        /* Type Checking */
+        "exactOptionalPropertyTypes": true,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "strict": true,
+
+        /* Modules */
+        "allowImportingTsExtensions": true,
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "resolveJsonModule": true,
+        "types": ["node"],
+
+        /* Emit */
+        "noEmit": true,
+
+        /* JavaScript support */
+        "allowJs": true,
+
+        /* Interop Constraints */
+        "erasableSyntaxOnly": true,
+        "esModuleInterop": true,
+        "forceConsistentCasingInFileNames": true,
+        "skipLibCheck": true,
+        "verbatimModuleSyntax": true,
+
+        /* Language and Environment */
+        "target": "ES2022",
+    },
+    "exclude": ["dist", "node_modules", "target", "src-tauri"],
+}
