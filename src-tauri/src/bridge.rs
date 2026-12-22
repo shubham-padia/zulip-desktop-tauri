@@ -29,7 +29,7 @@ use zulip_desktop_core::{
 use crate::{
     app_state::{self, AppState, lock},
     attention, idle, login, menu,
-    notifications::{self, Notification, PageNotifications},
+    notifications::{self, Notification, PageNotifications, Topic},
     pages, sounds,
 };
 
@@ -313,7 +313,11 @@ pub(crate) fn show_notification(
         webview.app_handle(),
         organization_id,
         number,
-        Notification { title, body },
+        Notification {
+            title,
+            body,
+            topic: Topic::Message,
+        },
     );
     Ok(())
 }
