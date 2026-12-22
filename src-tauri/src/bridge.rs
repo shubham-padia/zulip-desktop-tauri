@@ -54,6 +54,7 @@ pub(crate) enum PageEvent {
     UnreadCount { count: u32 },
     Name { name: String },
     IconUrl { url: String },
+    History { can_go_back: bool },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, TS)]
@@ -195,6 +196,9 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
         }
         PageEvent::Name { name } => {
             state.update_organization(organization_id, OrganizationUpdate::Name(name));
+        }
+        PageEvent::History { can_go_back } => {
+            state.update_page(organization_id, |page| page.can_go_back = can_go_back);
         }
         PageEvent::IconUrl { url } => {
             if let Some(url) = organization.url.icon_url(&url) {

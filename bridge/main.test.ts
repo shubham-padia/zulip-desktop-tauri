@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 vi.mock("./commands.ts");
+vi.mock("./history.ts");
 
 const origin = "https://zulip.example.com";
 

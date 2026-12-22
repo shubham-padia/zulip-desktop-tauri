@@ -19,7 +19,7 @@ use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
-use zulip_desktop_core::{Organization, OrganizationId, PageContent};
+use zulip_desktop_core::{Connection, Organization, OrganizationId, PageContent};
 
 use crate::{
     app_state::{self, AppState, lock},
@@ -89,6 +89,33 @@ pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
         log::error!("Could not open the page of organization {organization_id}: {error}");
     }
     connections::check(app, organization_id);
+}
+
+/// Reloads the page of an organization. The user sees the old one until then.
+pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
+    let connection = app
+        .state::<AppState>()
+        .read(|state| state.page(organization_id).connection());
+    match connection {
+        Connection::Connected | Connection::LoggedOut => {
+            if let Some(webview) = app.get_webview(&label(organization_id))
+                && let Err(error) = webview.reload()
+            {
+                log::error!("Could not reload the page of an organization: {error}");
+            }
+        }
+        // There may be nothing to reload yet.
+        Connection::Loading => load(app, organization_id),
+        // The page loads when the server answers.
+        Connection::Failed { .. } => {}
+    }
+    connections::check(app, organization_id);
+}
+
+pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
+    if let Err(error) = run_script(app, organization_id, "history.back()") {
+        log::error!("Could not go back: {error}");
+    }
 }
 
 /// Loads the web app again after a problem.
@@ -202,7 +229,11 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         match payload.event() {
             PageLoadEvent::Started => {
                 app.state::<Logins>().stop(organization_id);
-                connections::update_page(app, organization_id, |page| page.is_loading = true);
+                connections::update_page(app, organization_id, |page| {
+                    page.is_loading = true;
+                    // The new page reports this if it is the web app.
+                    page.can_go_back = false;
+                });
             }
             PageLoadEvent::Finished => {
                 let content = PageContent::at(&organization_url, payload.url());

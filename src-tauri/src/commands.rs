@@ -62,6 +62,16 @@ pub(crate) async fn disconnect_organization(
     Ok(())
 }
 
+#[tauri::command]
+pub(crate) fn reload_page(app: AppHandle, organization_id: OrganizationId) {
+    pages::reload(&app, organization_id);
+}
+
+#[tauri::command]
+pub(crate) fn go_back(app: AppHandle, organization_id: OrganizationId) {
+    pages::go_back(&app, organization_id);
+}
+
 /// Asks the server of an organization again now, or without an ID, that of
 /// every organization with a problem.
 #[tauri::command]

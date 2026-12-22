@@ -1,4 +1,5 @@
 import {create_electron_bridge} from "./electron_bridge.ts";
+import {watch_history} from "./history.ts";
 
 // src-tauri/src/bridge.rs declares this around the script.
 declare const page_origin: string;
@@ -21,4 +22,5 @@ if (window.top === window && window.location.origin === page_origin) {
             }),
         },
     });
+    watch_history();
 }
