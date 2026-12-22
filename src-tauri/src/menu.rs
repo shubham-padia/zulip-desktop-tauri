@@ -25,6 +25,7 @@ use crate::{
     clipboard,
     i18n::{tr, tr_with},
     pages, shell, unsaved,
+    zoom::{self, Zoom},
 };
 
 const RELEASES_URL: &str = "https://github.com/zulip/zulip-desktop/releases";
@@ -133,6 +134,9 @@ commands! {
     CopyAddress = "copy-address",
     Reload = "reload",
     ReloadAll = "reload-all",
+    ZoomIn = "zoom-in",
+    ZoomOut = "zoom-out",
+    ResetZoom = "reset-zoom",
     Back = "back",
     Forward = "forward",
     SwitchToNext = "switch-to-next",
@@ -409,6 +413,27 @@ fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wr
         true,
     )?);
     let menu = menu
+        .item(&item(
+            app,
+            Command::ZoomIn,
+            &tr("Zoom in"),
+            Some("CmdOrCtrl+="),
+            has_page,
+        )?)
+        .item(&item(
+            app,
+            Command::ZoomOut,
+            &tr("Zoom out"),
+            Some("CmdOrCtrl+-"),
+            has_page,
+        )?)
+        .item(&item(
+            app,
+            Command::ResetZoom,
+            &tr("Actual size"),
+            Some("CmdOrCtrl+0"),
+            has_page,
+        )?)
         .separator()
         .item(
             &CheckMenuItemBuilder::with_id(Command::ToggleTrayIcon.id(), tr("Show tray icon"))
@@ -643,6 +668,9 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         }
         Command::Reload => pages::reload_active(app),
         Command::ReloadAll => pages::reload_all(app),
+        Command::ZoomIn => zoom::change(app, Zoom::In)?,
+        Command::ZoomOut => zoom::change(app, Zoom::Out)?,
+        Command::ResetZoom => zoom::change(app, Zoom::Reset)?,
         Command::Back => pages::run_script_in_active(app, "history.back()")?,
         Command::Forward => pages::run_script_in_active(app, "history.forward()")?,
         Command::SwitchTo(organization_id) => switch(app, |_| Some(organization_id))?,
