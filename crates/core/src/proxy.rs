@@ -92,6 +92,14 @@ pub enum ProxyProblem {
     DirectUnsupported,
     /// There is no server, or only one of an unsupported kind.
     NoUsableServer,
+    /// There is no server for `https` addresses, and the app can't connect to
+    /// those directly.
+    NoHttpsServer,
+    /// There is no server for `https` addresses, so the app connects to those
+    /// directly.
+    HttpsSkipsServer,
+    /// The same for `http` addresses.
+    HttpSkipsServer,
     /// Some addresses can't skip the server, so they use it too.
     BypassUnsupported,
 }
@@ -103,8 +111,11 @@ impl ProxyProblem {
     #[must_use]
     pub const fn prevents_connections(self) -> bool {
         match self {
-            Self::PacUnsupported | Self::DirectUnsupported | Self::NoUsableServer => true,
-            Self::BypassUnsupported => false,
+            Self::PacUnsupported
+            | Self::DirectUnsupported
+            | Self::NoUsableServer
+            | Self::NoHttpsServer => true,
+            Self::HttpsSkipsServer | Self::HttpSkipsServer | Self::BypassUnsupported => false,
         }
     }
 }
@@ -117,6 +128,17 @@ impl Proxy {
             (Self::Missing, _) => Some(ProxyProblem::NoUsableServer),
             (Self::Direct, Platform::MacOs) => Some(ProxyProblem::DirectUnsupported),
             (Self::Pac(_), Platform::MacOs | Platform::Linux) => Some(ProxyProblem::PacUnsupported),
+            (Self::Servers { rules, .. }, Platform::MacOs) if rules.https().is_none() => {
+                Some(ProxyProblem::NoHttpsServer)
+            }
+            (Self::Servers { rules, .. }, _) if rules.https().is_none() => {
+                Some(ProxyProblem::HttpsSkipsServer)
+            }
+            (Self::Servers { rules, .. }, Platform::Linux | Platform::Windows)
+                if rules.http().is_none() =>
+            {
+                Some(ProxyProblem::HttpSkipsServer)
+            }
             (Self::Servers { rules, .. }, Platform::MacOs) if rules.tauri_url().is_none() => {
                 Some(ProxyProblem::NoUsableServer)
             }
@@ -170,7 +192,10 @@ mod tests {
 
     #[test]
     fn each_platform_supports_a_part_of_the_settings() {
-        use ProxyProblem::{BypassUnsupported, DirectUnsupported, NoUsableServer, PacUnsupported};
+        use ProxyProblem::{
+            BypassUnsupported, DirectUnsupported, HttpSkipsServer, HttpsSkipsServer, NoHttpsServer,
+            NoUsableServer, PacUnsupported,
+        };
 
         let pac = Proxy::Pac("https://a.test/proxy.pac".parse().unwrap());
         for (proxy, macos, linux, windows) in [
@@ -185,7 +210,12 @@ mod tests {
             ),
             (servers("a.test:3128", ""), None, None, None),
             (servers("socks5://a.test", ""), None, None, None),
-            (servers("https=a.test:3128", ""), None, None, None),
+            (
+                servers("https=a.test:3128", ""),
+                None,
+                Some(HttpSkipsServer),
+                Some(HttpSkipsServer),
+            ),
             (servers("a.test", ""), Some(NoUsableServer), None, None),
             (servers("a.test:80", ""), Some(NoUsableServer), None, None),
             (
@@ -208,9 +238,9 @@ mod tests {
             ),
             (
                 servers("http=a.test:3128", ""),
-                Some(NoUsableServer),
-                None,
-                None,
+                Some(NoHttpsServer),
+                Some(HttpsSkipsServer),
+                Some(HttpsSkipsServer),
             ),
             (
                 servers("a.test:3128", "*.b.test"),
