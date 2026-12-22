@@ -3,6 +3,7 @@
     "{count, number} more": "{count, number} more",
     "{count, number} more, {unread_count, number} unread": "{count, number} more, {unread_count, number} unread",
     "{name} can't be disconnected.": "{name} can't be disconnected.",
+    "{name} settings": "{name} settings",
     "{name} will load when you're back online.": "{name} will load when you're back online.",
     "{name}, {count, number} unread": "{name}, {count, number} unread",
     "{name}, {problem}": "{name}, {problem}",
