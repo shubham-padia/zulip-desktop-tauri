@@ -279,7 +279,7 @@ impl State {
     pub fn page(&self, organization_id: OrganizationId) -> PageState {
         self.pages
             .get(&organization_id)
-            .copied()
+            .cloned()
             .unwrap_or_default()
     }
 

@@ -1,4 +1,7 @@
-use std::mem;
+use std::{
+    mem,
+    time::{Duration, SystemTime},
+};
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -55,11 +58,14 @@ pub enum CertificateProblem {
     Other,
 }
 
+/// After this, the user has given up on a login that waits for them.
+const LONGEST_LOGIN_WAIT: Duration = Duration::from_mins(10);
+
 /// What the app knows about the page of an organization.
 ///
 /// A web view doesn't say on every system whether a page could load. So the
 /// app also asks the server itself each time that it loads the page.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PageState {
     /// Whether the server answered since the page last had to load.
     is_server_up: bool,
@@ -72,6 +78,9 @@ pub struct PageState {
     /// The number of unread messages that the page last told. This stays when
     /// the page loads again.
     unread_count: u32,
+    /// Where the login goes on in the browser, if the page wanted to open that
+    /// while the user wasn't there.
+    waiting_login_link: Option<(Url, SystemTime)>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -126,13 +135,44 @@ impl PageState {
         )
     }
 
-    pub const fn page_loaded(&mut self, content: PageContent) {
+    /// The web view starts to load another page, or the same one again.
+    pub fn loading_started(&mut self) {
+        self.is_loading = true;
+        // The new page reports this if it is the web app.
+        self.can_go_back = false;
+        self.waiting_login_link = None;
+    }
+
+    pub fn page_loaded(&mut self, content: PageContent) {
         self.content = Some(content);
         self.is_loading = false;
-        if matches!(content, PageContent::Login) {
+        match content {
+            PageContent::WebApp => self.waiting_login_link = None,
             // Another user can log in.
-            self.unread_count = 0;
+            PageContent::Login => self.unread_count = 0,
         }
+    }
+
+    /// Keeps a link that a login asked for while the user wasn't there.
+    pub fn keep_login_link(&mut self, url: Url, now: SystemTime) {
+        if matches!(url.scheme(), "http" | "https") {
+            self.waiting_login_link = Some((url, now));
+        }
+    }
+
+    #[must_use]
+    pub const fn has_waiting_link(&self) -> bool {
+        self.waiting_login_link.is_some()
+    }
+
+    /// Forgets the link if it is old. A browser that opens hours later would
+    /// only surprise the user.
+    pub fn take_waiting_link(&mut self, now: SystemTime) -> Option<Url> {
+        let (url, kept_at) = self.waiting_login_link.take()?;
+        // `Instant` stands still while the computer sleeps. If the clock was set
+        // back, nobody knows how old the link is.
+        let age = now.duration_since(kept_at).ok()?;
+        (age < LONGEST_LOGIN_WAIT).then_some(url)
     }
 
     /// Notes a new number of unread messages. Returns whether messages arrived.
@@ -145,8 +185,9 @@ impl PageState {
     }
 
     /// The web view shows nothing until the page loads again.
-    pub const fn crashed(&mut self) {
+    pub fn crashed(&mut self) {
         self.content = None;
+        self.waiting_login_link = None;
         self.is_loading = true;
         self.can_go_back = false;
     }
@@ -268,6 +309,52 @@ mod tests {
 
         // The page doesn't tell that there are none.
         assert!(page.unread_count_reported(1));
+    }
+
+    #[test]
+    fn the_link_of_a_login_waits_only_as_long_as_its_page() {
+        let link: Url = "https://zulip.example.com/accounts/login/start/sso/"
+            .parse()
+            .unwrap();
+        let now = SystemTime::now();
+        let mut page = PageState::default();
+        page.keep_login_link("mailto:iago@zulip.example.com".parse().unwrap(), now);
+        assert_eq!(page.take_waiting_link(now), None);
+
+        page.keep_login_link(link.clone(), now);
+        // The page can ask for the link before it has loaded completely.
+        page.page_loaded(PageContent::Login);
+        assert_eq!(page.take_waiting_link(now), Some(link.clone()));
+        assert_eq!(page.take_waiting_link(now), None);
+
+        let ends: [fn(&mut PageState); 3] =
+            [PageState::loading_started, PageState::crashed, |page| {
+                page.page_loaded(PageContent::WebApp);
+            }];
+        for end in ends {
+            page.keep_login_link(link.clone(), now);
+            end(&mut page);
+            assert!(!page.has_waiting_link());
+        }
+    }
+
+    #[test]
+    fn a_login_does_not_open_the_browser_hours_later() {
+        let link: Url = "https://zulip.example.com/accounts/login/start/sso/"
+            .parse()
+            .unwrap();
+        let start = SystemTime::now();
+        for (now, expected) in [
+            (start + Duration::from_mins(9), Some(link.clone())),
+            (start + Duration::from_mins(11), None),
+            // Somebody has set the clock back.
+            (start - Duration::from_mins(1), None),
+        ] {
+            let mut page = PageState::default();
+            page.keep_login_link(link.clone(), start);
+
+            assert_eq!(page.take_waiting_link(now), expected);
+        }
     }
 
     #[test]
