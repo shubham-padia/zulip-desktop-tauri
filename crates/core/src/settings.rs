@@ -67,7 +67,7 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 20] = [
 ];
 
 /// This one is not a name of zulip-desktop. See `read_electron_proxy`.
-const ELECTRON_PROXY_MODE: &str = "proxyMode";
+pub(crate) const ELECTRON_PROXY_MODE: &str = "proxyMode";
 
 /// Changes zulip-desktop's settings to fit ours, but keeps its names.
 pub(crate) fn read_electron_settings(values: &mut Map<String, Value>) {
@@ -96,17 +96,25 @@ fn read_electron_proxy(values: &mut Map<String, Value>) {
     let has_server = ["proxyPAC", "proxyRules"]
         .iter()
         .any(|name| values.get(*name).is_some_and(|value| !value.is_null()));
-    if uses_system.is_some() || is_manual.is_some() {
-        let is_on = Some(Value::Bool(true));
-        let mode = if uses_system == is_on {
-            ProxyMode::System
-        } else if has_server && is_manual == is_on {
-            ProxyMode::Manual
-        } else {
-            ProxyMode::default()
-        };
-        values.insert(ELECTRON_PROXY_MODE.to_owned(), json!(mode));
+    let switches = [&uses_system, &is_manual];
+    if switches.iter().all(|switch| switch.is_none()) {
+        return;
     }
+    let is_on = Some(Value::Bool(true));
+    let mode = if switches
+        .iter()
+        .any(|switch| switch.as_ref().is_some_and(|value| !value.is_boolean()))
+    {
+        // No mode is valid here, because it isn't clear what the user wants.
+        Value::Null
+    } else if uses_system == is_on {
+        json!(ProxyMode::System)
+    } else if has_server && is_manual == is_on {
+        json!(ProxyMode::Manual)
+    } else {
+        json!(ProxyMode::default())
+    };
+    values.insert(ELECTRON_PROXY_MODE.to_owned(), mode);
 }
 
 /// The colors of the app's own page. Each organization has a setting of its own.
@@ -381,6 +389,10 @@ mod tests {
             (
                 json!({"useSystemProxy": false, "useManualProxy": false}),
                 json!({"proxyMode": without_proxy}),
+            ),
+            (
+                json!({"useSystemProxy": false, "useManualProxy": "true"}),
+                json!({"proxyMode": null}),
             ),
             (json!({"silent": true}), json!({"silent": true})),
         ] {

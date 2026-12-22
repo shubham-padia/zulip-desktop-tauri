@@ -389,12 +389,21 @@ mod tests {
 
     #[test]
     fn a_proxy_that_cannot_be_imported_is_never_replaced_by_another() {
-        let settings = json!({"useManualProxy": true, "proxyRules": "iago:secret@proxy.test:3128"});
+        for (settings, problem) in [
+            (
+                json!({"useManualProxy": true, "proxyRules": "iago:secret@proxy.test:3128"}),
+                "proxy_rules is not valid",
+            ),
+            (
+                json!({"useManualProxy": "true", "proxyRules": "proxy.test:3128"}),
+                "proxy_mode is not valid",
+            ),
+        ] {
+            let import = import(&[("config/settings.json", &settings.to_string())]);
 
-        let import = import(&[("config/settings.json", &settings.to_string())]);
-
-        assert_eq!(import.settings.proxy(), Proxy::Missing);
-        assert_eq!(import.problems, ["proxy_rules is not valid"]);
+            assert_eq!(import.settings.proxy(), Proxy::Missing);
+            assert_eq!(import.problems, [problem]);
+        }
     }
 
     #[test]
