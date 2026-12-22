@@ -8,7 +8,7 @@
 )]
 
 use serde_json::Value;
-use tauri::{AppHandle, State, ipc::Channel};
+use tauri::{AppHandle, LogicalPosition, State, ipc::Channel};
 use zulip_desktop_core::{
     FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError, View,
 };
@@ -16,7 +16,7 @@ use zulip_desktop_core::{
 use crate::{
     app_state::{self, AppState},
     bridge::{PageConnections, PageMessage, WebAppEvent},
-    connections, disconnect,
+    connections, disconnect, organization_menu,
     pages::{self, PageInsets, PageLayout},
     unsaved,
 };
@@ -80,6 +80,18 @@ pub(crate) fn retry_connection(app: AppHandle, organization_id: Option<Organizat
     match organization_id {
         Some(organization_id) => connections::check(&app, organization_id),
         None => connections::check_failed(&app),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn open_organization_menu(
+    app: AppHandle,
+    organization_id: OrganizationId,
+    position: Option<(f64, f64)>,
+) {
+    let position = position.map(LogicalPosition::from);
+    if let Err(error) = organization_menu::open(&app, organization_id, position) {
+        log::error!("Could not open the menu of an organization: {error}");
     }
 }
 

@@ -11,6 +11,7 @@
         "allow-dismiss-unsaved-change",
         "allow-find-organization",
         "allow-go-back",
+        "allow-open-organization-menu",
         "allow-place-page",
         "allow-reload-page",
         "allow-retry-connection",
