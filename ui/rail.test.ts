@@ -6,7 +6,7 @@ import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
 import default_icon_url from "./images/zulip-icon-square.svg";
-import {button, plain, start_shell, text} from "./test_shell.ts";
+import {button, is_turned_off, plain, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -238,3 +238,40 @@ test("the button for more organizations is hidden if all of them fit", () => {
 
     expect(more_button().hidden).toBe(true);
 });
+
+test("the buttons for a page need a page", () => {
+    shell.show(example_snapshot({...a, can_go_back: true}));
+    button("Reload").click();
+    button("Go back").click();
+    expect(commands.reload_page).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    expect(commands.go_back).toHaveBeenCalledExactlyOnceWith("id-of-a");
+
+    button("Go back").focus();
+    shell.show(example_snapshot({...a, can_go_back: false}));
+    expect(document.activeElement).toBe(button("Go back"));
+    button("Go back").click();
+    expect(commands.go_back).toHaveBeenCalledOnce();
+    expect(is_turned_off("Go back")).toBe(true);
+});
+
+test("the user can't go back while the app shows a problem instead of the page", () => {
+    shell.show(
+        example_snapshot({
+            ...a,
+            can_go_back: true,
+            connection: {type: "failed", problem: "unreachable", next_attempt: null},
+        }),
+    );
+
+    expect(is_turned_off("Go back")).toBe(true);
+    expect(is_turned_off("Reload")).toBe(false);
+});
+
+test.each<Partial<OrganizationSnapshot>>([{is_loading: true}, {connection: {type: "loading"}}])(
+    "the button to reload shows that the page is loading: %j",
+    (state) => {
+        shell.show(example_snapshot({...a, ...state}));
+
+        expect(button("Loading").querySelector(".spin")).not.toBeNull();
+    },
+);

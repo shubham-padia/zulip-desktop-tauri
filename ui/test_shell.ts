@@ -45,6 +45,12 @@ export function plain(content: string): string {
     return content.replaceAll(/[\u{2068}\u{2069}]/gu, "");
 }
 
+// The attribute `disabled` would take the focus from the button. jsdom doesn't.
+export function is_turned_off(name: string): boolean {
+    const {disabled, ariaDisabled} = button(name);
+    return ariaDisabled === "true" && !disabled;
+}
+
 export function button(name: string): HTMLButtonElement {
     const found = [...document.querySelectorAll("button")].find(
         (each) => plain(each.ariaLabel ?? each.textContent).trim() === name,
