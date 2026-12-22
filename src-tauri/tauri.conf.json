@@ -48,7 +48,7 @@
             "signingIdentity": "-"
         },
         "windows": {
-            "minimumWebview2Version": "101.0.1210.39"
+            "minimumWebview2Version": "123.0.2420.53"
         }
     }
 }
