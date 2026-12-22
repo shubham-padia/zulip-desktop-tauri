@@ -8,7 +8,7 @@ use std::{
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Theme, WebviewUrl, Window, WindowEvent,
     utils::config::{BackgroundThrottlingPolicy, Color},
-    webview::WebviewBuilder,
+    webview::{NewWindowResponse, WebviewBuilder},
     window::WindowBuilder,
 };
 use zulip_desktop_core::{self as core, State, WindowContent};
@@ -22,7 +22,7 @@ use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
     i18n::tr,
-    pages,
+    links, pages,
 };
 
 const WINDOW_LABEL: &str = "main";
@@ -62,7 +62,11 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         WebviewBuilder::new(WEBVIEW_LABEL, WebviewUrl::default())
             .auto_resize()
             .background_color(choose(FRAME_COLORS, is_dark(app, &window)))
-            .background_throttling(BackgroundThrottlingPolicy::Disabled),
+            .background_throttling(BackgroundThrottlingPolicy::Disabled)
+            .on_new_window(|url, _| {
+                links::open_in_browser(&url);
+                NewWindowResponse::Deny
+            }),
         LogicalPosition::new(0, 0),
         size,
     )?;
