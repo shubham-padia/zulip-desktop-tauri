@@ -7,9 +7,11 @@ mod app_state;
 mod arguments;
 mod bridge;
 mod commands;
+mod confirm;
 mod connections;
 #[cfg(not(windows))]
 mod crashes;
+mod disconnect;
 mod i18n;
 mod idle;
 #[cfg(target_os = "macos")]
