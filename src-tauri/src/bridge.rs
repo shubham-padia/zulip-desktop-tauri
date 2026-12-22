@@ -8,16 +8,19 @@
     reason = "Tauri passes every argument by value"
 )]
 
-use std::{collections::HashMap, sync::Mutex};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{
-    AppHandle, Manager, Webview,
+    AppHandle, Manager, Webview, async_runtime,
     ipc::{CapabilityBuilder, Channel},
 };
+use tokio::time;
 use ts_rs::TS;
-use zulip_desktop_core::{LoginKey, Organization, OrganizationId, OrganizationUpdate, ServerUrl};
+use zulip_desktop_core::{
+    LoginKey, Organization, OrganizationId, OrganizationUpdate, PageReport, PageReports, ServerUrl,
+};
 
 use crate::{
     app_state::{self, AppState, lock},
@@ -36,6 +39,12 @@ const PERMISSIONS: &[&str] = &[
     "allow-show-notification",
     "allow-wait-for-login-token",
 ];
+
+/// Each report updates the whole app, and can write to the disk.
+const TIME_BETWEEN_REPORTS: Duration = Duration::from_millis(100);
+
+#[derive(Default)]
+pub(crate) struct WaitingReports(Mutex<PageReports>);
 
 /// What the app can ask the web app to do. These are the web app's own names.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, TS)]
@@ -169,6 +178,7 @@ pub(crate) fn connect_page(
     channel: Channel<PageMessage>,
 ) -> Result<(), BridgeError> {
     let organization_id = calling_organization(&webview)?.organization_id;
+    lock(&webview.state::<WaitingReports>().0).clear(organization_id);
     // The page has just loaded. Without a user, such as after logging out, it
     // never reports a count.
     app_state::change(webview.app_handle(), |state| {
@@ -190,31 +200,54 @@ pub(crate) fn connect_page(
 pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<(), BridgeError> {
     let organization = calling_organization(&webview)?;
     let organization_id = organization.organization_id;
-    let mut has_new_messages = false;
     let app = webview.app_handle();
-    app_state::change(app, |state| match event {
-        PageEvent::UnreadCount { count } => {
+    let mut report = PageReport::default();
+    match event {
+        PageEvent::UnreadCount { count } => report.unread_count = Some(count),
+        PageEvent::Name { name } => report.name = Some(name),
+        PageEvent::History { can_go_back } => report.can_go_back = Some(can_go_back),
+        PageEvent::IconUrl { url } => report.icon_url = organization.url.icon_url(&url),
+    }
+    let ready = lock(&app.state::<WaitingReports>().0).add(organization_id, report);
+    if let Some(report) = ready {
+        show_report(app, organization_id, report);
+        let app = app.clone();
+        async_runtime::spawn(async move { show_later_reports(&app, organization_id).await });
+    }
+    Ok(())
+}
+
+async fn show_later_reports(app: &AppHandle, organization_id: OrganizationId) {
+    loop {
+        time::sleep(TIME_BETWEEN_REPORTS).await;
+        let next = lock(&app.state::<WaitingReports>().0).next(organization_id);
+        let Some(report) = next else { return };
+        show_report(app, organization_id, report);
+    }
+}
+
+fn show_report(app: &AppHandle, organization_id: OrganizationId, report: PageReport) {
+    let mut has_new_messages = false;
+    app_state::change(app, |state| {
+        if let Some(count) = report.unread_count {
             state.set_unread_count(organization_id, count);
             has_new_messages = state
                 .update_page(organization_id, |page| page.unread_count_reported(count))
                 .unwrap_or_default();
         }
-        PageEvent::Name { name } => {
+        if let Some(name) = report.name {
             state.update_organization(organization_id, OrganizationUpdate::Name(name));
         }
-        PageEvent::History { can_go_back } => {
+        if let Some(can_go_back) = report.can_go_back {
             state.update_page(organization_id, |page| page.can_go_back = can_go_back);
         }
-        PageEvent::IconUrl { url } => {
-            if let Some(url) = organization.url.icon_url(&url) {
-                state.update_organization(organization_id, OrganizationUpdate::IconUrl(url));
-            }
+        if let Some(url) = report.icon_url {
+            state.update_organization(organization_id, OrganizationUpdate::IconUrl(url));
         }
     });
     if has_new_messages {
         attention::ask(app);
     }
-    Ok(())
 }
 
 /// Shows a notification. The page chooses the number, to recognize it later.

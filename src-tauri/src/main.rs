@@ -37,7 +37,7 @@ use zulip_desktop_core::{JsonFileError, ServerClient, State};
 use crate::{
     app_state::AppState,
     arguments::Arguments,
-    bridge::PageConnections,
+    bridge::{PageConnections, WaitingReports},
     connections::Connections,
     i18n::{Language, tr_with},
     links::RecentLinks,
@@ -137,6 +137,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(Language::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
+    app.manage(WaitingReports::default());
     app.manage(PageLayout::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());
