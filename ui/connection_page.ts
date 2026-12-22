@@ -138,6 +138,14 @@ function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem):
                     defaultMessage: "The server answered, but Zulip isn't working there right now.",
                 }),
             };
+        case "proxy_unsupported":
+            return {
+                title: $t({defaultMessage: "Can't use your proxy settings"}),
+                text: $t({
+                    defaultMessage:
+                        "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
+                }),
+            };
         default:
             return {
                 title: $t({defaultMessage: "Can't connect securely"}),

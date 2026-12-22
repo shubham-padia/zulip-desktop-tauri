@@ -94,8 +94,7 @@ impl ProxyServer {
 
     /// The address for Tauri, which supports two kinds of servers, and no HTTP
     /// server at port 80.
-    #[must_use]
-    pub fn tauri_url(&self) -> Option<Url> {
+    pub(crate) fn tauri_url(&self) -> Option<Url> {
         let is_supported = match self.kind {
             ServerKind::Http => self.port != ServerKind::Http.default_port(),
             ServerKind::Socks5 => true,

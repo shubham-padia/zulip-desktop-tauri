@@ -46,7 +46,7 @@ pub use login_key::LoginKey;
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use page_reports::{PageReport, PageReports};
 pub use page_state::{CertificateProblem, Connection, ConnectionProblem, PageContent, PageState};
-pub use proxy::{PacUrl, Proxy, ProxyMode};
+pub use proxy::{PacUrl, Proxy, ProxyMode, ProxyProblem};
 pub use proxy_bypass::ProxyBypass;
 pub use proxy_rules::ProxyRules;
 pub use proxy_server::{ProxyError, ProxyServer};

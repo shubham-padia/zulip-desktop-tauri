@@ -2,6 +2,7 @@ use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use url::Url;
 
 use crate::{
     ProxyError, ProxyServer,
@@ -33,6 +34,14 @@ impl ProxyRules {
     #[must_use]
     pub fn https(&self) -> Option<&ProxyServer> {
         self.https.as_ref().or(self.others.as_ref())
+    }
+
+    /// The one server for Tauri, or `None` if it doesn't support what is
+    /// needed. Organizations have `https` addresses, so this is the one for
+    /// those. It is then also used for `http`.
+    #[must_use]
+    pub fn tauri_url(&self) -> Option<Url> {
+        self.https()?.tauri_url()
     }
 
     /// The server for addresses that have no server of their own.

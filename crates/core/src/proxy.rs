@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use url::Url;
 
-use crate::{ProxyBypass, ProxyError, ProxyRules, proxy_server::saved_as_string};
+use crate::{Platform, ProxyBypass, ProxyError, ProxyRules, proxy_server::saved_as_string};
 
 /// How the app connects to servers.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, TS)]
@@ -83,7 +83,55 @@ pub enum Proxy {
     Missing,
 }
 
+/// Which of the proxy settings the system's web view can't follow.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ProxyProblem {
+    PacUnsupported,
+    DirectUnsupported,
+    /// There is no server, or only one of an unsupported kind.
+    NoUsableServer,
+    /// Some addresses can't skip the server, so they use it too.
+    BypassUnsupported,
+}
+
+impl ProxyProblem {
+    /// Whether the app must not connect at all. It never uses another proxy in
+    /// place of the user's, or none, because that would show the user's address
+    /// where they don't want it.
+    #[must_use]
+    pub const fn prevents_connections(self) -> bool {
+        match self {
+            Self::PacUnsupported | Self::DirectUnsupported | Self::NoUsableServer => true,
+            Self::BypassUnsupported => false,
+        }
+    }
+}
+
 impl Proxy {
+    /// What a web view on this platform can't do.
+    #[must_use]
+    pub fn problem(&self, platform: Platform) -> Option<ProxyProblem> {
+        match (self, platform) {
+            (Self::Missing, _) => Some(ProxyProblem::NoUsableServer),
+            (Self::Direct, Platform::MacOs) => Some(ProxyProblem::DirectUnsupported),
+            (Self::Pac(_), Platform::MacOs | Platform::Linux) => Some(ProxyProblem::PacUnsupported),
+            (Self::Servers { rules, .. }, Platform::MacOs) if rules.tauri_url().is_none() => {
+                Some(ProxyProblem::NoUsableServer)
+            }
+            (Self::Servers { bypass, .. }, Platform::MacOs) if !bypass.is_empty() => {
+                Some(ProxyProblem::BypassUnsupported)
+            }
+            (Self::Servers { bypass, .. }, Platform::Linux)
+                if !bypass.for_webkitgtk().1.is_empty() =>
+            {
+                Some(ProxyProblem::BypassUnsupported)
+            }
+            _ => None,
+        }
+    }
+
     /// The command line that gives Chromium this configuration, or `None` for
     /// its default.
     #[must_use]
@@ -106,6 +154,82 @@ impl Proxy {
 mod tests {
     use super::*;
 
+    fn servers(rules: &str, bypass: &str) -> Proxy {
+        Proxy::Servers {
+            rules: rules.parse().unwrap(),
+            bypass: bypass.parse().unwrap(),
+        }
+    }
+
+    #[test]
+    fn each_platform_supports_a_part_of_the_settings() {
+        use ProxyProblem::{BypassUnsupported, DirectUnsupported, NoUsableServer, PacUnsupported};
+
+        let pac = Proxy::Pac("https://a.test/proxy.pac".parse().unwrap());
+        for (proxy, macos, linux, windows) in [
+            (Proxy::System, None, None, None),
+            (Proxy::Direct, Some(DirectUnsupported), None, None),
+            (pac, Some(PacUnsupported), Some(PacUnsupported), None),
+            (
+                Proxy::Missing,
+                Some(NoUsableServer),
+                Some(NoUsableServer),
+                Some(NoUsableServer),
+            ),
+            (servers("a.test:3128", ""), None, None, None),
+            (servers("socks5://a.test", ""), None, None, None),
+            (servers("https=a.test:3128", ""), None, None, None),
+            (servers("a.test", ""), Some(NoUsableServer), None, None),
+            (servers("a.test:80", ""), Some(NoUsableServer), None, None),
+            (
+                servers("https://a.test:3128", ""),
+                Some(NoUsableServer),
+                None,
+                None,
+            ),
+            (
+                servers("socks4://a.test", ""),
+                Some(NoUsableServer),
+                None,
+                None,
+            ),
+            (
+                servers("socks=a.test:1080", ""),
+                Some(NoUsableServer),
+                None,
+                None,
+            ),
+            (
+                servers("http=a.test:3128", ""),
+                Some(NoUsableServer),
+                None,
+                None,
+            ),
+            (
+                servers("a.test:3128", "*.b.test"),
+                Some(BypassUnsupported),
+                None,
+                None,
+            ),
+            (
+                servers("a.test:3128", "b.test"),
+                Some(BypassUnsupported),
+                Some(BypassUnsupported),
+                None,
+            ),
+            (
+                servers("a.test:3128", "<local>"),
+                Some(BypassUnsupported),
+                Some(BypassUnsupported),
+                None,
+            ),
+        ] {
+            assert_eq!(proxy.problem(Platform::MacOs), macos, "{proxy:?}");
+            assert_eq!(proxy.problem(Platform::Linux), linux, "{proxy:?}");
+            assert_eq!(proxy.problem(Platform::Windows), windows, "{proxy:?}");
+        }
+    }
+
     #[test]
     fn a_pac_file_cannot_add_an_argument() {
         for (text, expected) in [
@@ -124,17 +248,13 @@ mod tests {
 
     #[test]
     fn chromium_gets_the_configuration_as_arguments() {
-        let servers = Proxy::Servers {
-            rules: "a.test:1".parse().unwrap(),
-            bypass: "b.test,c.test".parse().unwrap(),
-        };
         let pac = Proxy::Pac("https://a.test/proxy.pac".parse().unwrap());
         for (proxy, arguments) in [
             (Proxy::System, None),
             (Proxy::Direct, Some("--no-proxy-server")),
             (pac, Some("--proxy-pac-url=https://a.test/proxy.pac")),
             (
-                servers,
+                servers("a.test:1", "b.test,c.test"),
                 Some("--proxy-server=http://a.test:1 --proxy-bypass-list=b.test;c.test"),
             ),
         ] {

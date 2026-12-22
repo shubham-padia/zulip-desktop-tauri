@@ -13,6 +13,16 @@ pub enum Platform {
     Windows,
 }
 
+impl Platform {
+    pub const CURRENT: Self = if cfg!(target_os = "macos") {
+        Self::MacOs
+    } else if cfg!(windows) {
+        Self::Windows
+    } else {
+        Self::Linux
+    };
+}
+
 /// Returns the user agent for the pages of an organization.
 ///
 /// Apart from the names of the two apps, this is what the system's web view
