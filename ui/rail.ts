@@ -31,13 +31,13 @@ let shown_organization_id: OrganizationId | null = null;
 let last_snapshot: Snapshot | undefined;
 
 export function initialize_rail(): HTMLElement {
-    element.ariaLabel = $t({defaultMessage: "Organizations"});
     new ResizeObserver(update_below).observe(element);
     return element;
 }
 
 export function render_rail(snapshot: Snapshot): void {
     last_snapshot = snapshot;
+    element.ariaLabel = $t({defaultMessage: "Organizations"});
     const {active_organization_id, view, settings} = snapshot;
     element.hidden = !settings.settings.show_sidebar;
     element.classList.toggle("is-offline", !navigator.onLine);

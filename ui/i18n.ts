@@ -1,14 +1,39 @@
-import {type MessageDescriptor, createIntl} from "@formatjs/intl";
+import {
+    DEFAULT_INTL_CONFIG,
+    type IntlConfig,
+    IntlErrorCode,
+    type MessageDescriptor,
+    createIntl,
+} from "@formatjs/intl";
 import type {TemplateResult} from "lit-html";
 
-const intl = createIntl({locale: "en"});
-const intl_with_elements = createIntl<TemplateResult>({locale: "en"});
+import type {Translation} from "../generated/Translation.ts";
+
+let intl = createIntl({locale: "en"});
+let intl_with_elements = createIntl<TemplateResult>({locale: "en"});
 
 type Message = MessageDescriptor & {defaultMessage: string};
 type Values = Record<string, string | number>;
 
 const START_OF_VALUE = "\u{2068}";
 const END_OF_VALUE = "\u{2069}";
+
+// The translations use the English strings as keys.
+export function set_translation({locale, messages}: Translation): void {
+    const config: Pick<IntlConfig, "locale" | "messages" | "onError"> = {
+        locale,
+        messages,
+        onError(error) {
+            // New strings stay in English until somebody translates them.
+            if (error.code !== IntlErrorCode.MISSING_TRANSLATION) {
+                DEFAULT_INTL_CONFIG.onError(error);
+            }
+        },
+    };
+    intl = createIntl(config);
+    intl_with_elements = createIntl<TemplateResult>(config);
+    document.documentElement.lang = locale;
+}
 
 // Tag every string that a user can see with this. A tool collects the tagged
 // strings for the translators, so defaultMessage has to be a literal.
