@@ -9,6 +9,8 @@ use url::{Host, Origin, Url};
 /// choose how long it is.
 const LONGEST_ICON_URL: usize = 2000;
 
+const ZULIP_CLOUD_DOMAIN: &str = "zulipchat.com";
+
 /// The address of a Zulip organization, such as `https://chat.zulip.org`.
 ///
 /// Zulip serves each organization from the root of its own host. So this holds
@@ -34,18 +36,34 @@ pub enum ServerUrlError {
 
 impl ServerUrl {
     /// Reads an address that a person typed, where the scheme is optional.
+    /// An organization in Zulip Cloud needs only its name, such as `rust-lang`.
     ///
     /// # Errors
     ///
     /// Returns an error if the text can't be the address of a server.
     pub fn from_user_input(input: &str) -> Result<Self, ServerUrlError> {
         let input = input.trim();
-        if input.contains("://") {
-            input.parse()
-        } else if is_localhost(input) {
-            format!("http://{input}").parse()
+        if is_subdomain(input) && !is_localhost(input) {
+            format!("https://{input}.{ZULIP_CLOUD_DOMAIN}").parse()
         } else {
-            format!("https://{input}").parse()
+            Self::from_address(input)
+        }
+    }
+
+    /// Reads an address where only the scheme is optional. A name such as
+    /// `zulip` is a server in the user's own network.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the text can't be the address of a server.
+    pub fn from_address(address: &str) -> Result<Self, ServerUrlError> {
+        let address = address.trim();
+        if address.contains("://") {
+            address.parse()
+        } else if is_localhost(address) {
+            format!("http://{address}").parse()
+        } else {
+            format!("https://{address}").parse()
         }
     }
 
@@ -92,6 +110,14 @@ fn has_ordinary_host(url: &Url) -> bool {
         Some(Host::Ipv4(_) | Host::Ipv6(_)) => true,
         None => false,
     }
+}
+
+/// Whether this is only a name, and not the address of a host.
+fn is_subdomain(input: &str) -> bool {
+    !input.is_empty()
+        && input
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
 impl std::str::FromStr for ServerUrl {
@@ -168,6 +194,14 @@ mod tests {
             typed("https://bücher.example"),
             "https://xn--bcher-kva.example"
         );
+    }
+
+    #[test]
+    fn a_name_is_an_organization_in_zulip_cloud() {
+        assert_eq!(typed("rust-lang"), "https://rust-lang.zulipchat.com");
+        assert_eq!(typed(" Lean4 "), "https://lean4.zulipchat.com");
+        assert_eq!(typed("http://intranet"), "http://intranet");
+        assert_eq!(typed("intranet:8443"), "https://intranet:8443");
     }
 
     #[test]
