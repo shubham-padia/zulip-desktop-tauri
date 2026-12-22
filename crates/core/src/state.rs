@@ -123,8 +123,7 @@ pub struct OrganizationSnapshot {
     pub can_go_back: bool,
     /// The version of the server, if that is too old for this app.
     pub outdated_version: Option<String>,
-    /// Whether an administrator added it, so that the user can't remove it.
-    pub is_preset: bool,
+    pub can_disconnect: bool,
 }
 
 /// A change to what the app shows for an organization.
@@ -258,7 +257,7 @@ impl State {
                     is_loading: page.is_loading,
                     can_go_back: page.can_go_back,
                     outdated_version: organization.outdated_version().map(str::to_owned),
-                    is_preset: self.is_preset(organization),
+                    can_disconnect: self.can_disconnect(organization),
                 }
             })
             .collect();
@@ -367,14 +366,28 @@ impl State {
             .unwrap_or_default()
     }
 
-    /// Whether an administrator added an organization, so that the user can't
-    /// remove it.
+    /// Whether an administrator added an organization.
     #[must_use]
     pub fn is_preset(&self, organization: &Organization) -> bool {
         self.enterprise
             .preset_organizations
             .iter()
             .any(|url| organization.is_known_as(url))
+    }
+
+    /// Whether the user may remove an organization. One account has to stay on
+    /// each server that an administrator added, and the user chooses which.
+    #[must_use]
+    pub fn can_disconnect(&self, organization: &Organization) -> bool {
+        self.enterprise
+            .preset_organizations
+            .iter()
+            .filter(|url| organization.is_known_as(url))
+            .all(|url| {
+                self.organizations().iter().any(|other| {
+                    other.organization_id != organization.organization_id && other.is_known_as(url)
+                })
+            })
     }
 
     /// Adds an organization and makes it the active one.
@@ -399,7 +412,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// Returns an error if an administrator added it, or the list can't be saved.
+    /// Returns an error if an administrator doesn't allow that, or the list can't
+    /// be saved.
     pub fn remove_organization(
         &mut self,
         organization_id: OrganizationId,
@@ -408,7 +422,7 @@ impl State {
             .organizations()
             .get(organization_id)
             .ok_or(StateError::UnknownOrganization)?;
-        if self.is_preset(organization) {
+        if !self.can_disconnect(organization) {
             return Err(StateError::Managed);
         }
 
@@ -1383,6 +1397,36 @@ mod tests {
     }
 
     #[test]
+    fn one_account_stays_on_the_server_of_an_administrator() {
+        for has_moved in [false, true] {
+            for is_first_removed in [false, true] {
+                let fixture = Fixture::new();
+                fixture.write(
+                    "global_config.json",
+                    &json!({"presetOrganizations": ["a.test"]}),
+                );
+                let mut state = fixture.load();
+                let first = state.organizations().id_at(0).unwrap();
+                if has_moved {
+                    assert!(state.relocate_organization(first, info("moved.test")));
+                }
+                let second = add_account(&mut state, first);
+                let (removed, kept) = if is_first_removed {
+                    (first, second)
+                } else {
+                    (second, first)
+                };
+
+                state.remove_organization(removed).unwrap();
+
+                assert_eq!(state.remove_organization(kept), Err(StateError::Managed));
+                // The next start doesn't add it again.
+                assert_eq!(fixture.load().organizations().ids(), [kept]);
+            }
+        }
+    }
+
+    #[test]
     fn an_organization_follows_its_server_to_a_new_address() {
         let fixture = Fixture::new();
         fixture.write(
@@ -1788,8 +1832,8 @@ mod tests {
         assert_eq!((first.unread_count, second.unread_count), (3, 0));
         assert_eq!(first.connection, Connection::Loading);
         assert!(!first.is_loading && second.is_loading);
-        assert!(first.is_preset);
-        assert!(!second.is_preset);
+        assert!(!first.can_disconnect);
+        assert!(second.can_disconnect);
     }
 
     #[test]
