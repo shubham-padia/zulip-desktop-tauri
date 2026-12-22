@@ -3,3 +3,7 @@
 //! Nothing here depends on Tauri or on a running window, so that all of it can
 //! be tested quickly and offline. The `zulip-desktop` crate connects it to the
 //! operating system.
+
+mod server_url;
+
+pub use server_url::{ServerUrl, ServerUrlError};
