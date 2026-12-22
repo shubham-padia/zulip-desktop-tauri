@@ -61,8 +61,8 @@ test("the theme is the one that the user chose", () => {
     expect(document.documentElement.dataset["theme"]).toBeUndefined();
 });
 
-test("Escape leaves the page to add an organization", () => {
-    shell.show({...example_snapshot(a), view: "add_organization"});
+test.each(["add_organization", "settings"] as const)("Escape leaves %s", (view) => {
+    shell.show({...example_snapshot(a), view});
 
     press("Escape");
 

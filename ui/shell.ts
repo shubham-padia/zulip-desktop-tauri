@@ -5,7 +5,7 @@ import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
 
-import {run} from "./actions.ts";
+import {run, with_unsaved} from "./actions.ts";
 import {
     add_organization_page,
     close_add_organization_page,
@@ -23,6 +23,7 @@ import {notice} from "./notice.ts";
 import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
+import {handle_escape, settings_page} from "./settings/page.ts";
 
 const pane = document.createElement("div");
 pane.className = "pane";
@@ -58,14 +59,16 @@ function draw(): void {
     if (last_snapshot === undefined) {
         return;
     }
-    const snapshot = last_snapshot;
+    const {settings, locked} = last_snapshot.settings;
+    const snapshot = {...last_snapshot, settings: {settings: with_unsaved(settings), locked}};
     show_theme(snapshot);
     follow_loading(snapshot.organizations);
     clearTimeout(countdown);
-    const is_first_start = snapshot.organizations.length === 0;
+    const is_first_start = snapshot.view !== "settings" && snapshot.organizations.length === 0;
     const view = is_first_start ? "welcome" : snapshot.view;
     const has_form = view === "add_organization" || view === "welcome";
     const is_form_new = has_form && view !== shown_view;
+    // A look at the settings doesn't end what the user was doing.
     const has_left_form = view === "organization" && view !== shown_view;
     shown_view = view;
     if (has_left_form) {
@@ -111,6 +114,9 @@ function show_theme({settings}: Snapshot): void {
 function page(snapshot: Snapshot): unknown {
     const {organizations, view} = snapshot;
     const active = active_organization(snapshot);
+    if (view === "settings") {
+        return settings_page(snapshot);
+    }
     if (view === "add_organization" || active === undefined) {
         return add_organization_page(organizations);
     }
@@ -179,7 +185,9 @@ function on_keydown(event: KeyboardEvent): void {
     if (event.key !== "Escape" || is_composing) {
         return;
     }
-    if (shown_view === "add_organization") {
+    if (shown_view === "settings") {
+        handle_escape();
+    } else if (shown_view === "add_organization") {
         close_add_organization_page();
     }
 }

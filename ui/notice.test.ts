@@ -29,7 +29,7 @@ test("without news, there is no notice", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
 
-test.each(["organization", "add_organization"] as const)(
+test.each(["organization", "add_organization", "settings"] as const)(
     "the user learns that a change wasn't saved while they see %s",
     (view) => {
         shell.show({...example_snapshot(a), view, save_error: "failed"});
@@ -73,7 +73,7 @@ test("the user learns about an old server once", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
 
-test.each(["organization", "add_organization"] as const)(
+test.each(["organization", "add_organization", "settings"] as const)(
     "the user learns how to leave the full screen, for a moment, while they see %s",
     (view) => {
         const snapshot = {...example_snapshot(a), view, is_full_screen: true};
@@ -104,7 +104,7 @@ test("the most important notice is shown first", () => {
     expect(text(".notice")).toContain("very-old.test runs an outdated");
 
     // It is about the organization only.
-    shell.show({...snapshot, view: "add_organization"});
+    shell.show({...snapshot, view: "settings"});
     expect(document.querySelector(".notice")).toBeNull();
 });
 
@@ -114,9 +114,9 @@ test("closing a notice gives the keyboard to what is below it", () => {
     shell.show(example_snapshot(a));
     expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
 
-    shell.show({...example_snapshot(a), view: "add_organization", save_error: "failed"});
+    shell.show({...example_snapshot(a), view: "settings", save_error: "failed"});
     button("Close").focus();
-    shell.show({...example_snapshot(a), view: "add_organization"});
+    shell.show({...example_snapshot(a), view: "settings"});
     expect(document.activeElement).toBe(document.querySelector("main"));
     expect(commands.activate_organization).toHaveBeenCalledOnce();
 });

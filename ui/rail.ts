@@ -138,6 +138,14 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                     run(commands.go_back(active!.organization_id));
                 },
             })}
+            ${tool_button({
+                icon_name: "gear",
+                label: $t({defaultMessage: "Settings"}),
+                is_current: view === "settings",
+                on_click() {
+                    run(commands.show_view("settings"));
+                },
+            })}
         </div>`;
 }
 
