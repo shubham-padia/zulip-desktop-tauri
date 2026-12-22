@@ -9,14 +9,22 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, async_runtime};
+#[cfg(unix)]
+use tokio::signal::unix::{SignalKind, signal};
 use tokio::time;
 
+#[cfg(unix)]
+use crate::updates;
 use crate::{pages, shell};
 
 /// How long the pages get to save what the user typed. Nothing waits longer for
 /// a page that doesn't respond. macOS writes to the disk half a second after a
 /// page has saved something.
 const SAVE_TIME: Duration = Duration::from_secs(1);
+
+/// How long the app can take to quit when the system ends it.
+#[cfg(unix)]
+const MOST_QUIT_TIME: Duration = Duration::from_secs(10);
 
 /// Tells the app that starts that the user was using it. This is not an
 /// argument, because Tauri and installers pass on the old ones.
@@ -67,6 +75,32 @@ pub(crate) fn finish_pages(app: &AppHandle) {
     if save_drafts(app) {
         std::thread::sleep(SAVE_TIME);
     }
+}
+
+/// Quits when the system asks the app to end, as systemd does when the user logs
+/// out or the computer shuts down. Without this, the app would stop at once.
+#[cfg(unix)]
+pub(crate) fn watch_for_termination(app: &AppHandle) {
+    let app = app.clone();
+    async_runtime::spawn(async move {
+        let mut requests = match signal(SignalKind::terminate()) {
+            Ok(requests) => requests,
+            Err(error) => {
+                log::error!("Could not watch for a request to end the app: {error}");
+                return;
+            }
+        };
+        requests.recv().await;
+        log::info!("The system ends the app");
+        // An app that doesn't respond still has to end.
+        async_runtime::spawn(async {
+            time::sleep(MOST_QUIT_TIME).await;
+            std::process::exit(1);
+        });
+        // The system could stop the installer halfway.
+        updates::skip_install(&app);
+        quit(&app);
+    });
 }
 
 fn start_again(app: &AppHandle) {
