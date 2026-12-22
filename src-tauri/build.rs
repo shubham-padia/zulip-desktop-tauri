@@ -10,6 +10,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "activate_organization",
     "add_organization",
     "change_setting",
+    "disconnect_organization",
     "find_organization",
     "place_page",
     "send_web_app_event",

@@ -9,6 +9,9 @@ pub struct SavedOrganizations {
     pub organizations: OrganizationList,
     /// The organization to show when the app starts.
     pub active_organization_id: Option<OrganizationId>,
+    /// The organizations whose browsing data still has to be deleted. The app
+    /// can stop before that is done.
+    pub removed_organization_ids: Vec<OrganizationId>,
     /// What a newer version of the app saved. It stays in the file, for a user
     /// who goes back to that version.
     #[serde(flatten)]
@@ -41,9 +44,29 @@ impl SavedOrganizations {
             .get("active_organization_id")
             .and_then(|organization_id| OrganizationId::deserialize(organization_id).ok())
             .filter(|organization_id| saved.organizations.get(*organization_id).is_some());
+        // Without its ID, the login of a removed organization stays forever. So
+        // one that is damaged doesn't cost the others.
+        for organization_id in json
+            .get("removed_organization_ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            match OrganizationId::deserialize(organization_id) {
+                Ok(organization_id) => saved.removed_organization_ids.push(organization_id),
+                Err(error) => {
+                    problems.push(format!("a removed organization is not valid: {error}"));
+                }
+            }
+        }
+        // This would delete the login of an organization that is in use.
+        saved
+            .removed_organization_ids
+            .retain(|organization_id| saved.organizations.get(*organization_id).is_none());
         saved.unknown = json.as_object().cloned().unwrap_or_default();
         saved.unknown.remove("organizations");
         saved.unknown.remove("active_organization_id");
+        saved.unknown.remove("removed_organization_ids");
         (saved, problems)
     }
 
@@ -96,6 +119,18 @@ mod tests {
             active_organization_id: Some(ids[1]),
             ..SavedOrganizations::default()
         }
+    }
+
+    #[test]
+    fn a_damaged_id_does_not_cost_the_other_removed_organizations() {
+        let organization_id = OrganizationId::generate();
+        let (saved, problems) = SavedOrganizations::from_json(&json!({
+            "organizations": [],
+            "removed_organization_ids": ["damaged", organization_id],
+        }));
+
+        assert_eq!(saved.removed_organization_ids, [organization_id]);
+        assert_eq!(problems.len(), 1);
     }
 
     #[test]

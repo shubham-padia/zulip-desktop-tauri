@@ -26,6 +26,10 @@ export async function add_organization(info: ServerInfo): Promise<void> {
     await invoke("add_organization", {info});
 }
 
+export async function disconnect_organization(organization_id: OrganizationId): Promise<void> {
+    await invoke("disconnect_organization", {organizationId: organization_id});
+}
+
 export async function change_setting<Name extends keyof Settings>(
     name: Name,
     value: Settings[Name],

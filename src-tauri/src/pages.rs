@@ -3,25 +3,30 @@
 //! All of them stay loaded, so that each can notify the user. Only the active
 //! one is visible.
 
-use std::sync::Mutex;
+#[cfg(target_os = "linux")]
+use std::{io::ErrorKind, path::PathBuf};
+use std::{sync::Mutex, time::Duration};
 
 use serde::Deserialize;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, Window, Wry,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl, Window, Wry, async_runtime,
     utils::config::BackgroundThrottlingPolicy,
     webview::{
         NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
     },
 };
+use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
 use zulip_desktop_core::{Organization, OrganizationId, State};
 
 use crate::{
-    app_state::{AppState, lock},
-    bridge, links,
+    app_state::{self, AppState, lock},
+    bridge::{self, PageConnections},
+    links,
     login::Logins,
+    notifications::PageNotifications,
     platform, shell,
 };
 
@@ -85,6 +90,75 @@ pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
     lay_out(app);
 }
 
+/// Closes the page of an organization, and deletes everything that it saved.
+pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) {
+    if let Some(webview) = app.get_webview(&label(organization_id)) {
+        // This logs the user out even if the profile can't be deleted below.
+        if let Err(error) = webview.clear_all_browsing_data() {
+            log::error!("Could not delete the data of an organization: {error}");
+        }
+        if let Err(error) = webview.close() {
+            log::error!("Could not close the page of an organization: {error}");
+        }
+    }
+    app.state::<Logins>().stop(organization_id);
+    app.state::<PageConnections>().forget(organization_id);
+    app.state::<PageNotifications>().close_all(organization_id);
+    delete_profile(app, organization_id);
+}
+
+/// Deletes what is left of organizations if the app stopped too early.
+pub(crate) fn delete_removed_profiles(app: &AppHandle) {
+    let organization_ids = app
+        .state::<AppState>()
+        .read(|state| state.removed_organization_ids().to_vec());
+    for organization_id in organization_ids {
+        delete_profile(app, organization_id);
+    }
+}
+
+fn delete_profile(app: &AppHandle, organization_id: OrganizationId) {
+    let app = app.clone();
+    async_runtime::spawn(async move {
+        // The system still uses the profile for a moment after the page closes.
+        let mut result = Ok(());
+        for _ in 0..10 {
+            time::sleep(Duration::from_secs(1)).await;
+            result = remove_profile(&app, organization_id).await;
+            if result.is_ok() {
+                app_state::change(&app, |state| state.browsing_data_deleted(organization_id));
+                return;
+            }
+        }
+        if let Err(error) = result {
+            log::error!("Could not delete the profile of an organization: {error}");
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn remove_profile(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<()> {
+    app.remove_profile(*organization_id.as_bytes()).await
+}
+
+#[cfg(target_os = "linux")]
+async fn remove_profile(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<()> {
+    match tokio::fs::remove_dir_all(data_folder(app, organization_id)?).await {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+/// WebKitGTK has no profiles, only folders.
+#[cfg(target_os = "linux")]
+fn data_folder(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<PathBuf> {
+    Ok(app
+        .path()
+        .app_local_data_dir()?
+        .join("organizations")
+        .join(organization_id.to_string()))
+}
+
 fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     let Some(window) = shell::window(app) else {
         return Ok(());
@@ -122,14 +196,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         let is_at_home = is_at_home(webview.app_handle(), organization_id);
         answer_permission_request(is_at_home, permission)
     });
-    // WebKitGTK has no profiles, only folders.
     #[cfg(target_os = "linux")]
-    let builder = builder.data_directory(
-        app.path()
-            .app_local_data_dir()?
-            .join("organizations")
-            .join(organization_id.to_string()),
-    );
+    let builder = builder.data_directory(data_folder(app, organization_id)?);
 
     let webview = window.add_child(builder, LogicalPosition::new(0, 0), LogicalSize::new(0, 0))?;
     // The login page opens the browser by itself. By default, WebKitGTK blocks

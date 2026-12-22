@@ -240,6 +240,7 @@ impl State {
         let mut saved = self.saved.clone();
         let position = saved.organizations.position(organization_id);
         saved.organizations.remove(organization_id);
+        saved.removed_organization_ids.push(organization_id);
         if saved.active_organization_id == Some(organization_id) {
             saved.active_organization_id = position
                 .and_then(|position| saved.organizations.id_at(position))
@@ -249,6 +250,21 @@ impl State {
         self.unread_counts.remove(organization_id);
         self.connections.remove(&organization_id);
         Ok(())
+    }
+
+    /// The organizations whose browsing data still has to be deleted.
+    #[must_use]
+    pub fn removed_organization_ids(&self) -> &[OrganizationId] {
+        &self.saved.removed_organization_ids
+    }
+
+    /// Notes that the browsing data of a removed organization is gone.
+    pub fn browsing_data_deleted(&mut self, organization_id: OrganizationId) {
+        let mut saved = self.saved.clone();
+        saved
+            .removed_organization_ids
+            .retain(|removed_id| *removed_id != organization_id);
+        self.keep_organizations(saved);
     }
 
     /// # Errors
@@ -732,6 +748,20 @@ mod tests {
             Err(StateError::Managed)
         );
         assert_eq!(names(&state), ["a.test"]);
+    }
+
+    #[test]
+    fn the_browsing_data_to_delete_is_known_after_a_restart() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+        state.remove_organization(ids[0]).unwrap();
+
+        let mut state = fixture.load();
+        assert_eq!(state.removed_organization_ids(), [ids[0]]);
+
+        state.browsing_data_deleted(ids[0]);
+        assert_eq!(fixture.load().removed_organization_ids(), []);
     }
 
     #[test]

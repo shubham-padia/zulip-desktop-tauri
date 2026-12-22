@@ -7,6 +7,7 @@
         "allow-activate-organization",
         "allow-add-organization",
         "allow-change-setting",
+        "allow-disconnect-organization",
         "allow-find-organization",
         "allow-place-page",
         "allow-send-web-app-event",

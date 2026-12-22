@@ -63,6 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::activate_organization,
             commands::add_organization,
             commands::change_setting,
+            commands::disconnect_organization,
             commands::find_organization,
             commands::place_page,
             commands::send_web_app_event,
@@ -98,6 +99,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(ServerClient::new(&platform::user_agent())?);
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
+    pages::delete_removed_profiles(app.handle());
     idle::watch(app.handle());
     #[cfg(target_os = "macos")]
     keep_awake::start(app.handle());
