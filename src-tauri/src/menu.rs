@@ -58,7 +58,9 @@ struct MenuContent {
 
 impl MenuContent {
     fn new(state: &State) -> Self {
-        let EffectiveSettings { settings, locked } = state.settings();
+        let EffectiveSettings {
+            settings, locked, ..
+        } = state.settings();
         let Settings {
             do_not_disturb,
             show_tray_icon,
