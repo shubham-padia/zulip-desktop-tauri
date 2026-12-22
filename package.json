@@ -8,12 +8,12 @@
     "type": "module",
     "packageManager": "pnpm@10.28.2",
     "engines": {
-        "node": ">=22.12"
+        "node": ">=22.18"
     },
     "scripts": {
         "build:bridge": "vite build --config bridge/vite.config.ts",
         "build:ui": "vite build",
-        "check": "tsc",
+        "check": "tsc && tsc -p tools",
         "dev:ui": "vite",
         "format": "prettier --write .",
         "lint:eslint": "eslint --max-warnings=0 .",

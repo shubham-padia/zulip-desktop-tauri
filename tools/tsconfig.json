@@ -1,0 +1,10 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        /* Node.js runs these scripts, not a web view */
+        "lib": ["ES2023"],
+        "target": "ES2023",
+    },
+    "include": ["**/*.ts"],
+    "exclude": [],
+}

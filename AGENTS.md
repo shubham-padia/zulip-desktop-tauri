@@ -64,6 +64,8 @@ The source of truth is the zulip/zulip repository.
   `window.electron_bridge`. It runs next to code from a server.
 - `generated/`: TypeScript types that `cargo test` writes from the Rust
   ones. Commit them, and don't edit them.
+- `translations/`: the text of the app in each language. Only translators
+  change it, but `node tools/extract-strings.ts` updates `en.json`.
 - `tools/`: scripts for development.
 
 Put new logic in `crates/core/` unless it needs Tauri.
@@ -97,8 +99,8 @@ pnpm test run ui/shell.test.ts           # one file of TypeScript tests
 pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 
-You need [uv](https://docs.astral.sh/uv/), Node.js, pnpm, Rust, and
-[what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
+You need [uv](https://docs.astral.sh/uv/), Node.js 22.18 or later, pnpm, Rust,
+and [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
 
 Always give a development copy a `--profile`. Without one it imports the
 organizations of an installed zulip-desktop.
