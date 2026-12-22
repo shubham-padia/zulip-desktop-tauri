@@ -22,6 +22,7 @@ import {
     unusable_enterprise_config_page,
     usual_loading_time_left,
 } from "./connection_page.ts";
+import {set_translation} from "./i18n.ts";
 import {notice} from "./notice.ts";
 import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
@@ -33,6 +34,7 @@ const pane = document.createElement("div");
 pane.className = "pane";
 
 let last_snapshot: Snapshot | undefined;
+let shown_language: string | null | undefined;
 let shown_view: View | "welcome" | undefined;
 let countdown: ReturnType<typeof setTimeout> | undefined;
 
@@ -52,11 +54,32 @@ export async function initialize(): Promise<void> {
     window.addEventListener("offline", draw);
     document.addEventListener("keydown", on_keydown);
     document.addEventListener("contextmenu", on_contextmenu);
+    await load_translation();
     await commands.subscribe((new_snapshot) => {
         forget_icons_of_changed(last_snapshot?.organizations ?? [], new_snapshot.organizations);
         last_snapshot = new_snapshot;
         draw();
+        follow_language(new_snapshot);
     });
+}
+
+function follow_language({settings}: Snapshot): void {
+    const {language} = settings.settings;
+    const has_changed = shown_language !== undefined && shown_language !== language;
+    shown_language = language;
+    if (has_changed) {
+        void load_translation();
+    }
+}
+
+// Without a translation, the text stays as it is.
+async function load_translation(): Promise<void> {
+    try {
+        set_translation(await commands.get_translation());
+        draw();
+    } catch (error) {
+        console.error(error);
+    }
 }
 
 function draw(): void {

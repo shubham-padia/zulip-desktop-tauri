@@ -28,6 +28,7 @@ export async function start_shell(): Promise<TestShell> {
         },
     );
     Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(commands.get_translation).mockResolvedValue({locale: "en", messages: {}});
     await initialize();
     const [show] = vi.mocked(commands.subscribe).mock.lastCall!;
     return {
