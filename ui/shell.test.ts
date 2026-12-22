@@ -34,6 +34,18 @@ test("the page of an organization covers its place in the window", () => {
     });
 });
 
+test("the page of an organization is hidden while the shell shows something else", () => {
+    shell.show(
+        example_snapshot({
+            ...a,
+            connection: {type: "failed", problem: "unreachable", next_attempt: null},
+        }),
+    );
+
+    expect(document.querySelector(".web-area")).toBeNull();
+    expect(commands.place_page).toHaveBeenCalledExactlyOnceWith(null);
+});
+
 test("the theme is the one that the user chose", () => {
     const snapshot = example_snapshot(a);
     const {settings} = snapshot.settings;
@@ -47,4 +59,32 @@ test("the theme is the one that the user chose", () => {
 
     shell.show(with_theme("automatic"));
     expect(document.documentElement.dataset["theme"]).toBeUndefined();
+});
+
+test("organizations with a problem are tried again when the network is back", () => {
+    window.dispatchEvent(new Event("online"));
+
+    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("the app shows at once that the network is gone", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    window.dispatchEvent(new Event("offline"));
+    expect(document.querySelector(".rail")!.classList).toContain("is-offline");
+
+    vi.restoreAllMocks();
+    window.dispatchEvent(new Event("online"));
+    expect(document.querySelector(".rail")!.classList).not.toContain("is-offline");
+});
+
+test("each organization has a loading page of its own", () => {
+    const loading = {connection: {type: "loading"}} as const;
+    const b = {...example_organization("b"), ...loading};
+    const snapshot = example_snapshot({...a, ...loading}, b);
+    shell.show(snapshot);
+    const first_page = document.querySelector("main");
+
+    shell.show({...snapshot, active_organization_id: b.organization_id});
+
+    expect(document.querySelector("main")).not.toBe(first_page);
 });

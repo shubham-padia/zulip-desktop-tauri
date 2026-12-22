@@ -127,6 +127,15 @@ test("the label tells about unread messages or a problem", () => {
     ).not.toBeNull();
 });
 
+test("without a network, no organization has a mark of its own", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const connection = {type: "failed", problem: "unreachable", next_attempt: null} as const;
+    shell.show(example_snapshot({...a, connection, unread_count: 3}));
+
+    expect(document.querySelector(".org-problem")).toBeNull();
+    expect(labels()).toEqual(["a, 3 unread"]);
+});
+
 test("only the first nine organizations have a shortcut", () => {
     const names = [..."abcdefghij"];
     shell.show(example_snapshot(...names.map((name) => example_organization(name))));
@@ -147,6 +156,24 @@ test("an icon that doesn't load is replaced", () => {
     image.dispatchEvent(new Event("error"));
 
     expect(image.src).toBe(new URL(default_icon_url, document.baseURI).href);
+
+    window.dispatchEvent(new Event("online"));
+    expect(image.src).toBe("https://a.test/missing.png");
+});
+
+test("an icon that didn't load is tried again when the server is back", () => {
+    const with_icon = {...a, icon_url: "https://a.test/icon.png"};
+    const connection = {type: "failed", problem: "unreachable", next_attempt: null} as const;
+    shell.show(example_snapshot({...with_icon, connection}));
+    const image = document.querySelector<HTMLImageElement>(".org-icon")!;
+    image.dispatchEvent(new Event("error"));
+
+    // Something else changes.
+    shell.show(example_snapshot({...with_icon, connection, unread_count: 1}));
+    expect(image.src).toBe(new URL(default_icon_url, document.baseURI).href);
+
+    shell.show(example_snapshot(with_icon));
+    expect(image.src).toBe("https://a.test/icon.png");
 });
 
 test("a button counts the organizations below the list, and their messages", () => {

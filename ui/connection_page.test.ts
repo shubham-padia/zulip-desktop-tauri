@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+import {afterEach, beforeAll, beforeEach, expect, test, vi} from "vitest";
+
+import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
+
+import * as commands from "./commands.ts";
+import {example_organization, example_snapshot} from "./example_state.ts";
+import {button, is_turned_off, start_shell, text} from "./test_shell.ts";
+
+vi.mock("./commands.ts");
+
+let shell: Awaited<ReturnType<typeof start_shell>>;
+
+const a = example_organization("a");
+
+beforeAll(async () => {
+    shell = await start_shell();
+});
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+});
+
+function show_problem(problem: ConnectionProblem, delay_ms: number | null = 1000): void {
+    const next_attempt = delay_ms === null ? null : Date.now() + delay_ms;
+    shell.show(example_snapshot({...a, connection: {type: "failed", problem, next_attempt}}));
+}
+
+test("a page that loads has the name of the organization", () => {
+    shell.show(example_snapshot({...a, connection: {type: "loading"}}));
+
+    expect(text("main")).toBe("Loading a");
+    // Some screen readers would hide the page, with its button to reload.
+    expect(document.querySelector("main")!.ariaBusy).toBeNull();
+});
+
+test("a page that is slow to load can be loaded again", () => {
+    const snapshot = example_snapshot({...a, connection: {type: "loading"}});
+    shell.show(example_snapshot(a));
+    shell.show(snapshot);
+    vi.advanceTimersByTime(14_000);
+    // News about something else doesn't start this from the beginning.
+    shell.show(snapshot);
+    expect(text("main")).toBe("Loading a");
+
+    vi.advanceTimersByTime(1000);
+    expect(text("main [role=status]")).toBe("This is taking longer than usual.");
+
+    const reload = document.querySelector<HTMLElement>("main button")!;
+    reload.click();
+    expect(commands.reload_page).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    expect(text("main")).toBe("Loading a");
+
+    vi.advanceTimersByTime(15_000);
+    expect(text("main [role=status]")).toBe("This is taking longer than usual.");
+});
+
+test("each time that an organization loads has its own beginning", () => {
+    const snapshot = example_snapshot({...a, connection: {type: "loading"}});
+    shell.show(example_snapshot(a));
+    shell.show(snapshot);
+    vi.advanceTimersByTime(15_000);
+    expect(text("main [role=status]")).not.toBe("");
+    shell.show(example_snapshot(a));
+    shell.show(snapshot);
+
+    expect(text("main")).toBe("Loading a");
+});
+
+test("the page to log in is the organization's own", () => {
+    shell.show(example_snapshot({...a, connection: {type: "logged_out"}}));
+
+    expect(document.querySelector(".web-area")).not.toBeNull();
+});
+
+test.each<[ConnectionProblem, string]>([
+    ["unreachable", "Can't connect"],
+    ["server_error", "Server error"],
+    [{invalid_certificate: "expired"}, "Can't connect securely"],
+])("the page explains %j", (problem, title) => {
+    show_problem(problem);
+
+    expect(text("h1")).toBe(title);
+    expect(text(".address")).toBe("a.test");
+    // The name can be in a language that goes from right to left.
+    expect(text(".page-header b[dir=auto]")).toBe("a");
+});
+
+test("the page says what is wrong with a certificate, if the app knows", () => {
+    show_problem({invalid_certificate: "expired"});
+    expect(text(".card")).toContain("The certificate has expired.");
+
+    show_problem({invalid_certificate: "other"});
+    expect(document.querySelector(".card .links")).toBeNull();
+});
+
+test.each<ConnectionProblem>(["unreachable", "server_error", {invalid_certificate: "expired"}])(
+    "without a network, that is the problem, and not %j",
+    (problem) => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+        show_problem(problem);
+
+        expect(text("h1")).toBe("You're offline");
+        // Every organization would have this mark.
+        expect(document.querySelector(".org-problem")).toBeNull();
+    },
+);
+
+test("the page counts down to the next attempt", () => {
+    show_problem("unreachable", 2000);
+    expect(text(".retry")).toBe("Trying again in 2 seconds.");
+
+    vi.advanceTimersByTime(1000);
+    expect(text(".retry")).toBe("Trying again in 1 second.");
+
+    show_problem("unreachable", 1500);
+    expect(text(".retry")).toBe("Trying again in 2 seconds.");
+    show_problem("unreachable", 90_000);
+    expect(text(".retry")).toBe("Trying again in 90 seconds.");
+    show_problem("unreachable", 91_000);
+    expect(text(".retry")).toBe("Trying again in 2 minutes.");
+});
+
+test("the user doesn't have to wait for the next attempt", () => {
+    show_problem("unreachable");
+    button("Try now").focus();
+    button("Try now").click();
+    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+
+    show_problem("unreachable", null);
+    expect(text(".retry")).toBe("Connecting…");
+    expect(is_turned_off("Try now")).toBe(true);
+    expect(document.activeElement).toBe(button("Try now"));
+    button("Try now").click();
+    expect(commands.retry_connection).toHaveBeenCalledOnce();
+});

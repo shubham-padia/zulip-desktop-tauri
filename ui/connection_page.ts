@@ -1,0 +1,174 @@
+// What the app shows in the place of an organization's page that can't load.
+
+import {type TemplateResult, html, nothing} from "lit-html";
+import {ifDefined} from "lit-html/directives/if-defined.js";
+
+import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
+import type {OrganizationId} from "../generated/OrganizationId.ts";
+import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
+
+import {run} from "./actions.ts";
+import * as commands from "./commands.ts";
+import {certificate_reason} from "./connection.ts";
+import {$t} from "./i18n.ts";
+import {icon} from "./icons.ts";
+import {display_url, organization_icon} from "./organization.ts";
+import {redraw} from "./redraw.ts";
+
+type Explanation = {
+    title: string;
+    text: string;
+    reason?: string | null;
+};
+
+const LONGEST_USUAL_LOADING_MS = 15_000;
+
+// When the app first drew each organization that is still loading.
+const loading_since = new Map<OrganizationId, number>();
+
+export function follow_loading(organizations: OrganizationSnapshot[]): void {
+    const loading = new Set(
+        organizations
+            .filter(({connection}) => connection.type === "loading")
+            .map(({organization_id}) => organization_id),
+    );
+    for (const organization_id of loading_since.keys()) {
+        if (!loading.has(organization_id)) {
+            loading_since.delete(organization_id);
+        }
+    }
+    for (const organization_id of loading) {
+        if (!loading_since.has(organization_id)) {
+            loading_since.set(organization_id, Date.now());
+        }
+    }
+}
+
+// How long until the page says that the organization is slow.
+export function usual_loading_time_left({organization_id}: OrganizationSnapshot): number {
+    const since = loading_since.get(organization_id) ?? Date.now();
+    return Math.max(0, since + LONGEST_USUAL_LOADING_MS - Date.now());
+}
+
+export function loading_page(organization: OrganizationSnapshot): TemplateResult {
+    const {name, organization_id} = organization;
+    const is_slow = usual_loading_time_left(organization) === 0;
+    const slow_text = is_slow ? $t({defaultMessage: "This is taking longer than usual."}) : nothing;
+    return html`<main tabindex="-1" class="page is-loading">
+        ${icon("loader-circle", {is_spinning: true})}
+        <p>${$t({defaultMessage: "Loading {name}"}, {name})}</p>
+        <div class="slow-loading">
+            <p role="status">${slow_text}</p>
+            ${
+                is_slow
+                    ? html`<button
+                          type="button"
+                          class="button"
+                          @click=${() => {
+                              loading_since.delete(organization_id);
+                              run(commands.reload_page(organization_id));
+                              redraw();
+                          }}
+                      >
+                          ${$t({defaultMessage: "Reload"})}
+                      </button>`
+                    : nothing
+            }
+        </div>
+    </main>`;
+}
+
+export function connection_problem_page(
+    organization: OrganizationSnapshot,
+    problem: ConnectionProblem,
+    next_attempt: number | null,
+): TemplateResult {
+    const {name, url} = organization;
+    const {title, text, reason} = explain(organization, problem);
+    // The button keeps the focus while it is turned off.
+    const is_trying = next_attempt === null;
+    return html`<main tabindex="-1" class="page">
+        <header class="page-header">
+            ${organization_icon(organization)}<b dir="auto">${name}</b
+            ><span class="address" dir="ltr">${display_url(url)}</span>
+        </header>
+        <div class="card">
+            <h1>${title}</h1>
+            <p>${text}</p>
+            ${reason ? html`<p class="soft links">${reason}</p>` : nothing}
+            <p class="retry soft">${next_attempt_text(next_attempt)}</p>
+            <div class="buttons">
+                <button
+                    type="button"
+                    class="button is-primary"
+                    aria-disabled=${ifDefined(is_trying ? "true" : undefined)}
+                    @click=${() => {
+                        if (!is_trying) {
+                            run(commands.retry_connection(organization.organization_id));
+                        }
+                    }}
+                >
+                    ${$t({defaultMessage: "Try now"})}
+                </button>
+            </div>
+        </div>
+    </main>`;
+}
+
+function explain({name, url}: OrganizationSnapshot, problem: ConnectionProblem): Explanation {
+    if (!navigator.onLine) {
+        return {
+            title: $t({defaultMessage: "You're offline"}),
+            text: $t({defaultMessage: "{name} will load when you're back online."}, {name}),
+        };
+    }
+    switch (problem) {
+        case "unreachable":
+            return {
+                title: $t({defaultMessage: "Can't connect"}),
+                text: $t({
+                    defaultMessage:
+                        "The server may be down for a short time, it may have moved, or your network may need a proxy.",
+                }),
+            };
+        case "server_error":
+            return {
+                title: $t({defaultMessage: "Server error"}),
+                text: $t({
+                    defaultMessage: "The server answered, but Zulip isn't working there right now.",
+                }),
+            };
+        default:
+            return {
+                title: $t({defaultMessage: "Can't connect securely"}),
+                text: $t(
+                    {
+                        defaultMessage:
+                            "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.",
+                    },
+                    {address: display_url(url)},
+                ),
+                reason: certificate_reason(problem.invalid_certificate),
+            };
+    }
+}
+
+function next_attempt_text(next_attempt: number | null): string {
+    if (next_attempt === null) {
+        return $t({defaultMessage: "Connecting…"});
+    }
+    const seconds = Math.max(1, Math.ceil((next_attempt - Date.now()) / 1000));
+    if (seconds > 90) {
+        return $t(
+            {
+                defaultMessage:
+                    "Trying again in {minutes, plural, one {# minute} other {# minutes}}.",
+            },
+            {minutes: Math.round(seconds / 60)},
+        );
+    }
+    return $t(
+        {defaultMessage: "Trying again in {seconds, plural, one {# second} other {# seconds}}."},
+        {seconds},
+    );
+}

@@ -4,13 +4,14 @@ import {type TemplateResult, html, nothing, render} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 import {repeat} from "lit-html/directives/repeat.js";
 
+import type {Connection} from "../generated/Connection.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {run} from "./actions.ts";
 import * as commands from "./commands.ts";
-import {connection_mark} from "./connection.ts";
+import {type ConnectionMark, connection_mark} from "./connection.ts";
 import {$t} from "./i18n.ts";
 import {type IconName, icon} from "./icons.ts";
 import {organization_icon} from "./organization.ts";
@@ -37,6 +38,7 @@ export function initialize_rail(): HTMLElement {
 export function render_rail(snapshot: Snapshot): void {
     last_snapshot = snapshot;
     const {active_organization_id} = snapshot;
+    element.classList.toggle("is-offline", !navigator.onLine);
     render(rail_template(snapshot), element);
     update_below();
     if (active_organization_id !== shown_organization_id) {
@@ -169,7 +171,7 @@ function menu_position({buttons, clientX, clientY}: MouseEvent): [number, number
 }
 
 function organization_label({name, unread_count, connection}: OrganizationSnapshot): string {
-    const mark = connection_mark(connection);
+    const mark = shown_mark(connection);
     if (mark !== null) {
         const problem = mark.description;
         return unread_count > 0
@@ -184,8 +186,13 @@ function organization_label({name, unread_count, connection}: OrganizationSnapsh
         : name;
 }
 
+// Without a network, every organization would have the same mark.
+function shown_mark(connection: Connection): ConnectionMark | null {
+    return navigator.onLine ? connection_mark(connection) : null;
+}
+
 function problem_mark({connection}: OrganizationSnapshot): TemplateResult | typeof nothing {
-    if (connection_mark(connection) === null) {
+    if (shown_mark(connection) === null) {
         return nothing;
     }
     const is_logged_out = connection.type === "logged_out";
