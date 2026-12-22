@@ -23,6 +23,7 @@ use crate::{
     reset, restart, save_logs,
     spelling::SpellingLanguages,
     unsaved,
+    updates::{self, Trigger},
 };
 
 /// Sends the state to the page now, and whenever it changes.
@@ -120,7 +121,9 @@ pub(crate) fn show_view(app: AppHandle, view: View) {
 #[tauri::command]
 pub(crate) fn change_setting(app: AppHandle, name: String, value: Value) -> Result<(), StateError> {
     unsaved::attempt(&app, move |app| {
-        app_state::change(app, |state| state.change_setting(&name, value.clone()))
+        app_state::change(app, |state| state.change_setting(&name, value.clone()))?;
+        updates::setting_changed(app, &name);
+        Ok(())
     })
 }
 
@@ -212,4 +215,21 @@ pub(crate) fn place_page(
 ) {
     layout.set(insets);
     pages::lay_out(&app);
+}
+
+#[tauri::command]
+pub(crate) async fn check_for_updates(app: AppHandle) {
+    // The state has the result.
+    let _ = updates::check(&app, Trigger::User).await;
+}
+
+/// Downloads the update that was found, when the user decides about that.
+#[tauri::command]
+pub(crate) async fn download_update(app: AppHandle) {
+    updates::download_for_user(&app).await;
+}
+
+#[tauri::command]
+pub(crate) fn restart_to_update(app: AppHandle) {
+    updates::restart(&app);
 }

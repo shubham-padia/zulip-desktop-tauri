@@ -57,5 +57,8 @@ export function example_snapshot(...organizations: OrganizationSnapshot[]): Snap
         },
         proxy_problem: null,
         needs_restart: false,
+        app_version: "6.0.0",
+        updated_by_package_manager: false,
+        update: {kind: "idle"},
     };
 }

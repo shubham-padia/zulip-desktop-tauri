@@ -14,7 +14,7 @@ use crate::{
     Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
     ImportRecord, JsonFile, JsonFileError, Organization, OrganizationId, PageState, Platform,
     Proxy, ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
-    UnreadCounts, server_client::loses_encryption,
+    UnreadCounts, UpdateStatus, server_client::loses_encryption,
 };
 
 /// Where the app finds its files.
@@ -28,11 +28,20 @@ pub struct Folders {
     pub enterprise_config: PathBuf,
 }
 
+/// What the app knows about itself.
+#[derive(Clone, Debug, Default)]
+pub struct AppInfo {
+    pub version: String,
+    /// Whether the system's package manager installs new versions of the app.
+    pub updated_by_package_manager: bool,
+}
+
 /// Everything that the app knows, and the only place that changes it.
 ///
 /// A change that the user asked for only takes effect if it can be saved.
 #[derive(Debug)]
 pub struct State {
+    app: AppInfo,
     organizations_file: JsonFile,
     organizations_copy: JsonFile,
     settings_file: JsonFile,
@@ -45,6 +54,7 @@ pub struct State {
     pages: HashMap<OrganizationId, PageState>,
     /// The organizations whose server has moved since the app started.
     relocated: HashSet<OrganizationId>,
+    update: UpdateStatus,
     /// The one that the app uses until it stops.
     proxy: Proxy,
     unimported_organizations_folder: Option<PathBuf>,
@@ -83,6 +93,9 @@ pub struct Snapshot {
     pub organizations: Vec<OrganizationSnapshot>,
     pub active_organization_id: Option<OrganizationId>,
     pub settings: EffectiveSettings,
+    pub app_version: String,
+    pub updated_by_package_manager: bool,
+    pub update: UpdateStatus,
     /// What the app can't do with the proxy in `settings`.
     pub proxy_problem: Option<ProxyProblem>,
     /// Whether `settings` has another proxy than the one that the app uses.
@@ -157,7 +170,7 @@ impl State {
     ///
     /// Returns an error if a file exists and can't be accessed. Going on would
     /// replace it.
-    pub fn load(folders: &Folders) -> Result<Self, JsonFileError> {
+    pub fn load(folders: &Folders, app: AppInfo) -> Result<Self, JsonFileError> {
         let organizations_file = JsonFile::new(folders.config.join(SavedOrganizations::FILE_NAME));
         let organizations_copy = JsonFile::new(folders.config.join(SavedOrganizations::COPY_NAME));
         let settings_file = JsonFile::new(folders.config.join("settings.json"));
@@ -177,6 +190,7 @@ impl State {
         let is_first_run = organizations.is_none() && settings.is_none();
 
         let mut state = Self {
+            app,
             organizations_file,
             organizations_copy,
             settings_file,
@@ -187,6 +201,7 @@ impl State {
             unread_counts: UnreadCounts::default(),
             pages: HashMap::new(),
             relocated: HashSet::new(),
+            update: UpdateStatus::default(),
             proxy: Proxy::System,
             unimported_organizations_folder: None,
             unimported_settings_folder: None,
@@ -243,6 +258,9 @@ impl State {
             organizations,
             active_organization_id: self.saved.active_organization_id,
             settings,
+            app_version: self.app.version.clone(),
+            updated_by_package_manager: self.app.updated_by_package_manager,
+            update: self.update.clone(),
             proxy_problem: new_proxy.problem(Platform::CURRENT),
             needs_restart: new_proxy != self.proxy,
             view: self.view,
@@ -617,6 +635,15 @@ impl State {
         Some(update(self.pages.entry(organization_id).or_default()))
     }
 
+    #[must_use]
+    pub const fn update(&self) -> &UpdateStatus {
+        &self.update
+    }
+
+    pub fn set_update(&mut self, update: UpdateStatus) {
+        self.update = update;
+    }
+
     /// Changes one setting, by its name.
     ///
     /// # Errors
@@ -858,7 +885,7 @@ mod tests {
         }
 
         fn load(&self) -> State {
-            State::load(&self.folders).unwrap()
+            State::load(&self.folders, AppInfo::default()).unwrap()
         }
     }
 
@@ -1200,7 +1227,7 @@ mod tests {
         let fixture = Fixture::new();
         fs::create_dir_all(fixture.folders.config.join("settings.json")).unwrap();
 
-        assert!(State::load(&fixture.folders).is_err());
+        assert!(State::load(&fixture.folders, AppInfo::default()).is_err());
     }
 
     fn info(address: &str) -> ServerInfo {

@@ -133,7 +133,7 @@ fn url(state: &State, organization_id: OrganizationId) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use zulip_desktop_core::{Folders, ServerInfo, ServerUrl};
+    use zulip_desktop_core::{AppInfo, Folders, ServerInfo, ServerUrl};
 
     use super::*;
 
@@ -155,7 +155,7 @@ mod tests {
             electron_data: None,
             enterprise_config: folder.path().join("enterprise.json"),
         };
-        let mut state = State::load(&folders).unwrap();
+        let mut state = State::load(&folders, AppInfo::default()).unwrap();
         let [first, second] = ["https://a.test", "https://b.test"].map(|address| {
             let url = ServerUrl::from_user_input(address).unwrap();
             state
