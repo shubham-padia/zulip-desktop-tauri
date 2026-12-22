@@ -4,12 +4,14 @@
 //! be tested quickly and offline. The `zulip-desktop` crate connects it to the
 //! operating system.
 
+mod enterprise;
 mod json_file;
 mod organization;
 mod server_info;
 mod server_url;
 mod settings;
 
+pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError};
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use server_info::{ServerInfo, ServerInfoError};
