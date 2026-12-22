@@ -3,7 +3,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {start_shell} from "./test_shell.ts";
+import {press, start_shell} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -61,6 +61,22 @@ test("the theme is the one that the user chose", () => {
     expect(document.documentElement.dataset["theme"]).toBeUndefined();
 });
 
+test("Escape leaves the page to add an organization", () => {
+    shell.show({...example_snapshot(a), view: "add_organization"});
+
+    press("Escape");
+
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("organization");
+});
+
+test("Escape does nothing where there is nothing to leave", () => {
+    press("Escape");
+    shell.show(example_snapshot());
+    press("Escape");
+
+    expect(commands.show_view).not.toHaveBeenCalled();
+});
+
 test("organizations with a problem are tried again when the network is back", () => {
     window.dispatchEvent(new Event("online"));
 
@@ -75,6 +91,30 @@ test("the app shows at once that the network is gone", () => {
     vi.restoreAllMocks();
     window.dispatchEvent(new Event("online"));
     expect(document.querySelector(".rail")!.classList).not.toContain("is-offline");
+});
+
+test.each([{isComposing: true}, {keyCode: 229}])(
+    "Escape that ends the input of a character does nothing else: %j",
+    (composition) => {
+        shell.show({...example_snapshot(a), view: "add_organization"});
+
+        document.body.dispatchEvent(
+            new KeyboardEvent("keydown", {key: "Escape", bubbles: true, ...composition}),
+        );
+
+        expect(commands.show_view).not.toHaveBeenCalled();
+    },
+);
+
+test("only a text field has the menu of the web view", () => {
+    shell.show({...example_snapshot(a), view: "add_organization"});
+    const opens_menu = (selector: string): boolean =>
+        document
+            .querySelector(selector)!
+            .dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
+
+    expect(opens_menu("h1")).toBe(false);
+    expect(opens_menu("input")).toBe(true);
 });
 
 test("each organization has a loading page of its own", () => {

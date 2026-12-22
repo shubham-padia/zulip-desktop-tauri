@@ -2,7 +2,13 @@ import {type TemplateResult, html} from "lit-html";
 
 // The icons of design/icons.css.
 export type IconName =
-    "arrow-left" | "chevron-down" | "exclamation-circle" | "loader-circle" | "log-in" | "rotate-cw";
+    | "arrow-left"
+    | "chevron-down"
+    | "exclamation-circle"
+    | "loader-circle"
+    | "log-in"
+    | "plus"
+    | "rotate-cw";
 
 export function icon(name: IconName, {is_spinning = false} = {}): TemplateResult {
     return html`<i class="zi zi-${name} ${is_spinning ? "spin" : ""}" aria-hidden="true"></i>`;

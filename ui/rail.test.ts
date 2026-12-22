@@ -279,6 +279,10 @@ test("the buttons for a page need a page", () => {
     button("Go back").click();
     expect(commands.go_back).toHaveBeenCalledOnce();
     expect(is_turned_off("Go back")).toBe(true);
+
+    shell.show({...example_snapshot({...a, can_go_back: true}), view: "settings"});
+    expect(is_turned_off("Reload")).toBe(true);
+    expect(is_turned_off("Go back")).toBe(true);
 });
 
 test("the user can't go back while the app shows a problem instead of the page", () => {
@@ -302,3 +306,19 @@ test.each<Partial<OrganizationSnapshot>>([{is_loading: true}, {connection: {type
         expect(button("Loading").querySelector(".spin")).not.toBeNull();
     },
 );
+
+test("a button opens the page to add an organization", () => {
+    button("Add organization").click();
+
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("add_organization");
+});
+
+test("a second click on the button to add an organization keeps the focus in the form", () => {
+    shell.show({...example_snapshot(a, b), view: "add_organization"});
+
+    button("Add organization").focus();
+    button("Add organization").click();
+
+    expect(document.activeElement?.id).toBe("organization-url");
+    expect(commands.show_view).not.toHaveBeenCalled();
+});

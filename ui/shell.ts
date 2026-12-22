@@ -1,10 +1,17 @@
-import {type TemplateResult, html, nothing, render} from "lit-html";
+import {type TemplateResult, html, render} from "lit-html";
 import {keyed} from "lit-html/directives/keyed.js";
 
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
+import type {View} from "../generated/View.ts";
 
 import {run} from "./actions.ts";
+import {
+    add_organization_page,
+    close_add_organization_page,
+    focus_address,
+    reset_add_organization_page,
+} from "./add_organization_page.ts";
 import * as commands from "./commands.ts";
 import {
     connection_problem_page,
@@ -20,6 +27,7 @@ const pane = document.createElement("div");
 pane.className = "pane";
 
 let last_snapshot: Snapshot | undefined;
+let shown_view: View | "welcome" | undefined;
 let countdown: ReturnType<typeof setTimeout> | undefined;
 
 // The page of an organization covers this element.
@@ -36,6 +44,7 @@ export async function initialize(): Promise<void> {
         draw();
     });
     window.addEventListener("offline", draw);
+    document.addEventListener("keydown", on_keydown);
     document.addEventListener("contextmenu", on_contextmenu);
     await commands.subscribe((new_snapshot) => {
         forget_icons_of_changed(last_snapshot?.organizations ?? [], new_snapshot.organizations);
@@ -52,9 +61,22 @@ function draw(): void {
     show_theme(snapshot);
     follow_connections(snapshot.organizations);
     clearTimeout(countdown);
+    const is_first_start = snapshot.organizations.length === 0;
+    const view = is_first_start ? "welcome" : snapshot.view;
+    const has_form = view === "add_organization" || view === "welcome";
+    const is_form_new = has_form && view !== shown_view;
+    const has_left_form = view === "organization" && view !== shown_view;
+    shown_view = view;
+    if (has_left_form) {
+        // This also stops an attempt to connect.
+        reset_add_organization_page();
+    }
     render_rail(snapshot);
     render(page(snapshot), pane);
     follow_web_area();
+    if (is_form_new) {
+        focus_address();
+    }
 }
 
 // Without the attribute, the system decides.
@@ -68,9 +90,10 @@ function show_theme({settings}: Snapshot): void {
 }
 
 function page(snapshot: Snapshot): unknown {
+    const {organizations, view} = snapshot;
     const active = active_organization(snapshot);
-    if (active === undefined) {
-        return nothing;
+    if (view === "add_organization" || active === undefined) {
+        return add_organization_page(organizations);
     }
     // Another organization gets new elements, so that its loading page also
     // appears only after a moment.
@@ -127,6 +150,19 @@ function place_page(): void {
             left,
         }),
     );
+}
+
+function on_keydown(event: KeyboardEvent): void {
+    // A key that ends the input of a Chinese character, for example, isn't
+    // for the app. WebKit says that only with this code.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated, unicorn/prefer-keyboard-event-key
+    const is_composing = event.isComposing || event.keyCode === 229;
+    if (event.key !== "Escape" || is_composing) {
+        return;
+    }
+    if (shown_view === "add_organization") {
+        close_add_organization_page();
+    }
 }
 
 // The menu of the web view has items that make no sense here, such as Reload.
