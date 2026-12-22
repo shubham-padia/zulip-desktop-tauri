@@ -5,4 +5,4 @@ import type { SaveError } from "./SaveError.ts";
 /**
  * Why a change was refused. The app's own page explains it to the user.
  */
-export type StateError = { "already_added": OrganizationId } | "unknown_organization" | "managed" | "invalid_setting" | { "not_saved": SaveError };
+export type StateError = { "already_added": OrganizationId } | "unknown_organization" | "managed" | { "invalid_setting": string } | { "not_saved": SaveError };

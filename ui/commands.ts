@@ -76,6 +76,11 @@ export async function change_setting<Name extends keyof Settings>(
     await invoke("change_setting", {name, value});
 }
 
+// Changes all of these settings, or none of them.
+export async function change_settings(values: Partial<Settings>): Promise<void> {
+    await invoke("change_settings", {values});
+}
+
 // The other commands that can fail reject with this.
 export type {StateError} from "../generated/StateError.ts";
 

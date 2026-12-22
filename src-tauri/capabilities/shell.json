@@ -7,6 +7,7 @@
         "allow-activate-organization",
         "allow-add-organization",
         "allow-change-setting",
+        "allow-change-settings",
         "allow-check-for-updates",
         "allow-choose-custom-css-file",
         "allow-choose-downloads-folder",

@@ -32,23 +32,27 @@ export function change_setting<Name extends keyof Settings>(
     name: Name,
     value: Settings[Name],
 ): void {
-    run(save_setting(name, value));
+    run(save_settings({[name]: value}, commands.change_setting(name, value)));
 }
 
-async function save_setting<Name extends keyof Settings>(
-    name: Name,
-    value: Settings[Name],
-): Promise<void> {
-    unsaved = {...unsaved, [name]: value};
+// Changes all of these settings, or none of them.
+export function change_settings(values: Partial<Settings>): void {
+    run(save_settings(values, commands.change_settings(values)));
+}
+
+async function save_settings(values: Partial<Settings>, saving: Promise<void>): Promise<void> {
+    unsaved = {...unsaved, ...values};
     redraw();
     try {
-        await commands.change_setting(name, value);
+        await saving;
     } finally {
-        // The user can choose again before this one is saved.
-        if (unsaved[name] === value) {
-            const {[name]: _, ...others} = unsaved;
-            unsaved = others;
-            redraw();
-        }
+        // The user can choose again before this is saved.
+        const saved = new Map<string, unknown>(Object.entries(values));
+        unsaved = Object.fromEntries(
+            Object.entries(unsaved).filter(
+                ([name, value]) => !saved.has(name) || saved.get(name) !== value,
+            ),
+        );
+        redraw();
     }
 }

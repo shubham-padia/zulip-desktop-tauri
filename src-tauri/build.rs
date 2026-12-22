@@ -10,6 +10,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "activate_organization",
     "add_organization",
     "change_setting",
+    "change_settings",
     "check_for_updates",
     "choose_custom_css_file",
     "choose_downloads_folder",

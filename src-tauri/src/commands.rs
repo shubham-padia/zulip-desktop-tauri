@@ -7,7 +7,7 @@
     reason = "Tauri passes every argument by value"
 )]
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tauri::{AppHandle, LogicalPosition, State, ipc::Channel};
 use zulip_desktop_core::{
     FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError,
@@ -129,6 +129,21 @@ pub(crate) fn change_setting(app: AppHandle, name: String, value: Value) -> Resu
     unsaved::attempt(&app, move |app| {
         app_state::change(app, |state| state.change_setting(&name, value.clone()))?;
         updates::setting_changed(app, &name);
+        Ok(())
+    })
+}
+
+/// Changes all of these settings, or none of them.
+#[tauri::command]
+pub(crate) fn change_settings(
+    app: AppHandle,
+    values: Map<String, Value>,
+) -> Result<(), StateError> {
+    unsaved::attempt(&app, move |app| {
+        app_state::change(app, |state| state.change_settings(&values))?;
+        for name in values.keys() {
+            updates::setting_changed(app, name);
+        }
         Ok(())
     })
 }
