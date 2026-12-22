@@ -19,6 +19,7 @@ import {
     loading_page,
     usual_loading_time_left,
 } from "./connection_page.ts";
+import {notice} from "./notice.ts";
 import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
@@ -72,10 +73,28 @@ function draw(): void {
         reset_add_organization_page();
     }
     render_rail(snapshot);
-    render(page(snapshot), pane);
+    keep_focus(() => {
+        render(html`${notice(snapshot)}${page(snapshot)}`, pane);
+    });
     follow_web_area();
     if (is_form_new) {
         focus_address();
+    }
+}
+
+// The element with the focus can disappear, such as the button that closes a
+// notice. Then the page gets the focus, and not the start of the window.
+function keep_focus(change: () => void): void {
+    const focused = document.activeElement;
+    change();
+    if (focused === null || focused === document.body || focused.isConnected) {
+        return;
+    }
+    if (pane.querySelector(".web-area") === null) {
+        pane.querySelector<HTMLElement>("main")?.focus();
+    } else if (web_area !== null) {
+        // A page that just appeared already has the keyboard.
+        run(commands.activate_organization(last_snapshot!.active_organization_id!));
     }
 }
 

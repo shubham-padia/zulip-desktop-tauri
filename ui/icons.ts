@@ -4,6 +4,7 @@ import {type TemplateResult, html} from "lit-html";
 export type IconName =
     | "arrow-left"
     | "chevron-down"
+    | "close"
     | "exclamation-circle"
     | "loader-circle"
     | "log-in"

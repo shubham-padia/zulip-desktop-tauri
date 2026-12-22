@@ -28,6 +28,21 @@ html {
     background: var(--p-accent);
 }
 
+/* These only get the focus when the control that had it is gone. */
+.app main:focus {
+    outline: none;
+}
+
+/* With large text in a small window, the button goes below the text. */
+.notice {
+    flex-wrap: wrap;
+}
+
+.notice > p {
+    flex: 1 1 120px;
+    overflow-wrap: anywhere;
+}
+
 /* With large text in a low window, the whole rail scrolls instead of leaving no
    space for the organizations. */
 .rail {
