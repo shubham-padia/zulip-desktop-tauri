@@ -21,6 +21,10 @@ use ts_rs::TS;
 use webkit2gtk::{SettingsExt, WebViewExt};
 use zulip_desktop_core::{Connection, Organization, OrganizationId, PageContent};
 
+#[cfg(target_os = "linux")]
+use crate::crashes;
+#[cfg(not(windows))]
+use crate::crashes::Crashes;
 use crate::{
     app_state::{self, AppState, lock},
     bridge::{self, PageConnections},
@@ -97,19 +101,22 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
         .state::<AppState>()
         .read(|state| state.page(organization_id).connection());
     match connection {
-        Connection::Connected | Connection::LoggedOut => {
-            if let Some(webview) = app.get_webview(&label(organization_id))
-                && let Err(error) = webview.reload()
-            {
-                log::error!("Could not reload the page of an organization: {error}");
-            }
-        }
+        Connection::Connected | Connection::LoggedOut => load_again(app, organization_id),
         // There may be nothing to reload yet.
         Connection::Loading => load(app, organization_id),
         // The page loads when the server answers.
         Connection::Failed { .. } => {}
     }
     connections::check(app, organization_id);
+}
+
+/// Loads the address again that the page is at.
+pub(crate) fn load_again(app: &AppHandle, organization_id: OrganizationId) {
+    if let Some(webview) = app.get_webview(&label(organization_id))
+        && let Err(error) = webview.reload()
+    {
+        log::error!("Could not reload the page of an organization: {error}");
+    }
 }
 
 pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
@@ -144,6 +151,8 @@ pub(crate) fn remove(app: &AppHandle, organization_id: OrganizationId) {
         }
     }
     app.state::<Connections>().forget(organization_id);
+    #[cfg(not(windows))]
+    app.state::<Crashes>().forget(organization_id);
     app.state::<Logins>().stop(organization_id);
     app.state::<PageConnections>().forget(organization_id);
     app.state::<PageNotifications>().close_all(organization_id);
@@ -264,7 +273,21 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
             settings.set_javascript_can_open_windows_automatically(true);
         }
     })?;
+    #[cfg(target_os = "linux")]
+    watch_for_crash(&webview, organization_id)?;
     webview.hide()
+}
+
+/// Tauri only does this on macOS. On Windows, WebView2 shows a page with a
+/// button to load the crashed one again.
+#[cfg(target_os = "linux")]
+fn watch_for_crash(webview: &tauri::Webview, organization_id: OrganizationId) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview.inner().connect_web_process_terminated(move |_, _| {
+            crashes::recover(&app, organization_id);
+        });
+    })
 }
 
 /// Allows what the web app needs, and nothing else.

@@ -124,6 +124,13 @@ impl PageState {
         self.is_loading = false;
     }
 
+    /// The web view shows nothing until the page loads again.
+    pub const fn crashed(&mut self) {
+        self.content = None;
+        self.is_loading = true;
+        self.can_go_back = false;
+    }
+
     /// The app is asking the server again.
     pub const fn attempt_started(&mut self) {
         if let Some(failure) = &mut self.failure {
@@ -210,6 +217,19 @@ mod tests {
             let url = url.parse().unwrap();
             assert_eq!(PageContent::at(&organization_url, &url), content, "{url}");
         }
+    }
+
+    #[test]
+    fn a_page_that_crashed_is_hidden_until_it_loads() {
+        let mut page = PageState::default();
+        page.server_answered();
+        page.page_loaded(PageContent::WebApp);
+
+        page.crashed();
+        assert_eq!(page.connection(), Connection::Loading);
+        page.page_loaded(PageContent::WebApp);
+
+        assert_eq!(page.connection(), Connection::Connected);
     }
 
     #[test]

@@ -7,6 +7,8 @@ use tauri::{
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
+#[cfg(not(windows))]
+use {std::time::Duration, tauri::async_runtime, tokio::time};
 
 use crate::{arguments::Arguments, pages};
 
@@ -40,7 +42,10 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         size,
     )?;
     #[cfg(target_os = "linux")]
-    follow_size(app)?;
+    {
+        follow_size(app)?;
+        watch_for_crash(app)?;
+    }
     let app = app.clone();
     window.on_window_event(move |event| {
         if matches!(
@@ -74,6 +79,39 @@ fn follow_size(app: &AppHandle) -> tauri::Result<()> {
             }
         });
     })
+}
+
+/// Tauri only does this on macOS. On Windows, WebView2 shows a page with a
+/// button to load the crashed one again.
+#[cfg(target_os = "linux")]
+fn watch_for_crash(app: &AppHandle) -> tauri::Result<()> {
+    use webkit2gtk::WebViewExt;
+
+    let Some(shell) = app.get_webview(WEBVIEW_LABEL) else {
+        return Ok(());
+    };
+    let app = app.clone();
+    shell.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_web_process_terminated(move |_, _| recover(&app));
+    })
+}
+
+/// Loads the shell again after it crashed.
+#[cfg(not(windows))]
+pub(crate) fn recover(app: &AppHandle) {
+    log::error!("The shell crashed");
+    let app = app.clone();
+    async_runtime::spawn(async move {
+        // It can crash again at once.
+        time::sleep(Duration::from_secs(1)).await;
+        if let Some(shell) = app.get_webview(WEBVIEW_LABEL)
+            && let Err(error) = shell.reload()
+        {
+            log::error!("Could not load the shell again: {error}");
+        }
+    });
 }
 
 pub(crate) fn window(app: &AppHandle) -> Option<Window> {

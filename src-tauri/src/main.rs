@@ -8,6 +8,8 @@ mod arguments;
 mod bridge;
 mod commands;
 mod connections;
+#[cfg(not(windows))]
+mod crashes;
 mod idle;
 #[cfg(target_os = "macos")]
 mod keep_awake;
@@ -75,9 +77,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         ])
         .setup(move |app| set_up(app, &arguments));
     #[cfg(target_os = "macos")]
-    let builder = builder.activate_ignoring_other_apps(takes_focus);
+    let builder = builder
+        .activate_ignoring_other_apps(takes_focus)
+        .on_web_content_process_terminate(recover);
     builder.run(context)?;
     Ok(())
+}
+
+/// The other systems tell this to each web view.
+#[cfg(target_os = "macos")]
+fn recover(webview: &tauri::Webview) {
+    if let Some(organization_id) = pages::organization_id(webview.label()) {
+        crashes::recover(webview.app_handle(), organization_id);
+    } else {
+        shell::recover(webview.app_handle());
+    }
 }
 
 /// What `build.rs` made. The macro can only be used once.
@@ -96,6 +110,8 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     };
     app.manage(AppState::new(state));
     app.manage(Connections::default());
+    #[cfg(not(windows))]
+    app.manage(crashes::Crashes::default());
     app.manage(RecentLinks::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
