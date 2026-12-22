@@ -1,7 +1,7 @@
 //! Saves the files that the user downloads.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     ffi::OsStr,
     fs, future, io,
     path::{Path, PathBuf},
@@ -16,7 +16,7 @@ use tempfile::{NamedTempFile, TempPath};
 use tokio::sync::OwnedMutexGuard;
 use zulip_desktop_core::{
     Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, asks_where_to_save,
-    reserve_path,
+    is_uploaded_file, reserve_path, safe_file_name,
 };
 
 use crate::{
@@ -35,8 +35,8 @@ pub(crate) struct DownloadsState {
     /// An organization that has a dialog open keeps its lock until the user
     /// closes it. So a page can't cover the screen with dialogs.
     dialogs: Mutex<HashMap<OrganizationId, Arc<DialogLock>>>,
-    /// The organizations with an error that the user hasn't closed yet.
-    failures: Mutex<HashSet<OrganizationId>>,
+    /// When the user was last told that a download failed.
+    last_notices: Mutex<HashMap<OrganizationId, Instant>>,
 }
 
 type DialogLock = tokio::sync::Mutex<LastRefusal>;
@@ -76,19 +76,6 @@ fn take_turn(
     turn.may_ask(Instant::now()).then_some(turn)
 }
 
-/// Tells the user that a download failed. If many fail at once, the user only
-/// has to close one dialog, because a page can make them fail.
-async fn report_failure(app: &AppHandle, organization_id: OrganizationId, message: &str) {
-    let state = app.state::<DownloadsState>();
-    if !lock(&state.failures).insert(organization_id) {
-        return;
-    }
-    let turn = wait_for_turn(app, organization_id).await;
-    dialogs::show_error(app, message).await;
-    drop(turn);
-    lock(&state.failures).remove(&organization_id);
-}
-
 /// Handles a download in the page of an organization. Returns whether the web
 /// view may go on with it.
 pub(crate) fn handle(
@@ -103,17 +90,13 @@ pub(crate) fn handle(
     match event {
         DownloadEvent::Requested { url, destination } => {
             let source = source(url);
+            let name = file_name(destination);
             let result = start(app, source.clone(), destination);
             if let Err(error) = &result {
                 log::error!("Could not start a download: {error}");
-                let app = app.clone();
-                let message = tr_with(
-                    "Could not download the file: {error}.",
-                    &[("error", &error.to_string())],
-                );
-                async_runtime::spawn(async move {
-                    report_failure(&app, organization_id, &message).await;
-                });
+                report_failure(app, organization_id, &name);
+            } else if let Ok(false) = result {
+                explain_refusal(app, &source, &name);
             }
             let is_accepted = result.unwrap_or_default();
             if !is_accepted {
@@ -127,6 +110,49 @@ pub(crate) fn handle(
         }
         _ => true,
     }
+}
+
+/// Tells the user that a file which they probably clicked doesn't come. The user
+/// can have switched to another organization before the server answered.
+fn explain_refusal(app: &AppHandle, source: &DownloadSource, file_name: &str) {
+    let organization_id = source.organization_id;
+    let may_notify = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings.may_notify());
+    if !may_notify {
+        return;
+    }
+    let is_upload = app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id);
+        organization.is_some_and(|organization| is_uploaded_file(&organization.url, &source.url))
+    });
+    let state = app.state::<DownloadsState>();
+    if is_upload && !lock(&state.downloads).has(source) {
+        report_failure(app, organization_id, file_name);
+    }
+}
+
+/// Tells the user that a download failed. If many fail at once, the user only
+/// hears of the first, because a page can make them fail.
+///
+/// A page can cause this at any time, also while the user is elsewhere. So this
+/// is no dialog, which would cover the screen.
+fn report_failure(app: &AppHandle, organization_id: OrganizationId, file_name: &str) {
+    let state = app.state::<DownloadsState>();
+    let now = Instant::now();
+    let last = lock(&state.last_notices).insert(organization_id, now);
+    if last.is_some_and(|last| now.duration_since(last) < PAUSE_AFTER_REFUSAL) {
+        return;
+    }
+    let notification = Notification {
+        title: tr("Download failed"),
+        // The user reads this as the name of the file, as they do in a folder.
+        body: safe_file_name(file_name),
+    };
+    let app = app.clone();
+    async_runtime::spawn(async move {
+        notifications::show(&app, notification, future::pending()).await;
+    });
 }
 
 /// Returns whether the page may download this now.
@@ -278,15 +304,10 @@ async fn settle(app: &AppHandle, organization_id: OrganizationId, download: Ende
             }
         }
         EndedDownload::Unwanted { file } => delete(&file),
-        EndedDownload::Failed { file, .. } => {
+        EndedDownload::Failed { file, destination } => {
             log::warn!("A download failed");
             delete(&file);
-            report_failure(
-                app,
-                organization_id,
-                &tr("Could not download the file. Please try again."),
-            )
-            .await;
+            report_failure(app, organization_id, &file_name(&destination));
         }
     }
 }
