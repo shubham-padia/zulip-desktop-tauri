@@ -110,6 +110,14 @@ impl OrganizationList {
     }
 
     #[must_use]
+    pub fn ids(&self) -> Vec<OrganizationId> {
+        self.0
+            .iter()
+            .map(|organization| organization.organization_id)
+            .collect()
+    }
+
+    #[must_use]
     pub fn with_url(&self, url: &ServerUrl) -> Option<&Organization> {
         self.0.iter().find(|organization| organization.url == *url)
     }
