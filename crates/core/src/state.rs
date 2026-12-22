@@ -11,9 +11,9 @@ use ts_rs::TS;
 use url::Url;
 
 use crate::{
-    EffectiveSettings, ElectronImport, EnterpriseConfig, ImportRecord, JsonFile, JsonFileError,
-    OrganizationId, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
-    UnreadCounts,
+    Connection, EffectiveSettings, ElectronImport, EnterpriseConfig, ImportRecord, JsonFile,
+    JsonFileError, OrganizationId, PageState, SavedOrganizations, SavedSettings, ServerInfo,
+    ServerUrl, Settings, UnreadCounts,
 };
 
 /// Where the app finds its files.
@@ -27,18 +27,6 @@ pub struct Folders {
     pub enterprise_config: PathBuf,
 }
 
-/// Whether an organization's page works, as far as the app can tell.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum Connection {
-    #[default]
-    Loading,
-    Connected,
-    /// The server can't be reached, or answers with an error.
-    Unreachable,
-}
-
 /// Everything that the app knows, and the only place that changes it.
 ///
 /// A change that the user asked for only takes effect if it can be saved.
@@ -50,7 +38,7 @@ pub struct State {
     settings: SavedSettings,
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
-    connections: HashMap<OrganizationId, Connection>,
+    pages: HashMap<OrganizationId, PageState>,
 }
 
 /// What the app's own page needs in order to draw itself.
@@ -71,6 +59,9 @@ pub struct OrganizationSnapshot {
     pub icon_url: Option<Url>,
     pub unread_count: u32,
     pub connection: Connection,
+    /// Whether its page is loading, also if the user still sees the old one.
+    pub is_loading: bool,
+    pub can_go_back: bool,
     /// The version of the server, if that is too old for this app.
     pub outdated_version: Option<String>,
     /// Whether an administrator added it, so that the user can't remove it.
@@ -137,7 +128,7 @@ impl State {
             settings: settings.unwrap_or_default(),
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
-            connections: HashMap::new(),
+            pages: HashMap::new(),
         };
         if let Some(folder) = &folders.electron_data {
             let record_file = JsonFile::new(folders.config.join("import.json"));
@@ -156,13 +147,16 @@ impl State {
             .iter()
             .map(|organization| {
                 let organization_id = organization.organization_id;
+                let page = self.page(organization_id);
                 OrganizationSnapshot {
                     organization_id,
                     name: organization.name.clone(),
                     url: organization.url.clone(),
                     icon_url: organization.icon_url.clone(),
                     unread_count: self.unread_counts.get(organization_id),
-                    connection: self.connection(organization_id),
+                    connection: page.connection(),
+                    is_loading: page.is_loading,
+                    can_go_back: page.can_go_back,
                     is_preset: self.enterprise.is_preset(&organization.url),
                     outdated_version: organization.outdated_version().map(str::to_owned),
                 }
@@ -196,8 +190,8 @@ impl State {
     }
 
     #[must_use]
-    pub fn connection(&self, organization_id: OrganizationId) -> Connection {
-        self.connections
+    pub fn page(&self, organization_id: OrganizationId) -> PageState {
+        self.pages
             .get(&organization_id)
             .copied()
             .unwrap_or_default()
@@ -248,7 +242,7 @@ impl State {
         }
         self.save_organizations(saved)?;
         self.unread_counts.remove(organization_id);
-        self.connections.remove(&organization_id);
+        self.pages.remove(&organization_id);
         Ok(())
     }
 
@@ -314,18 +308,17 @@ impl State {
             && self.unread_counts.set(organization_id, count)
     }
 
-    /// Returns whether the connection changed.
-    pub fn set_connection(
+    /// Changes what is known about the page of an organization.
+    ///
+    /// Returns `None` if there is no such organization.
+    pub fn update_page<T>(
         &mut self,
         organization_id: OrganizationId,
-        connection: Connection,
-    ) -> bool {
-        self.organizations().get(organization_id).is_some()
-            && self
-                .connections
-                .insert(organization_id, connection)
-                .unwrap_or_default()
-                != connection
+        update: impl FnOnce(&mut PageState) -> T,
+    ) -> Option<T> {
+        // A page can still load while it is being removed.
+        self.organizations().get(organization_id)?;
+        Some(update(self.pages.entry(organization_id).or_default()))
     }
 
     /// Changes one setting, by its name.
@@ -861,8 +854,7 @@ mod tests {
         let b = add(&mut state, &["b.test"])[0];
         assert!(state.set_unread_count(a, 3));
         assert!(!state.set_unread_count(a, 3));
-        assert!(state.set_connection(b, Connection::Unreachable));
-        assert!(!state.set_connection(b, Connection::Unreachable));
+        state.update_page(b, |page| page.is_loading = true);
 
         let snapshot = state.snapshot();
 
@@ -873,7 +865,7 @@ mod tests {
         assert_eq!(first.organization_id, a);
         assert_eq!((first.unread_count, second.unread_count), (3, 0));
         assert_eq!(first.connection, Connection::Loading);
-        assert_eq!(second.connection, Connection::Unreachable);
+        assert!(!first.is_loading && second.is_loading);
         assert!(first.is_preset);
         assert!(!second.is_preset);
     }
@@ -888,7 +880,7 @@ mod tests {
 
         assert_eq!(state.unread_counts().total(), 0);
         assert!(!state.set_unread_count(ids[0], 3));
-        assert!(!state.set_connection(ids[0], Connection::Connected));
+        assert_eq!(state.update_page(ids[0], |_| ()), None);
     }
 
     #[test]

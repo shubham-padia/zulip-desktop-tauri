@@ -5,6 +5,10 @@ import type { ServerUrl } from "./ServerUrl.ts";
 
 export type OrganizationSnapshot = { organization_id: OrganizationId, name: string, url: ServerUrl, icon_url: string | null, unread_count: number, connection: Connection, 
 /**
+ * Whether its page is loading, also if the user still sees the old one.
+ */
+is_loading: boolean, can_go_back: boolean, 
+/**
  * The version of the server, if that is too old for this app.
  */
 outdated_version: string | null, 

@@ -13,6 +13,7 @@ mod json_file;
 mod links;
 mod login_key;
 mod organization;
+mod page_state;
 mod saved_organizations;
 mod server_client;
 mod server_info;
@@ -31,14 +32,14 @@ pub use json_file::{JsonFile, JsonFileError, Loaded};
 pub use links::{LinkAction, is_for_another_page, link_page, may_navigate};
 pub use login_key::LoginKey;
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
+pub use page_state::{CertificateProblem, Connection, ConnectionProblem, PageContent, PageState};
 pub use saved_organizations::SavedOrganizations;
 pub use server_client::{ServerClient, ServerError};
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{SavedSettings, Settings};
 pub use state::{
-    Connection, Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State,
-    StateError,
+    Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State, StateError,
 };
 pub use unread_counts::UnreadCounts;
 pub use user_agent::{Platform, user_agent};
