@@ -3,7 +3,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "../commands.ts";
 import {example_snapshot} from "../example_state.ts";
-import {button, start_shell, text} from "../test_shell.ts";
+import {button, is_turned_off, start_shell, text} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
 
@@ -70,4 +70,37 @@ test("a CSS file that is back is found when the user chooses it again", async ()
     await vi.waitFor(() => {
         expect(document.querySelector("main .field-error")).toBeNull();
     });
+});
+
+test("the user saves the logs, and finds the file", async () => {
+    open_settings();
+    vi.mocked(commands.save_logs).mockResolvedValueOnce(false);
+    button("Save logs").click();
+    expect(text("main [role=status]")).toBe("Saving…");
+    expect(is_turned_off("Save logs")).toBe(true);
+    button("Save logs").click();
+    expect(commands.save_logs).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+        expect(text("main [role=status]")).toBe(
+            "Couldn't save the logs. Check that your disk isn't full.",
+        );
+    });
+
+    vi.mocked(commands.save_logs).mockResolvedValueOnce(true);
+    button("Save logs").click();
+    await vi.waitFor(() => {
+        expect(text("main [role=status]")).toBe("Saved to your downloads folder.");
+    });
+
+    button("General").click();
+    button("Advanced").click();
+    expect(text("main [role=status]")).toBe("");
+
+    vi.mocked(commands.save_logs).mockResolvedValueOnce(true);
+    button("Save logs").click();
+    await vi.waitFor(() => {
+        button("Show in folder").click();
+    });
+    expect(commands.show_saved_logs).toHaveBeenCalledOnce();
+    expect(button("Save logs")).toBeDefined();
 });

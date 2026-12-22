@@ -5,10 +5,14 @@ import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import {change_setting, run} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
+import {redraw} from "../redraw.ts";
 
 import {Answer} from "./answer.ts";
-import {type Row, type Section, description_ids, setting_row} from "./rows.ts";
+import {type Row, type Section, description_ids, result_text, setting_row} from "./rows.ts";
 import {settings_state} from "./state.ts";
+
+let logs_status: "none" | "saving" | "saved" | "failed" = "none";
+let logs_visit: number | undefined;
 
 const is_css_file_missing = new Answer(async () => commands.is_custom_css_file_missing());
 
@@ -17,7 +21,10 @@ export function advanced_section(settings: EffectiveSettings): Section {
         section_id: "advanced",
         name: $t({defaultMessage: "Advanced"}),
         icon_name: "wrench",
-        groups: [{title: $t({defaultMessage: "Custom CSS"}), rows: [custom_css_row(settings)]}],
+        groups: [
+            {title: $t({defaultMessage: "Custom CSS"}), rows: [custom_css_row(settings)]},
+            {title: $t({defaultMessage: "Troubleshooting"}), rows: [logs_row()]},
+        ],
     };
 }
 
@@ -78,4 +85,63 @@ function custom_css_row({settings: {custom_css_file}, locked}: EffectiveSettings
                     : nothing
             }`,
     });
+}
+
+function logs_row(): Row {
+    // The result is old news when the user comes back.
+    if (logs_visit !== settings_state.section_visit && logs_status !== "saving") {
+        logs_visit = settings_state.section_visit;
+        logs_status = "none";
+    }
+    const id = "save-logs";
+    const hint = $t({
+        defaultMessage:
+            "Saves a zip file to your downloads folder. It includes your organizations' addresses and your app settings.",
+    });
+    const texts = {
+        none: "",
+        saving: $t({defaultMessage: "Saving…"}),
+        saved: $t({defaultMessage: "Saved to your downloads folder."}),
+        failed: $t({
+            defaultMessage: "Couldn't save the logs. Check that your disk isn't full.",
+        }),
+    };
+    return setting_row({
+        id,
+        label: $t({defaultMessage: "App logs"}),
+        hint,
+        control: html`<button
+                type="button"
+                class="button"
+                aria-disabled=${ifDefined(logs_status === "saving" ? "true" : undefined)}
+                aria-describedby=${ifDefined(description_ids(id, {hint, is_locked: false}))}
+                @click=${() => {
+                    if (logs_status === "saved") {
+                        logs_status = "none";
+                        run(commands.show_saved_logs());
+                        redraw();
+                    } else if (logs_status !== "saving") {
+                        void save_logs();
+                    }
+                }}
+            >
+                ${
+                    logs_status === "saved"
+                        ? $t({defaultMessage: "Show in folder"})
+                        : $t({defaultMessage: "Save logs"})
+                }</button
+            >${result_text(texts[logs_status], {is_failed: logs_status === "failed"})}`,
+    });
+}
+
+async function save_logs(): Promise<void> {
+    logs_status = "saving";
+    redraw();
+    try {
+        logs_status = (await commands.save_logs()) ? "saved" : "failed";
+    } catch (error) {
+        console.error(error);
+        logs_status = "failed";
+    }
+    redraw();
 }
