@@ -75,7 +75,9 @@ impl EnterpriseConfig {
             return;
         };
         for (index, address) in addresses.iter().enumerate() {
-            match address.as_str().map(ServerUrl::from_user_input) {
+            // The name of a server in the company's network can look like that of
+            // an organization in Zulip Cloud.
+            match address.as_str().map(ServerUrl::from_address) {
                 Some(Ok(url)) if self.is_preset(&url) => {}
                 Some(Ok(url)) => self.preset_organizations.push(url),
                 Some(Err(error)) => {
@@ -145,6 +147,18 @@ mod tests {
         assert!(config.is_preset(&url("https://zulip.example.com/")));
         assert!(!config.is_preset(&url("https://not-zulip.example.com")));
         assert!(!config.is_preset(&url("http://zulip.example.com")));
+    }
+
+    #[test]
+    fn a_short_name_is_not_an_organization_in_zulip_cloud() {
+        let config = EnterpriseConfig::from_json(
+            &json!({"presetOrganizations": ["zulip", "localhost:9991", "http://chat"]}),
+        );
+
+        assert_eq!(
+            config.preset_organizations,
+            ["https://zulip", "http://localhost:9991", "http://chat"].map(url)
+        );
     }
 
     #[test]
