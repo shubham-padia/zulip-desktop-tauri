@@ -1,9 +1,13 @@
 use std::{error::Error, io, time::Duration};
 
-use reqwest::{Client, Response};
+use reqwest::{Client, ClientBuilder, Response, redirect::Policy};
 use thiserror::Error;
+use url::Url;
 
-use crate::{CertificateProblem, ConnectionProblem, ServerInfo, ServerInfoError, ServerUrl};
+use crate::{
+    CertificateProblem, ConnectionProblem, Proxy, ProxyBypass, ProxyRules, ProxyServer, ServerInfo,
+    ServerInfoError, ServerUrl,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Far more than any server needs, and little enough for any computer.
@@ -11,12 +15,19 @@ const LONGEST_BODY: usize = 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum ServerError {
+    #[error("the app can't use the proxy settings for its own requests")]
+    UnsupportedProxy,
+    #[error("the system has no certificates to check a server with")]
+    NoCertificates,
     #[error("could not reach the server: {0}")]
     Unreachable(reqwest::Error),
     #[error("the certificate of the server is not valid: {1}")]
     InvalidCertificate(CertificateProblem, reqwest::Error),
     #[error("the server answered with {0}")]
     Failing(reqwest::StatusCode),
+    /// See `Redirects`.
+    #[error("the server redirects to an address that the app doesn't follow")]
+    RefusedRedirect,
     #[error("the response is too long")]
     TooLong,
     #[error(transparent)]
@@ -81,7 +92,7 @@ impl ServerError {
     ///
     /// Returns `None` if the server answered something unexpected. A page can
     /// still work then. For example, a company's login page can be in front of
-    /// the server.
+    /// the server. A web view can also support a proxy that the app doesn't.
     #[must_use]
     pub const fn connection_problem(&self) -> Option<ConnectionProblem> {
         match self {
@@ -90,25 +101,149 @@ impl ServerError {
             Self::InvalidCertificate(problem, _) => {
                 Some(ConnectionProblem::InvalidCertificate(*problem))
             }
-            Self::TooLong | Self::Invalid(_) => None,
+            Self::NoCertificates => Some(ConnectionProblem::InvalidCertificate(
+                CertificateProblem::UnknownIssuer,
+            )),
+            Self::UnsupportedProxy | Self::RefusedRedirect | Self::TooLong | Self::Invalid(_) => {
+                None
+            }
         }
     }
 }
 
-/// Sends the app's own requests to Zulip servers, with the system's proxy and certificates.
+/// The user's proxy, for the requests that the app sends itself.
 #[derive(Clone, Debug)]
-pub struct ServerClient(Client);
+pub struct ClientProxy(Proxy);
+
+impl ClientProxy {
+    /// Returns `None` if the app can't use this proxy. It must not connect then.
+    #[must_use]
+    pub fn new(proxy: &Proxy) -> Option<Self> {
+        let is_usable = match proxy {
+            Proxy::System | Proxy::Direct => true,
+            // reqwest ignores a server for which this fails, and connects
+            // directly.
+            Proxy::Servers { rules, .. } => [rules.http(), rules.https()]
+                .into_iter()
+                .flatten()
+                .all(|server| reqwest::Proxy::all(server.reqwest_url()).is_ok()),
+            // reqwest can't run a PAC file.
+            Proxy::Pac(_) | Proxy::Missing => false,
+        };
+        is_usable.then(|| Self(proxy.clone()))
+    }
+
+    /// Makes a client connect through the proxy.
+    pub fn apply(&self, client: ClientBuilder) -> ClientBuilder {
+        match &self.0 {
+            Proxy::Servers { rules, bypass } => with_servers(client, rules.clone(), bypass.clone()),
+            Proxy::Direct => client.no_proxy(),
+            Proxy::System | Proxy::Pac(_) | Proxy::Missing => client,
+        }
+    }
+}
+
+fn with_servers(client: ClientBuilder, rules: ProxyRules, bypass: ProxyBypass) -> ClientBuilder {
+    client.proxy(reqwest::Proxy::custom(move |url| {
+        let server = match url.scheme() {
+            _ if bypass.contains(url) => None,
+            "https" => rules.https(),
+            _ => rules.http(),
+        };
+        server.map(ProxyServer::reqwest_url)
+    }))
+}
+
+/// Which redirects of a server to follow.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Redirects {
+    /// Not from https to http. Anybody in the network could answer then.
+    Encrypted,
+    None,
+}
+
+impl From<Redirects> for Policy {
+    fn from(redirects: Redirects) -> Self {
+        match redirects {
+            Redirects::Encrypted => Self::custom(|attempt| {
+                let previous = attempt.previous().last();
+                if previous.is_some_and(|url| loses_encryption(url, attempt.url())) {
+                    attempt.stop()
+                } else {
+                    Self::default().redirect(attempt)
+                }
+            }),
+            Redirects::None => Self::none(),
+        }
+    }
+}
+
+pub(crate) fn loses_encryption(from: &Url, to: &Url) -> bool {
+    from.scheme() == "https" && to.scheme() != "https"
+}
+
+/// Sends the app's own requests to Zulip servers, with the system's
+/// certificates and the proxy that the web views use.
+///
+/// Without the clients, the app must not connect.
+#[derive(Clone, Debug)]
+pub struct ServerClient(Result<Clients, NoClient>);
+
+/// A client always does the same with redirects.
+#[derive(Clone, Debug)]
+struct Clients {
+    encrypted: Client,
+    none: Client,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum NoClient {
+    UnsupportedProxy,
+    NoCertificates,
+}
+
+impl From<NoClient> for ServerError {
+    fn from(reason: NoClient) -> Self {
+        match reason {
+            NoClient::UnsupportedProxy => Self::UnsupportedProxy,
+            NoClient::NoCertificates => Self::NoCertificates,
+        }
+    }
+}
 
 impl ServerClient {
-    /// # Errors
-    ///
-    /// Returns an error if the system's certificates can't be used.
-    pub fn new(user_agent: &str) -> reqwest::Result<Self> {
-        let client = Client::builder()
-            .user_agent(user_agent)
-            .timeout(TIMEOUT)
-            .build()?;
-        Ok(Self(client))
+    /// `proxy` is `None` if the app can't use the user's proxy.
+    #[must_use]
+    pub fn new(user_agent: &str, proxy: Option<&Proxy>) -> Self {
+        let Some(proxy) = proxy.and_then(ClientProxy::new) else {
+            return Self(Err(NoClient::UnsupportedProxy));
+        };
+        let build = |redirects: Redirects| {
+            let client = Client::builder()
+                .user_agent(user_agent)
+                .timeout(TIMEOUT)
+                .redirect(redirects.into());
+            proxy.apply(client).build()
+        };
+        let build_all = || {
+            Ok(Clients {
+                encrypted: build(Redirects::Encrypted)?,
+                none: build(Redirects::None)?,
+            })
+        };
+        Self(build_all().map_err(|error: reqwest::Error| {
+            // This happens on a small Linux system without `ca-certificates`.
+            log::error!("Could not load the certificates of the system: {error:?}");
+            NoClient::NoCertificates
+        }))
+    }
+
+    fn client(&self, redirects: Redirects) -> Result<&Client, ServerError> {
+        let clients = self.0.as_ref().map_err(|reason| *reason)?;
+        Ok(match redirects {
+            Redirects::Encrypted => &clients.encrypted,
+            Redirects::None => &clients.none,
+        })
     }
 
     /// Asks for `GET /api/v1/server_settings`, which needs no login.
@@ -117,12 +252,20 @@ impl ServerClient {
     ///
     /// Returns an error if there is no Zulip organization at this address, or
     /// it can't be reached.
-    pub async fn fetch_info(&self, url: &ServerUrl) -> Result<ServerInfo, ServerError> {
+    pub async fn fetch_info(
+        &self,
+        url: &ServerUrl,
+        redirects: Redirects,
+    ) -> Result<ServerInfo, ServerError> {
+        let client = self.client(redirects)?;
         let mut url = url.as_url().clone();
         url.set_path("/api/v1/server_settings");
-        let response = self.0.get(url).send().await?;
+        let response = client.get(url).send().await?;
         if response.status().is_server_error() {
             return Err(ServerError::Failing(response.status()));
+        }
+        if response.status().is_redirection() {
+            return Err(ServerError::RefusedRedirect);
         }
         Ok(ServerInfo::from_json(&read_body(response).await?)?)
     }
@@ -180,7 +323,8 @@ mod tests {
     }
 
     /// Answers one request, and returns that request.
-    fn serve(status: &'static str, body: String) -> (ServerUrl, JoinHandle<String>) {
+    fn serve(status: &str, body: String) -> (ServerUrl, JoinHandle<String>) {
+        let status = status.to_owned();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap())
             .parse()
@@ -202,15 +346,23 @@ mod tests {
     }
 
     fn fetch(url: &ServerUrl) -> Result<ServerInfo, ServerError> {
+        fetch_through(&Proxy::Direct, url)
+    }
+
+    fn client(proxy: &Proxy) -> ServerClient {
+        ServerClient::new("ZulipElectron/5.14.3", Some(proxy))
+    }
+
+    fn wait_for<T>(answer: impl Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap()
-            .block_on(
-                ServerClient::new("ZulipElectron/5.14.3")
-                    .unwrap()
-                    .fetch_info(url),
-            )
+            .block_on(answer)
+    }
+
+    fn fetch_through(proxy: &Proxy, url: &ServerUrl) -> Result<ServerInfo, ServerError> {
+        wait_for(client(proxy).fetch_info(url, Redirects::Encrypted))
     }
 
     const INFO: &str = r#"{
@@ -233,6 +385,98 @@ mod tests {
         assert!(
             request.contains("\r\nuser-agent: zulipelectron/5.14.3\r\n"),
             "{request}"
+        );
+    }
+
+    #[test]
+    fn the_caller_chooses_which_redirects_to_follow() {
+        for (redirects, is_followed) in [(Redirects::Encrypted, true), (Redirects::None, false)] {
+            let (new_url, _) = serve("200 OK", INFO.to_owned());
+            let (url, _) = serve(&format!("302 Found\r\nLocation: {new_url}"), String::new());
+
+            let info = wait_for(client(&Proxy::Direct).fetch_info(&url, redirects));
+
+            assert_eq!(info.is_ok(), is_followed, "{redirects:?}");
+        }
+    }
+
+    #[test]
+    fn an_organization_still_opens_after_a_refused_redirect() {
+        let (url, _) = serve("302 Found\r\nLocation: http://b.test", String::new());
+
+        let error = wait_for(client(&Proxy::Direct).fetch_info(&url, Redirects::None)).unwrap_err();
+
+        assert!(matches!(error, ServerError::RefusedRedirect), "{error}");
+        assert_eq!(error.connection_problem(), None);
+    }
+
+    #[test]
+    fn only_a_step_from_https_to_http_loses_encryption() {
+        let [http, https] = ["http://a.test", "https://a.test"].map(|url| url.parse().unwrap());
+
+        assert!(loses_encryption(&https, &http));
+        for (from, to) in [(&http, &http), (&http, &https), (&https, &https)] {
+            assert!(!loses_encryption(from, to), "{from} {to}");
+        }
+    }
+
+    #[test]
+    fn it_asks_the_proxy_server() {
+        let (server, request) = serve("200 OK", INFO.to_owned());
+        let proxy = Proxy::Servers {
+            rules: server.to_string().parse().unwrap(),
+            bypass: ProxyBypass::default(),
+        };
+        let url = "http://zulip.test".parse().unwrap();
+
+        assert!(fetch_through(&proxy, &url).is_ok());
+
+        let request = request.join().unwrap();
+        assert!(
+            request.starts_with("GET http://zulip.test/api/v1/server_settings "),
+            "{request}"
+        );
+    }
+
+    #[test]
+    fn some_addresses_skip_the_proxy_server() {
+        let (url, request) = serve("200 OK", INFO.to_owned());
+        // Nothing answers at this port.
+        let [direct, through_proxy] = ["", "<-loopback>"].map(|bypass| Proxy::Servers {
+            rules: "http://127.0.0.1:1".parse().unwrap(),
+            bypass: bypass.parse().unwrap(),
+        });
+
+        assert!(fetch_through(&through_proxy, &url).is_err());
+        assert!(fetch_through(&direct, &url).is_ok());
+
+        let request = request.join().unwrap();
+        assert!(request.starts_with("GET /api/"), "{request}");
+    }
+
+    #[test]
+    fn it_never_connects_around_a_proxy_that_it_cannot_use() {
+        let url = "http://127.0.0.1:1".parse().unwrap();
+        let pac = Proxy::Pac("https://a.test/proxy.pac".parse().unwrap());
+        for proxy in [pac, Proxy::Missing] {
+            let error = fetch_through(&proxy, &url).unwrap_err();
+            assert!(matches!(error, ServerError::UnsupportedProxy), "{error}");
+            assert!(error.connection_problem().is_none());
+        }
+    }
+
+    #[test]
+    fn a_system_without_certificates_trusts_no_server() {
+        let client = ServerClient(Err(NoClient::NoCertificates));
+        let url = "https://a.test".parse().unwrap();
+
+        let error = wait_for(client.fetch_info(&url, Redirects::Encrypted)).unwrap_err();
+
+        assert_eq!(
+            error.connection_problem(),
+            Some(ConnectionProblem::InvalidCertificate(
+                CertificateProblem::UnknownIssuer
+            ))
         );
     }
 

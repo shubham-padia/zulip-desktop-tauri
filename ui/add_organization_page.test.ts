@@ -266,6 +266,10 @@ test("an error after the user stopped is ignored", async () => {
 });
 
 test.each<[FindOrganizationError, string]>([
+    [
+        "proxy_unsupported",
+        "Zulip can't use your proxy settings, so it didn't connect. Change them in the network settings.",
+    ],
     ["invalid_address", "Enter an address such as your-org.zulipchat.com."],
     [
         {not_found: "https://b.test"},

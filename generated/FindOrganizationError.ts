@@ -5,4 +5,4 @@ import type { ServerUrl } from "./ServerUrl.ts";
  * Why there is nothing to add at an address. The app's own page explains it
  * to the user.
  */
-export type FindOrganizationError = "invalid_address" | { "not_found": ServerUrl } | { "invalid_certificate": ServerUrl };
+export type FindOrganizationError = "invalid_address" | "proxy_unsupported" | { "not_found": ServerUrl } | { "invalid_certificate": ServerUrl };

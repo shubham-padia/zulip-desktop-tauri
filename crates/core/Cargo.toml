@@ -15,7 +15,7 @@ icu_locale = "2.4.1"
 icu_normalizer = "2.4.0"
 icu_plurals = "2.4.0"
 log = "0.4.35"
-reqwest = { version = "0.13.5", default-features = false, features = ["charset", "default-tls", "system-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["charset", "default-tls", "socks", "system-proxy"] }
 rustls = { version = "0.23.49", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

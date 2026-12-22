@@ -152,6 +152,8 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
     };
+    let proxy = state.proxy().ok();
+    app.manage(ServerClient::new(&platform::user_agent(), proxy));
     app.manage(AppState::new(state));
     app.manage(Connections::default());
     #[cfg(not(windows))]
@@ -172,7 +174,6 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());
     app.manage(SavedPlace::load(app.handle(), &folders)?);
-    app.manage(ServerClient::new(&platform::user_agent())?);
     app.manage(DownloadsState::default());
     app.manage(ZoomLevels::load(&folders.config));
     if let Err(error) = downloads::delete_unfinished(app.handle()) {
