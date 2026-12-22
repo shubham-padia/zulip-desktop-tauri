@@ -14,7 +14,7 @@ const SHELL_COMMANDS: &[&str] = &[
 ];
 
 /// The commands that the page of an organization may use.
-const BRIDGE_COMMANDS: &[&str] = &["report_page_event"];
+const BRIDGE_COMMANDS: &[&str] = &["connect_page", "report_page_event"];
 
 const BRIDGE_SCRIPT: &str = "../dist/bridge/bridge.js";
 

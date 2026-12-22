@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-page"
+description = "Enables the connect_page command without any pre-configured scope."
+commands.allow = ["connect_page"]
+
+[[permission]]
+identifier = "deny-connect-page"
+description = "Denies the connect_page command without any pre-configured scope."
+commands.deny = ["connect_page"]

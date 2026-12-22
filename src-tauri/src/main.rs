@@ -7,6 +7,7 @@ mod app_state;
 mod arguments;
 mod bridge;
 mod commands;
+mod idle;
 mod links;
 mod pages;
 mod platform;
@@ -20,7 +21,10 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
 use zulip_desktop_core::{JsonFileError, State};
 
-use crate::{app_state::AppState, arguments::Arguments, links::RecentLinks, pages::PageLayout};
+use crate::{
+    app_state::AppState, arguments::Arguments, bridge::PageConnections, links::RecentLinks,
+    pages::PageLayout,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     // `env::args` panics if an argument isn't valid Unicode.
@@ -47,6 +51,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            bridge::connect_page,
             bridge::report_page_event,
             commands::activate_organization,
             commands::change_setting,
@@ -76,9 +81,11 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     };
     app.manage(AppState::new(state));
     app.manage(RecentLinks::default());
+    app.manage(PageConnections::default());
     app.manage(PageLayout::default());
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
+    idle::watch(app.handle());
     Ok(())
 }
 
