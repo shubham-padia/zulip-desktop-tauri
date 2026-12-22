@@ -246,6 +246,20 @@ mod tests {
     }
 
     #[test]
+    fn a_manual_proxy_without_an_address_is_no_proxy() {
+        for fields in [
+            json!({"useManualProxy": true}),
+            json!({"useManualProxy": true, "proxyPAC": "", "proxyRules": " "}),
+        ] {
+            let config = EnterpriseConfig::from_json(&fields);
+
+            assert!(!config.is_unusable, "{fields}");
+            let effective = config.apply(Settings::default());
+            assert_eq!(effective.settings.proxy(), Settings::default().proxy());
+        }
+    }
+
+    #[test]
     fn servers_that_are_not_used_do_not_have_to_be_valid() {
         let without_proxy = Settings::default().proxy();
         for (switch, is_on, expected) in [
