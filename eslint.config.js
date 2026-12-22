@@ -166,6 +166,12 @@ export default defineConfig(
         },
     },
     {
+        files: ["ui/**"],
+        languageOptions: {
+            globals: globals.browser,
+        },
+    },
+    {
         files: ["**/*.js"],
         extends: [tseslintConfigs.disableTypeChecked],
         languageOptions: {

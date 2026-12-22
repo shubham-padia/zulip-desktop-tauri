@@ -1,0 +1,26 @@
+// The commands of src-tauri/src/commands.rs.
+
+import {Channel, invoke} from "@tauri-apps/api/core";
+
+import type {OrganizationId} from "../generated/OrganizationId.ts";
+import type {Settings} from "../generated/Settings.ts";
+import type {Snapshot} from "../generated/Snapshot.ts";
+
+// Every command that can fail rejects with this.
+
+export async function subscribe(on_snapshot: (snapshot: Snapshot) => void): Promise<void> {
+    await invoke("subscribe", {channel: new Channel(on_snapshot)});
+}
+
+export async function activate_organization(organization_id: OrganizationId): Promise<void> {
+    await invoke("activate_organization", {organizationId: organization_id});
+}
+
+export async function change_setting<Name extends keyof Settings>(
+    name: Name,
+    value: Settings[Name],
+): Promise<void> {
+    await invoke("change_setting", {name, value});
+}
+
+export type {StateError} from "../generated/StateError.ts";

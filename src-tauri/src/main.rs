@@ -3,25 +3,31 @@
 // Without this, Windows opens a console beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_state;
 mod arguments;
+mod commands;
 mod shell;
 
 use std::{env, error::Error};
 
 use log::LevelFilter;
-use tauri::plugin::TauriPlugin;
+use tauri::{App, AppHandle, Manager, plugin::TauriPlugin};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
+use zulip_desktop_core::{JsonFileError, State};
 
-use crate::arguments::Arguments;
+use crate::{app_state::AppState, arguments::Arguments};
 
 fn main() -> Result<(), Box<dyn Error>> {
     // `env::args` panics if an argument isn't valid Unicode.
     let arguments = env::args_os().map(|argument| argument.to_string_lossy().into_owned());
     let arguments = Arguments::parse(arguments)?;
-    let is_hidden = arguments.is_hidden;
     let mut context = tauri::generate_context!();
     let config = context.config_mut();
     config.identifier = arguments.identifier(&config.identifier);
+
+    #[cfg(target_os = "macos")]
+    let is_hidden = arguments.is_hidden;
 
     let builder = tauri::Builder::default()
         // This has to come first, so that a second copy stops before it does
@@ -32,14 +38,42 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }))
         .plugin(log_plugin())
-        .setup(move |app| {
-            shell::open(app, !is_hidden)?;
-            Ok(())
-        });
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::activate_organization,
+            commands::change_setting,
+            commands::subscribe,
+        ])
+        .setup(move |app| set_up(app, &arguments));
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(!is_hidden);
     builder.run(context)?;
     Ok(())
+}
+
+fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
+    let folders = app_state::folders(app, arguments.profile.is_some())?;
+    let state = match State::load(&folders) {
+        Ok(state) => state,
+        Err(error) => {
+            stop(app.handle(), &error);
+            return Ok(());
+        }
+    };
+    app.manage(AppState::new(state));
+    shell::open(app, !arguments.is_hidden)?;
+    Ok(())
+}
+
+/// Tells the user why the app can't start. Going on could replace files that
+/// can still be repaired.
+fn stop(app: &AppHandle, error: &JsonFileError) {
+    log::error!("{error}");
+    let app_to_exit = app.clone();
+    app.dialog()
+        .message(format!("Zulip can't start: {error}."))
+        .kind(MessageDialogKind::Error)
+        .show(move |_| app_to_exit.exit(1));
 }
 
 fn log_plugin() -> TauriPlugin<tauri::Wry> {
