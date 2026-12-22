@@ -34,6 +34,17 @@ export async function focus_page(): Promise<void> {
     await invoke("focus_page");
 }
 
+// Moves it down the list, or up if the number is negative.
+export async function move_organization(
+    organization_id: OrganizationId,
+    step_count: number,
+): Promise<void> {
+    await invoke("move_organization", {
+        organizationId: organization_id,
+        stepCount: step_count,
+    });
+}
+
 // This asks the user first, so the organization can still be there afterwards.
 export async function disconnect_organization(organization_id: OrganizationId): Promise<void> {
     await invoke("disconnect_organization", {organizationId: organization_id});

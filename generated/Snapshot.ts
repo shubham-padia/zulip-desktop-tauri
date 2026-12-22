@@ -10,7 +10,11 @@ import type { View } from "./View.ts";
 /**
  * What the app's own page needs in order to draw itself.
  */
-export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, settings: EffectiveSettings, app_version: string, updated_by_package_manager: boolean, update: UpdateStatus, 
+export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, 
+/**
+ * The one that the user moved last, for a screen reader to say where it is.
+ */
+moved_organization_id: OrganizationId | null, settings: EffectiveSettings, app_version: string, updated_by_package_manager: boolean, update: UpdateStatus, 
 /**
  * What the app can't do with the proxy in `settings`.
  */

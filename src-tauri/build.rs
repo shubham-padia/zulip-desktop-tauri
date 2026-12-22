@@ -25,6 +25,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "is_custom_css_file_missing",
     "list_languages",
     "list_spelling_languages",
+    "move_organization",
     "open_organization_menu",
     "open_organization_settings",
     "place_page",
