@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+  # Builds everything, to try it, but publishes nothing.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build for ${{ matrix.target }}
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            architecture: aarch64
+            os: macos-latest
+          - target: x86_64-apple-darwin
+            architecture: x64
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            architecture: x64
+            os: windows-latest
+          # The app needs at least the glibc of the system that builds it, so
+          # use the oldest one that has WebKitGTK 4.1.
+          - target: x86_64-unknown-linux-gnu
+            architecture: amd64
+            os: ubuntu-latest
+            container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+          - target: aarch64-unknown-linux-gnu
+            architecture: aarch64
+            os: ubuntu-24.04-arm
+            container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Install what Tauri needs
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            build-essential ca-certificates curl desktop-file-utils file git \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev xdg-utils
+          declare -A checksums=(
+            [aarch64]=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+            [x86_64]=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+          )
+          architecture="$(uname -m)"
+          curl --proto '=https' --tlsv1.2 --silent --show-error --fail --remote-name \
+            "https://static.rust-lang.org/rustup/archive/1.29.4/$architecture-unknown-linux-gnu/rustup-init"
+          echo "${checksums[$architecture]}  rustup-init" | sha256sum --check
+          chmod +x rustup-init
+          ./rustup-init -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # Someone who poisons a cache must not reach a release.
+          package-manager-cache: false
+      - name: Check the tag
+        if: github.event_name == 'push'
+        env:
+          PUBLIC_KEY: ${{ vars.UPDATER_PUBLIC_KEY }}
+        run: |
+          node tools/release.ts check "$GITHUB_REF_NAME"
+          if [ -z "$PUBLIC_KEY" ]; then
+            echo "::error::Without UPDATER_PUBLIC_KEY, the release could not update itself."
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - name: Install Rust
+        env:
+          TARGET: ${{ matrix.target }}
+        run: rustup toolchain install && rustup target add "$TARGET"
+      - name: Build
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          PUBLIC_KEY: ${{ vars.UPDATER_PUBLIC_KEY }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          node tools/release.ts configure "$GITHUB_REPOSITORY" "$PUBLIC_KEY" release.json
+          # A build runs code from every dependency, so it must not see the real
+          # key. Tauri needs one to make the files for the updater. The job
+          # "sign" makes the signatures that count.
+          pnpm tauri signer generate --ci --password "" --write-keys unused.key
+          TAURI_SIGNING_PRIVATE_KEY="$(cat unused.key)"
+          export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          pnpm tauri build --ci --target "$TARGET" --config release.json -- --locked
+      # Without this, macOS would refuse to open the app.
+      - name: Check that the app is signed and notarized
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          codesign --verify --strict --test-requirement="=notarized" --verbose \
+            "target/$TARGET/release/bundle/macos/"*.app
+      - name: Collect the files of the release
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+          TARGET: ${{ matrix.target }}
+        run: node tools/release.ts collect "target/$TARGET/release/bundle" "$ARCHITECTURE" release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: release/
+          if-no-files-found: error
+
+  sign:
+    name: Sign the updates
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    # Holds the key that signs updates. No other job can read it.
+    environment: release
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Only Tauri's own program runs in this job.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - name: Sign the updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_PRIVATE_KEY_PASSWORD }}
+        run: node tools/release.ts sign release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures
+          path: release/*.sig
+          if-no-files-found: error
+
+  draft:
+    name: Draft the release
+    if: github.event_name == 'push'
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - run: node tools/release.ts write-manifest release "$GITHUB_REPOSITORY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A version such as 1.2.0-1 is a beta.
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "$GITHUB_REF_NAME" --generate-notes "${options[@]}" release/*
