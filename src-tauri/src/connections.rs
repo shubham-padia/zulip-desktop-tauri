@@ -54,7 +54,6 @@ pub(crate) fn check(app: &AppHandle, organization_id: OrganizationId) {
 }
 
 /// Shows a problem of the page itself, and loads it again after a while.
-#[cfg(not(windows))]
 pub(crate) fn check_later(
     app: &AppHandle,
     organization_id: OrganizationId,
@@ -131,7 +130,7 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
         };
         let Some(problem) = problem else {
             if update_page(&app, organization_id, PageState::server_answered) == Some(true) {
-                pages::load(&app, organization_id);
+                pages::load_after_problem(&app, organization_id);
             }
             if let Some(url) = canonical_url {
                 follow(&app, organization_id, &url).await;

@@ -7,9 +7,13 @@ use tauri::{
     AppHandle, LogicalPosition, Manager, Size, Url, Webview, WebviewUrl, Window, Wry,
     webview::WebviewBuilder,
 };
+#[cfg(target_os = "linux")]
+use zulip_desktop_core::ConnectionProblem;
 use zulip_desktop_core::Proxy;
 
 use crate::app_state::AppState;
+#[cfg(target_os = "linux")]
+use crate::pages;
 
 /// The proxy that the app started with, or `None` if it must not connect.
 fn current(app: &AppHandle) -> Option<Proxy> {
@@ -115,8 +119,9 @@ fn configure(webview: &Webview, url: Option<Url>) -> tauri::Result<()> {
         let Some(url) = url else { return };
         if has_proxy {
             webview.load_uri(url.as_str());
-        } else if let Err(error) = page.close() {
-            log::error!("Could not close a page without its proxy: {error}");
+        } else if let Some(organization_id) = pages::organization_id(page.label()) {
+            let problem = ConnectionProblem::ProxyUnsupported;
+            pages::opening_failed(page.app_handle(), organization_id, problem);
         }
     })
 }

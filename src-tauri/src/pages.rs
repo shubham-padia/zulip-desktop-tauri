@@ -25,8 +25,8 @@ use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
 use zulip_desktop_core::{
-    Connection, Organization, OrganizationId, PageContent, PageState, ServerInfo, ServerUrl, State,
-    StateError,
+    Connection, ConnectionProblem, Organization, OrganizationId, PageContent, PageState,
+    ServerInfo, ServerUrl, State, StateError,
 };
 
 #[cfg(target_os = "linux")]
@@ -45,6 +45,9 @@ use crate::{
     platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
 };
+
+/// How long to wait before the app tries again to open a page.
+const OPENING_INTERVAL: Duration = Duration::from_mins(1);
 
 /// The space that the shell needs on each side of the page, in CSS pixels.
 ///
@@ -157,8 +160,11 @@ fn open_next(app: &AppHandle, organization_id: OrganizationId) {
     let Some(organization) = organization else {
         return;
     };
+    // This comes first, because `opening_failed` replaces it.
+    connections::check(app, organization_id);
     if let Err(error) = add_webview(app, &organization) {
         log::error!("Could not open the page of organization {organization_id}: {error}");
+        opening_failed(app, organization_id, ConnectionProblem::Crashed);
     }
     // The user can remove an organization while its page opens.
     let is_removed = app
@@ -169,7 +175,21 @@ fn open_next(app: &AppHandle, organization_id: OrganizationId) {
     }
     // The page can be ready before `add_webview` hides it.
     lay_out(app);
-    connections::check(app, organization_id);
+}
+
+/// Shows why an organization has no page, and tries to open it again later.
+pub(crate) fn opening_failed(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    problem: ConnectionProblem,
+) {
+    // A web view that isn't ready could go around the user's proxy.
+    if let Some(webview) = app.get_webview(&label(organization_id))
+        && let Err(error) = webview.close()
+    {
+        log::error!("Could not close a page that isn't ready: {error}");
+    }
+    connections::check_later(app, organization_id, problem, OPENING_INTERVAL);
 }
 
 /// What the page of an organization shows. A page that still loads can already
@@ -260,8 +280,18 @@ fn save_draft(app: &AppHandle, organization_id: OrganizationId) {
     }
 }
 
-/// Loads the web app again after a problem.
-pub(crate) fn load(app: &AppHandle, organization_id: OrganizationId) {
+/// Loads the web app once its server works. There is no web view yet if the
+/// problem was that it didn't open.
+pub(crate) fn load_after_problem(app: &AppHandle, organization_id: OrganizationId) {
+    if app.get_webview(&label(organization_id)).is_some() {
+        load(app, organization_id);
+    } else {
+        open(app, organization_id);
+    }
+}
+
+/// Loads the web app again.
+fn load(app: &AppHandle, organization_id: OrganizationId) {
     let url = app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
         Some(organization.url.as_url().clone())
