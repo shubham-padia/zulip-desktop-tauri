@@ -15,6 +15,19 @@ html {
     background: none;
 }
 
+.button[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.app .button[aria-disabled="true"]:hover {
+    background: var(--p-quiet);
+}
+
+.app .button.is-primary[aria-disabled="true"]:hover {
+    background: var(--p-accent);
+}
+
 /* With large text in a low window, the whole rail scrolls instead of leaving no
    space for the organizations. */
 .rail {
@@ -28,4 +41,34 @@ html {
 
 .org-list:has(.org) {
     min-height: min(var(--org-height), 100%);
+}
+
+.slow-loading {
+    /* "Loading" stays in the middle of the page. */
+    height: 0;
+    text-align: center;
+
+    & p {
+        margin-bottom: 12px;
+    }
+}
+
+.page.is-loading .button {
+    color: var(--p-ink);
+}
+
+/* An organization that loads quickly doesn't flash this page. */
+.page.is-loading {
+    animation: show-loading-page 0s 300ms backwards;
+}
+
+@keyframes show-loading-page {
+    from {
+        color: transparent;
+    }
+}
+
+/* A name can be one long word. */
+.page.is-loading p {
+    overflow-wrap: anywhere;
 }

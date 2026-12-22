@@ -1,5 +1,6 @@
 // What to say about the connection of an organization.
 
+import type {CertificateProblem} from "../generated/CertificateProblem.ts";
 import type {Connection} from "../generated/Connection.ts";
 import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
 
@@ -40,4 +41,18 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
                 title: $t({defaultMessage: "Certificate problem"}),
             };
     }
+}
+
+export function certificate_reason(problem: CertificateProblem): string | null {
+    const reasons: Record<CertificateProblem, string | null> = {
+        expired: $t({defaultMessage: "The certificate has expired."}),
+        not_yet_valid: $t({defaultMessage: "The certificate isn't valid yet."}),
+        wrong_address: $t({defaultMessage: "The certificate is for another address."}),
+        unknown_issuer: $t({
+            defaultMessage: "The certificate doesn't come from a trusted authority.",
+        }),
+        revoked: $t({defaultMessage: "The certificate has been revoked."}),
+        other: null,
+    };
+    return reasons[problem];
 }
