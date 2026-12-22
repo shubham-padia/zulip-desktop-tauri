@@ -94,7 +94,7 @@ pnpm tauri dev -- -- --profile=test      # run the app with its own data
 tools/check                              # every check; see the top of the file
 cargo test -p zulip-desktop-core links   # the Rust tests that match a name
 pnpm test run ui/shell.test.ts           # one file of TypeScript tests
-pnpm format; pnpm lint:eslint --fix; cargo fmt   # fix style
+pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 
 You need [uv](https://docs.astral.sh/uv/), Node.js, pnpm, Rust, and
