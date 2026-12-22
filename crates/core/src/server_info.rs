@@ -51,7 +51,7 @@ impl ServerInfo {
     #[must_use]
     pub fn not_yet_known(url: ServerUrl) -> Self {
         Self {
-            name: url.as_url().host_str().unwrap_or_default().to_owned(),
+            name: read_name("", &url),
             url,
             icon_url: None,
             zulip_version: None,
@@ -80,18 +80,59 @@ impl ServerInfo {
         };
         let icon_url = response.realm_icon.and_then(|icon| url.icon_url(&icon));
         Ok(Self {
+            name: read_name(&name, &url),
             url,
-            name: shorten(&name),
             icon_url,
-            zulip_version: response.zulip_version.as_deref().map(shorten),
+            zulip_version: response.zulip_version.as_deref().and_then(read_text),
             zulip_feature_level: response.zulip_feature_level,
         })
     }
 }
 
-/// Cuts a text that a server chose.
-pub(crate) fn shorten(text: &str) -> String {
-    text.chars().take(LONGEST_TEXT).collect()
+/// Reads the name of an organization from a server or an import. Without one,
+/// the organization gets the name of its server.
+pub(crate) fn read_name(name: &str, url: &ServerUrl) -> String {
+    read_text(name).unwrap_or_else(|| url.as_url().host_str().unwrap_or_default().to_owned())
+}
+
+/// Makes a text that a server or an import gives safe to show on one line, or returns `None`
+/// if there is nothing to see in it.
+pub(crate) fn read_text(text: &str) -> Option<String> {
+    let text = text.replace(changes_other_text, "");
+    let text: String = text.trim().chars().take(LONGEST_TEXT).collect();
+    (!text.chars().all(is_invisible)).then_some(text)
+}
+
+/// Whether a character can move or reverse the text after it.
+fn changes_other_text(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
+/// Whether a character shows nothing by itself. Some have a use between others,
+/// such as in Persian words and in emoji, so names keep them.
+fn is_invisible(character: char) -> bool {
+    character.is_whitespace()
+        || matches!(
+            character,
+            '\u{ad}'
+                | '\u{34f}'
+                | '\u{61c}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
 }
 
 #[cfg(test)]
@@ -175,6 +216,52 @@ mod tests {
             .unwrap();
 
             assert_eq!(info.icon_url, None, "{icon:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_can_be_shown_in_a_sentence() {
+        for (name, expected) in [
+            ("  Zulip\n", "Zulip"),
+            ("\u{202e}pilu\u{2069}Z", "piluZ"),
+            ("زوليب", "زوليب"),
+            ("", "zulip.example.com"),
+            (" \u{202e} ", "zulip.example.com"),
+            ("Zulip\u{2028}Two\u{2029}", "ZulipTwo"),
+            ("\u{200b}", "zulip.example.com"),
+            ("\u{3164} \u{feff}", "zulip.example.com"),
+            // Persian needs an invisible character in this word, and the emoji
+            // consists of three that it joins.
+            ("می\u{200c}خواهم", "می\u{200c}خواهم"),
+            ("👩\u{200d}👩\u{200d}👧", "👩\u{200d}👩\u{200d}👧"),
+        ] {
+            let info = read(&json!({
+                "authentication_methods": {},
+                "realm_name": name,
+                "realm_url": "https://zulip.example.com",
+            }))
+            .unwrap();
+
+            assert_eq!(info.name, expected, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_version_can_be_shown_in_a_sentence() {
+        for (version, expected) in [
+            ("3.4\u{202e}\n", Some("3.4")),
+            ("\u{200b}", None),
+            ("", None),
+        ] {
+            let info = read(&json!({
+                "authentication_methods": {},
+                "realm_name": "Zulip",
+                "realm_url": "https://zulip.example.com",
+                "zulip_version": version,
+            }))
+            .unwrap();
+
+            assert_eq!(info.zulip_version.as_deref(), expected, "{version:?}");
         }
     }
 
