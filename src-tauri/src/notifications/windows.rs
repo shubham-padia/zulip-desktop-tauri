@@ -1,12 +1,13 @@
 use tauri::{AppHandle, async_runtime};
-use tauri_winrt_notification::{Toast, ToastDismissalReason};
+use tauri_winrt_notification::{Sound, Toast, ToastDismissalReason};
 use tokio::sync::mpsc;
 
-use super::{NativeResult, Notification, Outcome};
+use super::{Appearance, NativeResult, Notification, Outcome};
 
 pub(super) async fn show(
     app: &AppHandle,
     notification: Notification,
+    appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
     let (clicked, mut outcomes) = mpsc::unbounded_channel();
@@ -17,7 +18,7 @@ pub(super) async fn show(
         Toast::new(&app_id)
             .title(&notification.title)
             .text1(&notification.body)
-            .sound(None)
+            .sound(appearance.has_sound.then_some(Sound::Default))
             .on_activated(move |_| {
                 let _ = clicked.send(Outcome::Clicked);
                 Ok(())

@@ -1,11 +1,12 @@
 use notify_rust::{Hint, Notification as NativeNotification, NotificationResponse};
 use tauri::{AppHandle, async_runtime};
 
-use super::{NativeResult, Notification, Outcome};
+use super::{Appearance, NativeResult, Notification, Outcome};
 
 pub(super) async fn show(
     app: &AppHandle,
     notification: Notification,
+    appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
     let capabilities = async_runtime::spawn_blocking(notify_rust::get_capabilities).await??;
@@ -16,6 +17,12 @@ pub(super) async fn show(
     } else {
         notification.body
     };
+    let sound = if appearance.has_sound {
+        // The name is from the freedesktop.org sound theme.
+        Hint::SoundName("complete-download".to_owned())
+    } else {
+        Hint::SuppressSound(true)
+    };
     let handle = NativeNotification::new()
         .appname(&app.package_info().name)
         .summary(&notification.title)
@@ -23,7 +30,7 @@ pub(super) async fn show(
         // The action of a click on the notification itself.
         .action("default", "")
         .hint(Hint::DesktopEntry(app.config().identifier.clone()))
-        .hint(Hint::SuppressSound(true))
+        .hint(sound)
         .show_async()
         .await?;
 

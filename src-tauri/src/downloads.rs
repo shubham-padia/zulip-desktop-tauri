@@ -26,7 +26,7 @@ use crate::{
     app_state::{self, AppState, lock},
     dialogs,
     i18n::{tr, tr_with},
-    notifications::{self, Notification, Outcome},
+    notifications::{self, Notification, Outcome, Topic},
     pages::PageLayout,
     unsaved,
 };
@@ -194,6 +194,7 @@ fn report_failure(app: &AppHandle, organization_id: OrganizationId, file_name: &
         title: tr("Download failed"),
         // The user reads this as the name of the file, as they do in a folder.
         body: safe_file_name(file_name),
+        topic: Topic::Download,
     };
     let app = app.clone();
     async_runtime::spawn(async move {
@@ -424,6 +425,7 @@ async fn notify(app: &AppHandle, file: PathBuf) {
             "Click to show {file_name} in its folder.",
             &[("file_name", &file_name(&file))],
         ),
+        topic: Topic::Download,
     };
     let outcome = notifications::show(app, notification, future::pending()).await;
     if outcome == Outcome::Clicked

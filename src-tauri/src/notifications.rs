@@ -17,7 +17,7 @@ use tauri::{AppHandle, Manager, async_runtime};
 use tokio::sync::oneshot;
 #[cfg(windows)]
 use windows as native;
-use zulip_desktop_core::OrganizationId;
+use zulip_desktop_core::{OrganizationId, Settings};
 
 use crate::{
     app_state::{self, AppState, lock},
@@ -29,6 +29,35 @@ use crate::{
 pub(crate) struct Notification {
     pub(crate) title: String,
     pub(crate) body: String,
+    pub(crate) topic: Topic,
+}
+
+/// What a notification is about.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Topic {
+    /// The web app plays its own sound for a message, so the system must not add
+    /// one.
+    Message,
+    /// The user asked for the file, so they always hear of it.
+    Download,
+}
+
+impl Topic {
+    /// How to show the notification, or `None` if the user doesn't want it.
+    const fn appearance(self, settings: &Settings) -> Option<Appearance> {
+        match self {
+            Self::Message if !settings.may_notify() => None,
+            Self::Message => Some(Appearance { has_sound: false }),
+            Self::Download => Some(Appearance {
+                has_sound: !settings.is_muted(),
+            }),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Appearance {
+    has_sound: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,22 +68,20 @@ pub(crate) enum Outcome {
 
 type NativeResult = Result<Outcome, Box<dyn Error + Send + Sync>>;
 
-/// Shows a notification, unless the user turned them off, and waits for its
-/// end. Closes it when `closed` is done.
-///
-/// It never makes a sound. The web app plays its own.
+/// Shows a notification, unless the user doesn't want it, and waits for its end.
+/// Closes it when `closed` is done.
 pub(crate) async fn show(
     app: &AppHandle,
     notification: Notification,
     closed: impl Future<Output = ()> + Send,
 ) -> Outcome {
-    let may_notify = app
+    let appearance = app
         .state::<AppState>()
-        .read(|state| state.settings().settings.may_notify());
-    if !may_notify {
+        .read(|state| notification.topic.appearance(&state.settings().settings));
+    let Some(appearance) = appearance else {
         return Outcome::Closed;
-    }
-    native::show(app, notification, closed)
+    };
+    native::show(app, notification, appearance, closed)
         .await
         .unwrap_or_else(|error| {
             log::warn!("Could not show a notification: {error}");
@@ -192,6 +219,35 @@ mod tests {
     use oneshot::error::TryRecvError;
 
     use super::*;
+
+    #[test]
+    fn a_download_is_always_announced() {
+        let sound = |topic: Topic, settings: Settings| {
+            topic
+                .appearance(&settings)
+                .map(|appearance| appearance.has_sound)
+        };
+        let hidden = || Settings {
+            show_notifications: false,
+            ..Settings::default()
+        };
+        let muted = || Settings {
+            mute_sounds: true,
+            ..Settings::default()
+        };
+        let undisturbed = || Settings {
+            do_not_disturb: true,
+            ..Settings::default()
+        };
+
+        assert_eq!(sound(Topic::Message, Settings::default()), Some(false));
+        assert_eq!(sound(Topic::Message, hidden()), None);
+        assert_eq!(sound(Topic::Message, undisturbed()), None);
+
+        assert_eq!(sound(Topic::Download, hidden()), Some(true));
+        assert_eq!(sound(Topic::Download, muted()), Some(false));
+        assert_eq!(sound(Topic::Download, undisturbed()), Some(false));
+    }
 
     fn is_closed(closed: &mut oneshot::Receiver<()>) -> bool {
         closed.try_recv() == Err(TryRecvError::Closed)
