@@ -2,12 +2,14 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
+use ts_rs::TS;
 
 /// Defines the settings once: each one's name, type and default.
 macro_rules! settings {
     ($($(#[$attribute:meta])* $name:ident: $type:ty = $default:expr,)*) => {
         /// What the user chose in the app's settings.
-        #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+        #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, TS)]
+        #[ts(export)]
         pub struct Settings {
             $($(#[$attribute])* pub $name: $type,)*
         }

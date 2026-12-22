@@ -1,5 +1,6 @@
 # Generated files
 /pnpm-lock.yaml
+/generated/
 /target/
 /src-tauri/gen/
 
