@@ -47,7 +47,7 @@ use crate::{
     app_state::AppState,
     arguments::Arguments,
     badge::Badge,
-    bridge::{PageConnections, WaitingReports},
+    bridge::{LastShortcut, PageConnections, WaitingReports},
     clipboard::AppClipboard,
     connections::Connections,
     downloads::DownloadsState,
@@ -163,6 +163,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
+    app.manage(LastShortcut::default());
     app.manage(AppClipboard::default());
     app.manage(AppMenu::default());
     app.manage(PageLayout::default());
