@@ -25,7 +25,7 @@ use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
 use zulip_desktop_core::{
-    Connection, Organization, OrganizationId, PageContent, State, StateError,
+    Connection, Organization, OrganizationId, PageContent, PageState, State, StateError,
 };
 
 #[cfg(target_os = "linux")]
@@ -132,6 +132,16 @@ pub(crate) fn open(app: &AppHandle, organization_id: OrganizationId) {
         log::error!("Could not open the page of organization {organization_id}: {error}");
     }
     connections::check(app, organization_id);
+}
+
+/// What the page of an organization shows. A page that still loads can already
+/// do something, before `PageState` knows this.
+pub(crate) fn content(app: &AppHandle, organization_id: OrganizationId) -> Option<PageContent> {
+    let url = app.get_webview(&label(organization_id))?.url().ok()?;
+    app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id)?;
+        Some(PageContent::at(&organization.url, &url))
+    })
 }
 
 /// Reloads the page of an organization. The user sees the old one until then.
@@ -308,11 +318,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
             match payload.event() {
                 PageLoadEvent::Started => {
                     app.state::<Logins>().stop(organization_id);
-                    connections::update_page(app, organization_id, |page| {
-                        page.is_loading = true;
-                        // The new page reports this if it is the web app.
-                        page.can_go_back = false;
-                    });
+                    connections::update_page(app, organization_id, PageState::loading_started);
                 }
                 PageLoadEvent::Finished => {
                     let content = PageContent::at(&organization_url, payload.url());
@@ -521,6 +527,12 @@ fn try_focus(app: &AppHandle) -> tauri::Result<()> {
     let webview = shown
         .and_then(|organization_id| app.get_webview(&label(organization_id)))
         .or_else(|| app.get_webview(shell::WEBVIEW_LABEL));
+    if let Some(organization_id) = webview
+        .as_ref()
+        .and_then(|webview| organization_id(webview.label()))
+    {
+        links::follow_waiting(app, organization_id);
+    }
     webview.map_or(Ok(()), |webview| webview.set_focus())
 }
 
