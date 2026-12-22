@@ -166,7 +166,7 @@ export default defineConfig(
         },
     },
     {
-        files: ["ui/**"],
+        files: ["bridge/**", "ui/**"],
         languageOptions: {
             globals: globals.browser,
         },

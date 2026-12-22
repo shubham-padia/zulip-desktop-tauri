@@ -16,7 +16,7 @@ use zulip_desktop_core::{Organization, OrganizationId, State};
 
 use crate::{
     app_state::{AppState, lock},
-    links, platform, shell,
+    bridge, links, platform, shell,
 };
 
 /// The space that the shell needs on each side of the page, in CSS pixels.
@@ -74,8 +74,10 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     };
     let organization_id = organization.organization_id;
     let app_for_links = app.clone();
+    let label = label(organization_id);
+    app.add_capability(bridge::capability(&label, organization))?;
     let builder = WebviewBuilder::<Wry>::new(
-        label(organization_id),
+        label,
         WebviewUrl::External(organization.url.as_url().clone()),
     )
     .user_agent(&platform::user_agent())
@@ -85,6 +87,7 @@ fn open(app: &AppHandle, organization: &Organization) -> tauri::Result<()> {
     .background_throttling(BackgroundThrottlingPolicy::Disabled)
     // This handler would keep files from reaching the page's own upload box.
     .disable_drag_drop_handler()
+    .initialization_script(bridge::script(organization))
     .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
     .on_new_window({
         let app = app.clone();
@@ -128,7 +131,7 @@ fn answer_permission_request(is_at_home: bool, permission: PermissionKind) -> Pe
 
 /// Whether the web view of an organization is at the organization's address,
 /// and not at that of another site that it logs in through.
-fn is_at_home(app: &AppHandle, organization_id: OrganizationId) -> bool {
+pub(crate) fn is_at_home(app: &AppHandle, organization_id: OrganizationId) -> bool {
     let Some(webview) = app.get_webview(&label(organization_id)) else {
         return false;
     };
@@ -205,9 +208,16 @@ fn room(window: &Window) -> tauri::Result<LogicalSize<f64>> {
     Ok(size.to_logical(window.scale_factor()?))
 }
 
+const LABEL_PREFIX: &str = "organization-";
+
 /// The name of the web view of an organization.
 fn label(organization_id: OrganizationId) -> String {
-    format!("organization-{organization_id}")
+    format!("{LABEL_PREFIX}{organization_id}")
+}
+
+/// The organization that a web view belongs to, if it isn't the shell.
+pub(crate) fn organization_id(label: &str) -> Option<OrganizationId> {
+    label.strip_prefix(LABEL_PREFIX)?.parse().ok()
 }
 
 #[cfg(test)]
@@ -264,5 +274,13 @@ mod tests {
                 PermissionResponse::Deny
             );
         }
+    }
+
+    #[test]
+    fn a_web_view_belongs_to_one_organization() {
+        let id = OrganizationId::generate();
+
+        assert_eq!(organization_id(&label(id)), Some(id));
+        assert_eq!(organization_id(shell::WEBVIEW_LABEL), None);
     }
 }

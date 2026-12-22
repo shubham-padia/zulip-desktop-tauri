@@ -71,7 +71,8 @@ fn is_uploaded_file(organization_url: &ServerUrl, url: &Url) -> bool {
 /// Whether a page or a frame in it may go to an address.
 ///
 /// Leaving the organization's site is allowed, because some organizations log
-/// in through another one. No page can use the app's commands.
+/// in through another one. A page there can't use the app's commands, which
+/// are only given to the organization's own origin.
 #[must_use]
 pub fn may_navigate(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https" | "about" | "blob")

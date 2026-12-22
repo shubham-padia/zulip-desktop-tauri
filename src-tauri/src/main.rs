@@ -5,6 +5,7 @@
 
 mod app_state;
 mod arguments;
+mod bridge;
 mod commands;
 mod links;
 mod pages;
@@ -14,7 +15,7 @@ mod shell;
 use std::{env, error::Error};
 
 use log::LevelFilter;
-use tauri::{App, AppHandle, Manager, plugin::TauriPlugin};
+use tauri::{App, AppHandle, Context, Manager, plugin::TauriPlugin};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::RotationStrategy;
 use zulip_desktop_core::{JsonFileError, State};
@@ -25,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // `env::args` panics if an argument isn't valid Unicode.
     let arguments = env::args_os().map(|argument| argument.to_string_lossy().into_owned());
     let arguments = Arguments::parse(arguments)?;
-    let mut context = tauri::generate_context!();
+    let mut context = context();
     let config = context.config_mut();
     config.identifier = arguments.identifier(&config.identifier);
 
@@ -46,6 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            bridge::report_page_event,
             commands::activate_organization,
             commands::change_setting,
             commands::place_page,
@@ -56,6 +58,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let builder = builder.activate_ignoring_other_apps(takes_focus);
     builder.run(context)?;
     Ok(())
+}
+
+/// What `build.rs` made. The macro can only be used once.
+fn context() -> Context {
+    tauri::generate_context!()
 }
 
 fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
