@@ -8,6 +8,9 @@ import {type SettingsIconName, settings_icon} from "./icons.ts";
 import type {SectionId} from "./state.ts";
 
 export type Row = {
+    label: string;
+    // What the search finds, besides the label.
+    search_text?: string;
     content: TemplateResult;
 };
 

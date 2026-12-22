@@ -2,10 +2,12 @@
 
 export type SectionId = "general" | "organizations";
 
-export const settings_state: {section_id: SectionId} = {
+export const settings_state: {section_id: SectionId; query: string} = {
     section_id: "general",
+    query: "",
 };
 
 export function show_section(section_id: SectionId): void {
     settings_state.section_id = section_id;
+    settings_state.query = "";
 }
