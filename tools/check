@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+
+# Check everything that has to pass at each commit.
+#
+#   tools/check               # everything
+#   tools/check PART...       # only some of: ui, rust, scripts
+#
+# To fix what a tool can fix by itself, run `pnpm format`,
+# `pnpm lint:eslint --fix` and `cargo fmt`.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+check_ui() {
+    pnpm --silent check
+    pnpm --silent lint:eslint
+    pnpm --silent lint:prettier
+    pnpm --silent test run
+}
+
+check_rust() {
+    # The app includes this script.
+    pnpm --silent build:bridge
+    cargo fmt --all --check
+    cargo clippy --quiet --locked --workspace --all-targets -- --deny warnings
+    # Write the generated types somewhere else, to see whether they changed.
+    types="$(mktemp -d)"
+    trap 'rm -r "$types"' EXIT
+    TS_RS_EXPORT_DIR="$types" cargo test --quiet --locked --workspace
+    if ! diff -r generated "$types"; then
+        echo "The files in generated/ are out of date. Run \`cargo test\` to write them." >&2
+        exit 1
+    fi
+}
+
+check_scripts() {
+    local bash_scripts=(tools/check tools/check-commits tools/commit-msg tools/setup-git-repo)
+    local python_scripts=(tools/lib/gitlint_rules.py)
+    uvx --quiet --from shellcheck-py==0.11.0.1 shellcheck "${bash_scripts[@]}"
+    # The same line length as zulip/zulip.
+    uvx --quiet ruff@0.17.8 check --quiet --target-version py310 --line-length 100 "${python_scripts[@]}"
+    uvx --quiet ruff@0.17.8 format --quiet --check --line-length 100 "${python_scripts[@]}"
+}
+
+if [ $# -eq 0 ]; then
+    set -- ui rust scripts
+fi
+for part in "$@"; do
+    case "$part" in
+        ui | rust | scripts) "check_$part" ;;
+        *)
+            sed -n '3,9s/^# \{0,1\}//p' "$0" >&2
+            exit 2
+            ;;
+    esac
+done
