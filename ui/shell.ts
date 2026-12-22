@@ -85,20 +85,31 @@ function draw(): void {
     }
 }
 
-// The element with the focus can disappear, such as the button that closes a
-// notice. Then the page gets the focus, and not the start of the window.
+// The element with the focus can disappear, such as an organization in a list.
+// Then the next thing to use gets the focus, and not the start of the page.
 function keep_focus(change: () => void): void {
     const focused = document.activeElement;
-    change();
-    if (focused === null || focused === document.body || focused.isConnected) {
+    if (focused === null || !pane.contains(focused)) {
+        change();
         return;
     }
-    if (pane.querySelector(".web-area") === null) {
-        pane.querySelector<HTMLElement>("main")?.focus();
-    } else if (web_area !== null) {
-        // A page that just appeared already has the keyboard.
-        run(commands.activate_organization(last_snapshot!.active_organization_id!));
+    const item = focused.closest(".organizations li");
+    const neighbors = [item?.nextElementSibling, item?.previousElementSibling];
+    change();
+    if (focused.isConnected) {
+        return;
     }
+    if (pane.querySelector(".web-area") !== null) {
+        // A page that just appeared already has the keyboard.
+        if (web_area !== null) {
+            run(commands.activate_organization(last_snapshot!.active_organization_id!));
+        }
+        return;
+    }
+    const next_button =
+        neighbors.find((each) => each?.isConnected)?.querySelector<HTMLElement>("button") ??
+        (item === null ? null : pane.querySelector<HTMLElement>(":scope .actions button"));
+    (next_button ?? pane.querySelector<HTMLElement>("main"))?.focus();
 }
 
 // Without the attribute, the system decides.

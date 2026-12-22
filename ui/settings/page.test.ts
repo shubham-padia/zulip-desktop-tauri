@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
+import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts";
 import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import * as commands from "../commands.ts";
 import {example_organization, example_snapshot} from "../example_state.ts";
-import {start_shell, text} from "../test_shell.ts";
+import {button, press, start_shell, text} from "../test_shell.ts";
+
+import {show_section} from "./state.ts";
 
 vi.mock("../commands.ts");
 
@@ -19,6 +22,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    show_section("general");
     shell.show(settings());
 });
 
@@ -34,6 +38,26 @@ function settings(changes: Partial<Settings> = {}, locked: (keyof Settings)[] = 
 function theme_options(): HTMLInputElement[] {
     return [...document.querySelectorAll<HTMLInputElement>("input[name=theme]")];
 }
+
+test("a button opens its section", () => {
+    button("Organizations").click();
+
+    expect(text("header h2")).toBe("Organizations");
+    expect(button("Organizations").getAttribute("aria-current")).toBe("page");
+    expect(button("General").getAttribute("aria-current")).toBeNull();
+});
+
+test("the arrow keys move between the sections", () => {
+    button("General").focus();
+
+    press("ArrowDown");
+    expect(document.activeElement).toBe(button("Organizations"));
+
+    press("ArrowUp");
+    expect(document.activeElement).toBe(button("General"));
+    press("ArrowUp");
+    expect(document.activeElement).toBe(button("General"));
+});
 
 test("the theme can be changed", () => {
     expect(theme_options().map((option) => option.checked)).toEqual([true, false, false]);
@@ -85,4 +109,47 @@ test("a setting of the administrator can't be changed", () => {
     expect(description.split(" ").map((id) => text(`#${id}`))).toContain(
         "Set by your administrator",
     );
+});
+
+test("an organization can be disconnected, unless an administrator added it", () => {
+    show_section("organizations");
+    shell.show({
+        ...example_snapshot(a, {...example_organization("b"), is_preset: true}),
+        view: "settings",
+    });
+
+    const [first, second] = document.querySelectorAll(".organizations li");
+    // The name can be in a language that goes from right to left.
+    expect(first!.querySelector("bdi")!.textContent).toBe("a");
+    expect(second!.textContent).toContain("Added by your administrator");
+    expect(second!.querySelector("button")).toBeNull();
+
+    first!.querySelector("button")!.click();
+    expect(commands.disconnect_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
+});
+
+test("the list says which organization has a problem", () => {
+    show_section("organizations");
+    shell.show({
+        ...example_snapshot({...a, connection: {type: "logged_out"}}),
+        view: "settings",
+    });
+
+    expect(text(".organizations .problem")).toBe("Logged out");
+});
+
+test("after an organization is gone, the keyboard is at the next thing to use", () => {
+    show_section("organizations");
+    const b = example_organization("b");
+    const show = (...organizations: OrganizationSnapshot[]): void => {
+        shell.show({...example_snapshot(...organizations), view: "settings"});
+    };
+    show(a, b);
+    button("Disconnect a").focus();
+
+    show(b);
+    expect(document.activeElement).toBe(button("Disconnect b"));
+
+    show();
+    expect(document.activeElement).toBe(document.querySelector("main .actions button"));
 });
