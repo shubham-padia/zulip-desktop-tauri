@@ -12,6 +12,12 @@ instead of shipping a copy of Chromium.
 
 This app is under development and is not ready for daily use.
 
+## Contributing
+
+[AGENTS.md](AGENTS.md) explains how the code is organized, how to run the app
+and its checks, and what a commit should look like.
+[docs/releasing.md](docs/releasing.md) explains how a release is made.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
