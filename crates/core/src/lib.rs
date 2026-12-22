@@ -32,6 +32,9 @@ pub use saved_organizations::SavedOrganizations;
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{SavedSettings, Settings};
-pub use state::{Folders, OrganizationUpdate, SaveError, State, StateError};
+pub use state::{
+    Connection, Folders, OrganizationSnapshot, OrganizationUpdate, SaveError, Snapshot, State,
+    StateError,
+};
 pub use unread_counts::UnreadCounts;
 pub use user_agent::{Platform, user_agent};

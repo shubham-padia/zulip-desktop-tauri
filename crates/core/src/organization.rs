@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
+use ts_rs::TS;
 use url::Url;
 use uuid::Uuid;
 
@@ -12,8 +13,9 @@ use crate::{ServerInfo, ServerUrl, server_info::shorten};
 ///
 /// An organization's name, address and place in the list can all change. This
 /// never does, so everything outside the list refers to an organization by it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, TS)]
 #[serde(transparent)]
+#[ts(export)]
 pub struct OrganizationId(Uuid);
 
 impl OrganizationId {
@@ -42,6 +44,9 @@ impl std::str::FromStr for OrganizationId {
     }
 }
 
+/// Zulip Server 4.0, the oldest version that the app works with fully.
+const MINIMUM_SUPPORTED_FEATURE_LEVEL: u32 = 65;
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Organization {
     pub organization_id: OrganizationId,
@@ -54,6 +59,16 @@ pub struct Organization {
     /// who goes back to that version.
     #[serde(flatten)]
     unknown: Map<String, Value>,
+}
+
+impl Organization {
+    /// Whether the server is known to be too old for this app.
+    #[must_use]
+    pub fn outdated_version(&self) -> Option<&str> {
+        self.zulip_version
+            .as_deref()
+            .filter(|_| self.zulip_feature_level < MINIMUM_SUPPORTED_FEATURE_LEVEL)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]

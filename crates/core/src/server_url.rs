@@ -2,6 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use ts_rs::TS;
 use url::{Host, Origin, Url};
 
 /// The app saves this and sends it to its own page, so a server must not
@@ -16,8 +17,9 @@ const LONGEST_ICON_URL: usize = 2000;
 ///
 /// The host has no characters with a meaning in a pattern, because the app
 /// gives permissions to a pattern that it makes from the address.
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, TS)]
 #[serde(try_from = "String", into = "String")]
+#[ts(export, type = "string")]
 pub struct ServerUrl(Url);
 
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]

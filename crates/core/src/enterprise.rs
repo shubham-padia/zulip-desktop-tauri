@@ -1,5 +1,6 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
+use ts_rs::TS;
 
 use crate::{ServerUrl, Settings, settings::ELECTRON_NAMES};
 
@@ -19,10 +20,11 @@ pub struct EnterpriseConfig {
 }
 
 /// The settings that apply, and which of them the user can't change.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
+#[ts(export)]
 pub struct EffectiveSettings {
-    #[serde(flatten)]
     pub settings: Settings,
+    #[ts(type = "Array<keyof Settings>")]
     pub locked: Vec<&'static str>,
 }
 

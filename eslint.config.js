@@ -13,7 +13,7 @@ import {configs as tseslintConfigs} from "typescript-eslint";
 // this repository doesn't use.
 export default defineConfig(
     {
-        ignores: ["dist", "src-tauri/gen", "target"],
+        ignores: ["dist", "generated", "src-tauri/gen", "target"],
     },
     js.configs.recommended,
     importX.flatConfigs.recommended,

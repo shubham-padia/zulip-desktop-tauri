@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     io,
     path::{Path, PathBuf},
 };
@@ -6,11 +7,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
+use ts_rs::TS;
 use url::Url;
 
 use crate::{
     EffectiveSettings, ElectronImport, EnterpriseConfig, ImportRecord, JsonFile, JsonFileError,
-    OrganizationId, SavedOrganizations, SavedSettings, ServerInfo, Settings,
+    OrganizationId, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
+    UnreadCounts,
 };
 
 /// Where the app finds its files.
@@ -24,6 +27,18 @@ pub struct Folders {
     pub enterprise_config: PathBuf,
 }
 
+/// Whether an organization's page works, as far as the app can tell.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Connection {
+    #[default]
+    Loading,
+    Connected,
+    /// The server can't be reached, or answers with an error.
+    Unreachable,
+}
+
 /// Everything that the app knows, and the only place that changes it.
 ///
 /// A change that the user asked for only takes effect if it can be saved.
@@ -34,6 +49,32 @@ pub struct State {
     saved: SavedOrganizations,
     settings: SavedSettings,
     enterprise: EnterpriseConfig,
+    unread_counts: UnreadCounts,
+    connections: HashMap<OrganizationId, Connection>,
+}
+
+/// What the app's own page needs in order to draw itself.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct Snapshot {
+    pub organizations: Vec<OrganizationSnapshot>,
+    pub active_organization_id: Option<OrganizationId>,
+    pub settings: EffectiveSettings,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct OrganizationSnapshot {
+    pub organization_id: OrganizationId,
+    pub name: String,
+    pub url: ServerUrl,
+    pub icon_url: Option<Url>,
+    pub unread_count: u32,
+    pub connection: Connection,
+    /// The version of the server, if that is too old for this app.
+    pub outdated_version: Option<String>,
+    /// Whether an administrator added it, so that the user can't remove it.
+    pub is_preset: bool,
 }
 
 /// A change to what the app shows for an organization.
@@ -47,7 +88,10 @@ pub enum OrganizationUpdate {
     IconUrl(Url),
 }
 
-#[derive(Clone, Debug, Eq, Error, PartialEq)]
+/// Why a change was refused. The app's own page explains it to the user.
+#[derive(Clone, Debug, Eq, Error, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum StateError {
     #[error("this organization has already been added")]
     AlreadyAdded(OrganizationId),
@@ -61,7 +105,9 @@ pub enum StateError {
     NotSaved(#[from] SaveError),
 }
 
-#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[derive(Clone, Debug, Eq, Error, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum SaveError {
     #[error("the app is not allowed to write to {0}")]
     NotAllowed(PathBuf),
@@ -90,6 +136,8 @@ impl State {
             saved: organizations.unwrap_or_default(),
             settings: settings.unwrap_or_default(),
             enterprise: read_enterprise_config(&folders.enterprise_config),
+            unread_counts: UnreadCounts::default(),
+            connections: HashMap::new(),
         };
         if let Some(folder) = &folders.electron_data {
             let record_file = JsonFile::new(folders.config.join("import.json"));
@@ -98,6 +146,33 @@ impl State {
         state.add_preset_organizations();
         state.activate_an_organization();
         Ok(state)
+    }
+
+    #[must_use]
+    pub fn snapshot(&self) -> Snapshot {
+        let organizations = self
+            .saved
+            .organizations
+            .iter()
+            .map(|organization| {
+                let organization_id = organization.organization_id;
+                OrganizationSnapshot {
+                    organization_id,
+                    name: organization.name.clone(),
+                    url: organization.url.clone(),
+                    icon_url: organization.icon_url.clone(),
+                    unread_count: self.unread_counts.get(organization_id),
+                    connection: self.connection(organization_id),
+                    is_preset: self.enterprise.is_preset(&organization.url),
+                    outdated_version: organization.outdated_version().map(str::to_owned),
+                }
+            })
+            .collect();
+        Snapshot {
+            organizations,
+            active_organization_id: self.saved.active_organization_id,
+            settings: self.settings(),
+        }
     }
 
     #[must_use]
@@ -113,6 +188,19 @@ impl State {
     #[must_use]
     pub const fn active_organization_id(&self) -> Option<OrganizationId> {
         self.saved.active_organization_id
+    }
+
+    #[must_use]
+    pub const fn unread_counts(&self) -> &UnreadCounts {
+        &self.unread_counts
+    }
+
+    #[must_use]
+    pub fn connection(&self, organization_id: OrganizationId) -> Connection {
+        self.connections
+            .get(&organization_id)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Adds an organization and makes it the active one.
@@ -158,6 +246,8 @@ impl State {
                 .or_else(|| saved.organizations.previous(None));
         }
         self.save_organizations(saved)?;
+        self.unread_counts.remove(organization_id);
+        self.connections.remove(&organization_id);
         Ok(())
     }
 
@@ -199,6 +289,27 @@ impl State {
                 organizations.set_icon_url(organization_id, url);
             }
         }
+    }
+
+    /// Returns whether the count changed.
+    pub fn set_unread_count(&mut self, organization_id: OrganizationId, count: u32) -> bool {
+        // A page can still send a message while it is being removed.
+        self.organizations().get(organization_id).is_some()
+            && self.unread_counts.set(organization_id, count)
+    }
+
+    /// Returns whether the connection changed.
+    pub fn set_connection(
+        &mut self,
+        organization_id: OrganizationId,
+        connection: Connection,
+    ) -> bool {
+        self.organizations().get(organization_id).is_some()
+            && self
+                .connections
+                .insert(organization_id, connection)
+                .unwrap_or_default()
+                != connection
     }
 
     /// Changes one setting, by its name.
@@ -384,7 +495,6 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::ServerUrl;
 
     struct Fixture {
         folder: TempDir,
@@ -707,6 +817,71 @@ mod tests {
             state.change_setting("update_automatically", json!(true)),
             Err(StateError::Managed)
         );
+    }
+
+    #[test]
+    fn a_snapshot_describes_each_organization() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "global_config.json",
+            &json!({"presetOrganizations": ["a.test"]}),
+        );
+        let mut state = fixture.load();
+        let a = state.organizations().id_at(0).unwrap();
+        let b = add(&mut state, &["b.test"])[0];
+        assert!(state.set_unread_count(a, 3));
+        assert!(!state.set_unread_count(a, 3));
+        assert!(state.set_connection(b, Connection::Unreachable));
+        assert!(!state.set_connection(b, Connection::Unreachable));
+
+        let snapshot = state.snapshot();
+
+        assert_eq!(snapshot.active_organization_id, Some(b));
+        let [first, second] = snapshot.organizations.as_slice() else {
+            panic!()
+        };
+        assert_eq!(first.organization_id, a);
+        assert_eq!((first.unread_count, second.unread_count), (3, 0));
+        assert_eq!(first.connection, Connection::Loading);
+        assert_eq!(second.connection, Connection::Unreachable);
+        assert!(first.is_preset);
+        assert!(!second.is_preset);
+    }
+
+    #[test]
+    fn a_removed_organization_leaves_nothing_behind() {
+        let mut state = Fixture::new().load();
+        let ids = add(&mut state, &["a.test"]);
+        state.set_unread_count(ids[0], 3);
+
+        state.remove_organization(ids[0]).unwrap();
+
+        assert_eq!(state.unread_counts().total(), 0);
+        assert!(!state.set_unread_count(ids[0], 3));
+        assert!(!state.set_connection(ids[0], Connection::Connected));
+    }
+
+    #[test]
+    fn only_a_server_that_is_known_to_be_old_is_outdated() {
+        let mut state = Fixture::new().load();
+        let unknown = ServerInfo::not_yet_known(info("a.test").url);
+        let old = ServerInfo {
+            zulip_version: Some("3.4".to_owned()),
+            zulip_feature_level: 64,
+            ..info("b.test")
+        };
+        for info in [unknown, old, info("c.test")] {
+            state.add_organization(info).unwrap();
+        }
+
+        let outdated: Vec<Option<String>> = state
+            .snapshot()
+            .organizations
+            .into_iter()
+            .map(|each| each.outdated_version)
+            .collect();
+
+        assert_eq!(outdated, [None, Some("3.4".to_owned()), None]);
     }
 
     #[test]
