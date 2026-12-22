@@ -8,6 +8,8 @@ mod arguments;
 mod bridge;
 mod commands;
 mod idle;
+#[cfg(target_os = "macos")]
+mod keep_awake;
 mod links;
 mod login;
 mod notifications;
@@ -94,6 +96,8 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
     idle::watch(app.handle());
+    #[cfg(target_os = "macos")]
+    keep_awake::start(app.handle());
     Ok(())
 }
 
