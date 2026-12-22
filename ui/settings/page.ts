@@ -12,6 +12,7 @@ import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 import {redraw} from "../redraw.ts";
 
+import {advanced_section} from "./advanced.ts";
 import {files_section} from "./files.ts";
 import {general_section} from "./general.ts";
 import {settings_icon} from "./icons.ts";
@@ -33,6 +34,7 @@ function all_sections(snapshot: Snapshot): Section[] {
         network_section(snapshot),
         shortcuts_section(),
         updates_section(snapshot),
+        advanced_section(settings),
     ];
 }
 
