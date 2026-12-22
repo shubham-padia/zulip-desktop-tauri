@@ -106,6 +106,13 @@ export function setting_row({
     };
 }
 
+// What came of something that the user did, beside its button.
+export function result_text(text: string, {is_failed}: {is_failed: boolean}): TemplateResult {
+    return html`<span class=${is_failed ? "field-error" : "result"} role="status"
+        >${is_failed ? settings_icon("circle-alert") : nothing}${text}</span
+    >`;
+}
+
 type Option<Value> = {value: Value; name: string};
 
 export function picker<Value extends string>({
@@ -157,20 +164,27 @@ export function checkbox_row(
         label,
         hint,
         value_while_do_not_disturb,
+        is_available = true,
+        on_change = (is_on) => {
+            change_setting(name, is_on);
+        },
     }: {
         label: string;
         hint?: string;
         // Do not disturb decides about some settings while it is on.
         value_while_do_not_disturb?: boolean;
+        // A setting can depend on another one, and is off without it.
+        is_available?: boolean;
+        on_change?: (is_on: boolean) => void;
     },
 ): Row {
     const id = `setting-${name}`;
     const is_locked = locked.includes(name);
     const is_quiet = settings.do_not_disturb && value_while_do_not_disturb !== undefined;
-    const is_disabled = is_locked || is_quiet;
+    const is_disabled = is_locked || is_quiet || !is_available;
     const shown_hint =
         is_quiet && !is_locked ? $t({defaultMessage: "Set by Do not disturb."}) : hint;
-    const is_checked = is_quiet ? value_while_do_not_disturb : settings[name];
+    const is_checked = is_quiet ? value_while_do_not_disturb : is_available && settings[name];
     const described_by = description_ids(id, {hint: shown_hint, is_locked});
 
     return {
@@ -187,7 +201,7 @@ export function checkbox_row(
                     aria-describedby=${ifDefined(described_by)}
                     @change=${({currentTarget: input}: Event) => {
                         if (input instanceof HTMLInputElement) {
-                            change_setting(name, input.checked);
+                            on_change(input.checked);
                         }
                     }}
                 /><i>${settings_icon("check")}</i

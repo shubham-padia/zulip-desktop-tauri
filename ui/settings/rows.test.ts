@@ -69,6 +69,8 @@ const checkboxes: [SectionId, keyof Settings, Labels][] = [
     ],
     ["notifications", "flash_taskbar", {windows: "Flash the taskbar for new messages"}],
     ["files", "ask_where_to_save", on_every_system("Ask where to save each file")],
+    ["updates", "update_automatically", on_every_system("Install updates automatically")],
+    ["updates", "install_beta_updates", on_every_system("Get beta versions")],
 ];
 
 describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
@@ -85,7 +87,13 @@ describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
         if (checkbox !== null) {
             expect(checkbox.checked).toBe(value);
             checkbox.click();
-            expect(commands.change_setting).toHaveBeenLastCalledWith(name, !value);
+            if (name === "update_automatically") {
+                expect(commands.change_settings).toHaveBeenLastCalledWith(
+                    expect.objectContaining({[name]: !value}),
+                );
+            } else {
+                expect(commands.change_setting).toHaveBeenLastCalledWith(name, !value);
+            }
         }
     });
 });
