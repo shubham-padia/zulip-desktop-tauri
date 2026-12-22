@@ -60,6 +60,13 @@ test("the active organization is marked", () => {
     expect(button("b").getAttribute("aria-current")).toBeNull();
 });
 
+test("no organization is marked while the settings are open", () => {
+    shell.show({...example_snapshot(a, b), view: "settings"});
+
+    expect(document.querySelector('.org[aria-current="page"]')).toBeNull();
+    expect(button("Settings").getAttribute("aria-current")).toBe("page");
+});
+
 test("the focus stays where it is when something changes", () => {
     button("b").focus();
 
@@ -246,7 +253,7 @@ test.each([
     expect(scroll_by).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({behavior}));
 });
 
-test("the open organization is scrolled into view", () => {
+test("the open organization is scrolled into view, also after the settings", () => {
     const scroll_into_view = vi.spyOn(Element.prototype, "scrollIntoView");
     shell.show({...example_snapshot(a, b), active_organization_id: b.organization_id});
     expect(scroll_into_view.mock.contexts).toEqual([button("b")]);
@@ -257,6 +264,11 @@ test("the open organization is scrolled into view", () => {
         active_organization_id: b.organization_id,
     });
     expect(scroll_into_view).toHaveBeenCalledOnce();
+
+    const with_b = {...example_snapshot(a, b), active_organization_id: b.organization_id};
+    shell.show({...with_b, view: "settings"});
+    shell.show(with_b);
+    expect(scroll_into_view).toHaveBeenCalledTimes(2);
 });
 
 test("the button for more organizations is hidden if all of them fit", () => {
@@ -307,10 +319,13 @@ test.each<Partial<OrganizationSnapshot>>([{is_loading: true}, {connection: {type
     },
 );
 
-test("a button opens the page to add an organization", () => {
-    button("Add organization").click();
+test.each([
+    ["Add organization", "add_organization"],
+    ["Settings", "settings"],
+] as const)("a button opens %s", (name, view) => {
+    button(name).click();
 
-    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("add_organization");
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith(view);
 });
 
 test("a second click on the button to add an organization keeps the focus in the form", () => {

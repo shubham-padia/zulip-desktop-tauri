@@ -58,6 +58,11 @@ html {
     min-height: min(var(--org-height), 100%);
 }
 
+/* A notice above the settings must not push their end out of the window. */
+.pane > .settings {
+    min-height: 0;
+}
+
 .slow-loading {
     /* "Loading" stays in the middle of the page. */
     height: 0;

@@ -6,6 +6,7 @@ export type IconName =
     | "chevron-down"
     | "close"
     | "exclamation-circle"
+    | "gear"
     | "loader-circle"
     | "log-in"
     | "plus"

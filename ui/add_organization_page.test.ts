@@ -70,6 +70,39 @@ test("the page is empty when it opens again", () => {
     expect(field().value).toBe("");
 });
 
+test("a look at the settings keeps the address", () => {
+    type_into(FIELD, "b.test");
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    shell.show({...example_snapshot(a), view: "add_organization"});
+
+    expect(field().value).toBe("b.test");
+    expect(document.activeElement).toBe(field());
+});
+
+test("the app goes on connecting during a look at the settings", async () => {
+    answer_late();
+    type_into(FIELD, "b.test");
+    await submit();
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    await vi.runAllTimersAsync();
+
+    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found);
+});
+
+test("the app stops connecting when the user opens an organization from the settings", async () => {
+    answer_late();
+    type_into(FIELD, "b.test");
+    await submit();
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    shell.show(example_snapshot(a));
+    await vi.runAllTimersAsync();
+
+    expect(commands.add_organization).not.toHaveBeenCalled();
+});
+
 test("without organizations, there is nothing to go back to", () => {
     shell.show(example_snapshot());
 

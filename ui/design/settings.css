@@ -460,12 +460,14 @@
         gap: 6px;
         align-items: center;
         justify-content: center;
-        height: 32px;
+        height: 100%;
+        min-height: 32px;
         padding: 0 12px;
         border: 1px solid transparent;
         border-radius: var(--p-radius);
         color: var(--p-soft);
-        white-space: nowrap;
+        line-height: 1.2;
+        text-align: center;
     }
 
     & input:not(:disabled) + span:hover {
