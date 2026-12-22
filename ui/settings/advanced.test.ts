@@ -104,3 +104,10 @@ test("the user saves the logs, and finds the file", async () => {
     expect(commands.show_saved_logs).toHaveBeenCalledOnce();
     expect(button("Save logs")).toBeDefined();
 });
+
+test("the user can reset the app", () => {
+    open_settings();
+    button("Reset app").click();
+
+    expect(commands.reset_app).toHaveBeenCalledOnce();
+});
