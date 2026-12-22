@@ -8,6 +8,7 @@ import type {PageInsets} from "../generated/PageInsets.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
+import type {Translation} from "../generated/Translation.ts";
 import type {View} from "../generated/View.ts";
 
 export async function subscribe(on_snapshot: (snapshot: Snapshot) => void): Promise<void> {
@@ -114,6 +115,16 @@ export async function show_saved_logs(): Promise<void> {
 // Asks the user in a dialog, and then deletes everything that the app saved.
 export async function reset_app(): Promise<void> {
     await invoke("reset_app");
+}
+
+// Call this again when the setting for the language changes.
+export async function get_translation(): Promise<Translation> {
+    return await invoke("get_translation");
+}
+
+// The codes of all languages that the app has, such as "zh-Hans".
+export async function list_languages(): Promise<string[]> {
+    return await invoke("list_languages");
 }
 
 export async function restart(): Promise<void> {

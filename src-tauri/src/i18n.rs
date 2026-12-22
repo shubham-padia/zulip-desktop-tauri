@@ -34,6 +34,11 @@ pub(crate) fn tr_with(english: &'static str, values: &[(&str, &str)]) -> String 
     lock(&TRANSLATION).text(english, values)
 }
 
+/// The translation for the setting, or for the languages of the system.
+pub(crate) fn translation(app: &AppHandle) -> Translation {
+    translation_for(chosen_language(app))
+}
+
 fn chosen_language(app: &AppHandle) -> Option<String> {
     app.state::<AppState>()
         .read(|state| state.settings().settings.language)

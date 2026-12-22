@@ -10,14 +10,15 @@
 use serde_json::Value;
 use tauri::{AppHandle, LogicalPosition, State, ipc::Channel};
 use zulip_desktop_core::{
-    FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError, View,
+    FindOrganizationError, OrganizationId, ServerClient, ServerInfo, Snapshot, StateError,
+    Translation, View,
 };
 
 use crate::{
     app_state::{self, AppState},
     connections, custom_css, disconnect,
     downloads::{self, DownloadsFolder},
-    organization_menu,
+    i18n, organization_menu,
     pages::{self, PageInsets, PageLayout},
     reset, restart, save_logs, unsaved,
 };
@@ -174,6 +175,19 @@ pub(crate) fn show_saved_logs(app: AppHandle) {
 #[tauri::command]
 pub(crate) fn reset_app(app: AppHandle) {
     reset::ask(&app);
+}
+
+/// The text of the page, in the language of the user. This changes only with
+/// the setting for the language.
+#[tauri::command]
+pub(crate) fn get_translation(app: AppHandle) -> Translation {
+    i18n::translation(&app)
+}
+
+/// The languages for the setting.
+#[tauri::command]
+pub(crate) fn list_languages() -> Vec<&'static str> {
+    Translation::locales()
 }
 
 /// Some settings take effect only when the app starts.
