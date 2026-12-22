@@ -64,7 +64,7 @@ fn is_in_web_app(organization_url: &ServerUrl, url: &Url) -> bool {
         && url.password().is_none()
 }
 
-fn is_uploaded_file(organization_url: &ServerUrl, url: &Url) -> bool {
+pub(crate) fn is_uploaded_file(organization_url: &ServerUrl, url: &Url) -> bool {
     organization_url.contains(url) && url.path().starts_with("/user_uploads/")
 }
 

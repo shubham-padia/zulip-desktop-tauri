@@ -84,7 +84,7 @@ pub(crate) fn may_navigate(app: &AppHandle, organization_id: OrganizationId, url
 /// interrupt them.
 fn is_in_use(app: &AppHandle, organization_id: OrganizationId) -> bool {
     app.state::<AppState>()
-        .read(|state| state.active_organization_id() == Some(organization_id))
+        .read(|state| state.is_on_screen(organization_id))
         && shell::window(app).is_some_and(|window| window.is_focused().unwrap_or_default())
 }
 

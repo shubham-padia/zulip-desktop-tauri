@@ -1,14 +1,14 @@
 //! Asks before an organization is removed.
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
 use zulip_desktop_core::{OrganizationId, isolate};
 
 use crate::{
     app_state::AppState,
     confirm::{self, Question},
+    dialogs,
     i18n::{tr, tr_with},
-    pages, shell, unsaved,
+    pages, unsaved,
 };
 
 /// Asks the user whether to remove an organization, and does it if they agree.
@@ -50,18 +50,7 @@ fn disconnect(app: &AppHandle, organization_id: OrganizationId) {
 }
 
 fn refuse(app: &AppHandle, name: &str) {
-    let dialog = app
-        .dialog()
-        .message(tr(
-            "Your administrator added it. Contact them to have it removed.",
-        ))
-        .title(tr_with(
-            "{name} can't be disconnected.",
-            &[("name", &isolate(name))],
-        ));
-    let dialog = match shell::window(app) {
-        Some(window) => dialog.parent(&window),
-        None => dialog,
-    };
-    dialog.show(|_| {});
+    let title = tr_with("{name} can't be disconnected.", &[("name", &isolate(name))]);
+    let text = tr("Your administrator added it. Contact them to have it removed.");
+    dialogs::message(app, title, text).show(|_| {});
 }

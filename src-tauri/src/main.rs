@@ -12,7 +12,9 @@ mod confirm;
 mod connections;
 #[cfg(not(windows))]
 mod crashes;
+mod dialogs;
 mod disconnect;
+mod downloads;
 mod i18n;
 mod idle;
 #[cfg(target_os = "macos")]
@@ -41,6 +43,7 @@ use crate::{
     arguments::Arguments,
     bridge::{PageConnections, WaitingReports},
     connections::Connections,
+    downloads::DownloadsState,
     i18n::{Language, tr_with},
     links::RecentLinks,
     login::Logins,
@@ -147,6 +150,10 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(UnsavedChange::default());
     app.manage(SavedPlace::load(app.handle(), &folders)?);
     app.manage(ServerClient::new(&platform::user_agent())?);
+    app.manage(DownloadsState::default());
+    if let Err(error) = downloads::delete_unfinished(app.handle()) {
+        log::warn!("Could not delete unfinished downloads: {error}");
+    }
     // A dialog can come before the first update of everything.
     i18n::update(app.handle());
     shell::open(app.handle(), arguments)?;

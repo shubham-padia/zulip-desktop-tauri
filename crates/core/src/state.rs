@@ -349,6 +349,12 @@ impl State {
         self.is_full_screen = is_full_screen;
     }
 
+    /// Whether the user can see the page of this organization.
+    #[must_use]
+    pub fn is_on_screen(&self, organization_id: OrganizationId) -> bool {
+        self.view == View::Organization && self.active_organization_id() == Some(organization_id)
+    }
+
     pub const fn show_view(&mut self, view: View) {
         self.view = view;
     }
