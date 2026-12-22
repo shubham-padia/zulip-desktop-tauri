@@ -12,6 +12,8 @@ use crate::{
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Far more than any server needs, and little enough for any computer.
 const LONGEST_BODY: usize = 1024 * 1024;
+/// A notification is more useful without its picture than late.
+const PICTURE_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Error)]
 pub enum ServerError {
@@ -269,6 +271,21 @@ impl ServerClient {
         }
         Ok(ServerInfo::from_json(&read_body(response).await?)?)
     }
+
+    /// Loads a file that needs no login, such as a picture that a server keeps
+    /// at another address.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file isn't there, or takes too long to load.
+    pub async fn fetch_picture(&self, url: Url) -> Result<Vec<u8>, ServerError> {
+        let client = self.client(Redirects::Encrypted)?;
+        let response = client.get(url).timeout(PICTURE_TIMEOUT).send().await?;
+        if !response.status().is_success() {
+            return Err(ServerError::Failing(response.status()));
+        }
+        read_body(response).await
+    }
 }
 
 async fn read_body(mut response: Response) -> Result<Vec<u8>, ServerError> {
@@ -345,10 +362,6 @@ mod tests {
         (url, request)
     }
 
-    fn fetch(url: &ServerUrl) -> Result<ServerInfo, ServerError> {
-        fetch_through(&Proxy::Direct, url)
-    }
-
     fn client(proxy: &Proxy) -> ServerClient {
         ServerClient::new("ZulipElectron/5.14.3", Some(proxy))
     }
@@ -361,8 +374,26 @@ mod tests {
             .block_on(answer)
     }
 
+    fn fetch(url: &ServerUrl) -> Result<ServerInfo, ServerError> {
+        fetch_through(&Proxy::Direct, url)
+    }
+
     fn fetch_through(proxy: &Proxy, url: &ServerUrl) -> Result<ServerInfo, ServerError> {
         wait_for(client(proxy).fetch_info(url, Redirects::Encrypted))
+    }
+
+    #[test]
+    fn it_loads_a_picture_unless_the_server_answers_with_an_error() {
+        for (status, expected) in [("200 OK", Some("picture")), ("403 Forbidden", None)] {
+            let (url, request) = serve(status, "picture".to_owned());
+            let url = url.as_url().join("/avatars/1.png").unwrap();
+
+            let picture = wait_for(client(&Proxy::Direct).fetch_picture(url)).ok();
+
+            assert_eq!(picture.as_deref(), expected.map(str::as_bytes), "{status}");
+            let request = request.join().unwrap();
+            assert!(request.starts_with("GET /avatars/1.png "), "{request}");
+        }
     }
 
     const INFO: &str = r#"{

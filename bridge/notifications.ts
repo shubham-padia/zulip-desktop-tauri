@@ -1,3 +1,5 @@
+import type {PagePicture} from "../generated/PagePicture.ts";
+
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
 import {load_picture} from "./picture.ts";
@@ -56,7 +58,7 @@ export class PageNotifications {
     }
 
     async #send(number: number, title: string, body: string, icon: string): Promise<void> {
-        let picture: Uint8Array | undefined;
+        let picture: PagePicture | null = null;
         if (icon !== "") {
             this.#waiting.add(number);
             picture = await load_picture(icon);
