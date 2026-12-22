@@ -160,6 +160,9 @@ impl ElectronImport {
         {
             saved.extend(previous);
         }
+        // zulip-desktop stays installed, and would start at login too. So the
+        // user has to choose this again here.
+        saved.remove("startAtLogin");
         // Versions before 2.3.3 had one switch for a proxy.
         if saved.remove("useProxy") == Some(Value::Bool(true)) {
             saved.insert("useManualProxy".to_owned(), Value::Bool(true));
@@ -487,6 +490,22 @@ mod tests {
                 "show_tray_icon is not valid",
             ]
         );
+    }
+
+    #[test]
+    fn only_zulip_desktop_still_starts_at_login() {
+        let settings = json!({"startAtLogin": true, "silent": true});
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        assert_eq!(
+            import.settings,
+            Settings {
+                mute_sounds: true,
+                ..Settings::default()
+            }
+        );
+        assert_eq!(import.problems, [""; 0]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! The options that the app takes on the command line.
 
-/// Start without showing the window. This is for starting at login.
+/// Start without showing the window. This is for tests that need no window.
 const HIDDEN: &str = "--hidden";
 /// Start without taking the focus. This is for tests, which must not interrupt
 /// whoever uses the computer.
