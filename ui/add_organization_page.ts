@@ -5,24 +5,32 @@ import {ifDefined} from "lit-html/directives/if-defined.js";
 import {live} from "lit-html/directives/live.js";
 
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
+import type {ServerInfo} from "../generated/ServerInfo.ts";
 
 import {run} from "./actions.ts";
 import * as commands from "./commands.ts";
 import {is_command_error, save_error_text} from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
 import {icon} from "./icons.ts";
-import {display_url} from "./organization.ts";
+import {display_url, organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
-const ACCOUNTS_URL = "https://zulipchat.com/accounts/find";
+const ZULIP_CLOUD_URL = "https://zulipchat.com";
 const NEW_ORGANIZATION_URL = "https://zulip.com/new/";
+// How long the user has to stop typing before the app asks the server.
+const LOOKUP_DELAY_MS = 500;
 
 type Problem = {text: string; organization_id?: string};
 
-type Status = {type: "typing"} | {type: "connecting"} | {type: "failed"; problem: Problem};
+type Status =
+    | {type: "typing"}
+    | {type: "found"; info: ServerInfo}
+    | {type: "connecting"; found: ServerInfo | undefined}
+    | {type: "failed"; problem: Problem};
 
 let address = "";
 let status: Status = {type: "typing"};
+let lookup_timer: ReturnType<typeof setTimeout> | undefined;
 // An answer counts only if nothing happened since the question.
 let last_question = 0;
 
@@ -32,6 +40,7 @@ export function reset_add_organization_page(): void {
 }
 
 function set_status(new_status: Status): number {
+    clearTimeout(lookup_timer);
     status = new_status;
     last_question += 1;
     return last_question;
@@ -129,6 +138,16 @@ function description(organizations: OrganizationSnapshot[]): TemplateResult {
     if (status.type === "failed") {
         return problem_description(status.problem, organizations);
     }
+    const info = status.type === "found" ? status.info : undefined;
+    const found = status.type === "connecting" ? status.found : info;
+    if (found !== undefined) {
+        return html`<div class="found-org" role="status">
+            ${organization_icon(found)}<span
+                ><b><bdi>${found.name}</bdi></b
+                ><span class="soft">${display_url(found.url)}</span></span
+            >
+        </div>`;
+    }
     return html`<p class="hint soft">
         ${$t({
             defaultMessage: "A Zulip Cloud organization needs only its name, such as fernwood.",
@@ -164,6 +183,12 @@ function problem_description(
     </p>`;
 }
 
+// Each server only knows its own accounts.
+function accounts_url(): string {
+    const server_url = status.type === "found" ? status.info.url : ZULIP_CLOUD_URL;
+    return new URL("/accounts/find/", server_url).href;
+}
+
 function links(): TemplateResult {
     return html`<p class="links soft">
         ${$t_html(
@@ -172,7 +197,7 @@ function links(): TemplateResult {
                     "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>",
             },
             {
-                accounts: (content) => external_link(ACCOUNTS_URL, content),
+                accounts: (content) => external_link(accounts_url(), content),
                 new: (content) => external_link(NEW_ORGANIZATION_URL, content),
             },
         )}
@@ -189,7 +214,25 @@ function on_input({currentTarget: input}: Event): void {
     }
     address = input.value;
     set_status({type: "typing"});
+    if (address.trim() !== "") {
+        lookup_timer = setTimeout(() => {
+            void show_preview();
+        }, LOOKUP_DELAY_MS);
+    }
     redraw();
+}
+
+async function show_preview(): Promise<void> {
+    const question = set_status({type: "typing"});
+    try {
+        const info = await commands.find_organization(address);
+        if (question === last_question) {
+            set_status({type: "found", info});
+            redraw();
+        }
+    } catch {
+        // The user could still be typing, so this is no time for an error.
+    }
 }
 
 async function submit(event: Event): Promise<void> {
@@ -197,10 +240,11 @@ async function submit(event: Event): Promise<void> {
     if (status.type === "connecting") {
         return;
     }
-    const question = set_status({type: "connecting"});
+    const found = status.type === "found" ? status.info : undefined;
+    const question = set_status({type: "connecting", found});
     redraw();
     try {
-        const info = await commands.find_organization(address);
+        const info = found ?? (await commands.find_organization(address));
         // The user can stop until here.
         if (question === last_question) {
             await commands.add_organization(info);
