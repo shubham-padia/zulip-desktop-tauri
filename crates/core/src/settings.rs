@@ -58,6 +58,18 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 15] = [
     ("trayIcon", "show_tray_icon"),
 ];
 
+/// The colors of the app's own page. Each organization has a setting of its own.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Theme {
+    /// The theme of the system.
+    #[default]
+    Automatic,
+    Light,
+    Dark,
+}
+
 settings! {
     /// Show notifications for new messages.
     show_notifications: bool = true,
@@ -84,6 +96,7 @@ settings! {
     ask_where_to_save: bool = false,
     /// `None` is the system's folder for downloads.
     downloads_folder: Option<PathBuf> = None,
+    theme: Theme = Theme::Automatic,
     /// `None` is the system's language.
     language: Option<String> = None,
 }
