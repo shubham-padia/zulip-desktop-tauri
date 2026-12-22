@@ -9,7 +9,9 @@
         "allow-change-setting",
         "allow-disconnect-organization",
         "allow-find-organization",
+        "allow-go-back",
         "allow-place-page",
+        "allow-reload-page",
         "allow-retry-connection",
         "allow-send-web-app-event",
         "allow-subscribe"
