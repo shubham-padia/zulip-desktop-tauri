@@ -77,6 +77,11 @@ async function load_translation(): Promise<void> {
     try {
         set_translation(await commands.get_translation());
         draw();
+        // The rail moves to the other side for some languages. That moves the
+        // area, but doesn't change its size.
+        if (web_area !== null) {
+            place_page();
+        }
     } catch (error) {
         console.error(error);
     }

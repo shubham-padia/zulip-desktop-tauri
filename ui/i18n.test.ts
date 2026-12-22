@@ -2,7 +2,7 @@
 import {beforeAll, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
-import {example_snapshot} from "./example_state.ts";
+import {example_organization, example_snapshot} from "./example_state.ts";
 import {$t} from "./i18n.ts";
 import {button, start_shell, text} from "./test_shell.ts";
 
@@ -71,4 +71,28 @@ test("the text stays if the translation can't be loaded", async () => {
         expect(log_error).toHaveBeenCalledOnce();
     });
     expect(button("Verbinden")).toBeDefined();
+});
+
+test("the app has another direction for some languages", async () => {
+    const a = example_organization("a");
+    const snapshot = example_snapshot(a);
+    snapshot.settings.settings.language = "he";
+    vi.mocked(commands.get_translation).mockResolvedValue({
+        locale: "he",
+        messages: {},
+    });
+    vi.mocked(commands.place_page).mockClear();
+    shell.show(snapshot);
+
+    await vi.waitFor(() => {
+        expect(document.documentElement.dir).toBe("rtl");
+    });
+    // The rail is on the other side now, so the organization's page moves.
+    expect(commands.place_page).toHaveBeenCalledOnce();
+
+    vi.mocked(commands.get_translation).mockResolvedValue({locale: "en", messages: {}});
+    show("en");
+    await vi.waitFor(() => {
+        expect(document.documentElement.dir).toBe("ltr");
+    });
 });

@@ -111,3 +111,9 @@ a.link:hover {
 .card > p + .buttons {
     margin-top: 18px;
 }
+
+/* "Back" points to where the text starts. */
+[dir="rtl"] .zi-arrow-left,
+[dir="rtl"] .header-back .settings-icon {
+    transform: scaleX(-1);
+}
