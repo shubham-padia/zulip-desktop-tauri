@@ -1,3 +1,5 @@
+use std::mem;
+
 use serde::Serialize;
 use ts_rs::TS;
 use url::Url;
@@ -65,6 +67,9 @@ pub struct PageState {
     /// Whether the web view is loading, also if it still shows an old page.
     pub is_loading: bool,
     pub can_go_back: bool,
+    /// The number of unread messages that the page last told. This stays when
+    /// the page loads again.
+    unread_count: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -122,6 +127,19 @@ impl PageState {
     pub const fn page_loaded(&mut self, content: PageContent) {
         self.content = Some(content);
         self.is_loading = false;
+        if matches!(content, PageContent::Login) {
+            // Another user can log in.
+            self.unread_count = 0;
+        }
+    }
+
+    /// Notes a new number of unread messages. Returns whether messages arrived.
+    ///
+    /// A page tells how many there are when it has loaded. Some do so later, so
+    /// the number from before also shows which messages are not new.
+    pub const fn unread_count_reported(&mut self, count: u32) -> bool {
+        let previous = mem::replace(&mut self.unread_count, count);
+        !self.is_loading && count > previous
     }
 
     /// The web view shows nothing until the page loads again.
@@ -217,6 +235,37 @@ mod tests {
             let url = url.parse().unwrap();
             assert_eq!(PageContent::at(&organization_url, &url), content, "{url}");
         }
+    }
+
+    #[test]
+    fn only_new_messages_count_as_arrived() {
+        let mut page = PageState {
+            is_loading: true,
+            ..PageState::default()
+        };
+        assert!(!page.unread_count_reported(3));
+        page.page_loaded(PageContent::WebApp);
+
+        assert!(page.unread_count_reported(4));
+        assert!(!page.unread_count_reported(2));
+
+        page.is_loading = true;
+        page.page_loaded(PageContent::WebApp);
+        assert!(!page.unread_count_reported(2));
+        assert!(page.unread_count_reported(3));
+
+        page.page_loaded(PageContent::Login);
+        page.page_loaded(PageContent::WebApp);
+        assert!(page.unread_count_reported(1));
+    }
+
+    #[test]
+    fn the_first_message_counts_as_arrived() {
+        let mut page = PageState::default();
+        page.page_loaded(PageContent::WebApp);
+
+        // The page doesn't tell that there are none.
+        assert!(page.unread_count_reported(1));
     }
 
     #[test]

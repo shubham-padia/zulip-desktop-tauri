@@ -5,6 +5,7 @@
 
 mod app_state;
 mod arguments;
+mod attention;
 mod bridge;
 mod commands;
 mod confirm;

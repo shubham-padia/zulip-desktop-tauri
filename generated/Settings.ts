@@ -23,8 +23,7 @@ do_not_disturb: boolean,
  */
 show_unread_badge: boolean, 
 /**
- * Flash the button in the taskbar for a new notification. Only on
- * Windows.
+ * Flash the button in the taskbar for new messages. Only on Windows.
  */
 flash_taskbar: boolean, show_tray_icon: boolean, show_sidebar: boolean, 
 /**

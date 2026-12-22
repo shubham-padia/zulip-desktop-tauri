@@ -91,8 +91,7 @@ settings! {
     do_not_disturb: bool = false,
     /// Show the number of unread messages on the app's icon.
     show_unread_badge: bool = true,
-    /// Flash the button in the taskbar for a new notification. Only on
-    /// Windows.
+    /// Flash the button in the taskbar for new messages. Only on Windows.
     flash_taskbar: bool = true,
     show_tray_icon: bool = true,
     show_sidebar: bool = true,
@@ -158,6 +157,11 @@ impl Settings {
     #[must_use]
     pub const fn may_notify(&self) -> bool {
         self.show_notifications && !self.do_not_disturb
+    }
+
+    #[must_use]
+    pub const fn may_flash_taskbar(&self) -> bool {
+        self.flash_taskbar && !self.do_not_disturb
     }
 
     #[must_use]
@@ -277,10 +281,12 @@ mod tests {
     fn do_not_disturb_overrides_the_other_settings_without_changing_them() {
         let mut settings = Settings::default();
         assert!(settings.may_notify());
+        assert!(settings.may_flash_taskbar());
         assert!(!settings.is_muted());
 
         settings.do_not_disturb = true;
         assert!(!settings.may_notify());
+        assert!(!settings.may_flash_taskbar());
         assert!(settings.is_muted());
 
         settings.do_not_disturb = false;
@@ -288,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn sounds_and_notifications_can_be_turned_off_separately() {
+    fn each_way_to_get_attention_can_be_turned_off_alone() {
         let muted = Settings {
             mute_sounds: true,
             ..Settings::default()
@@ -302,5 +308,11 @@ mod tests {
         };
         assert!(!hidden.may_notify());
         assert!(!hidden.is_muted());
+
+        let still = Settings {
+            flash_taskbar: false,
+            ..Settings::default()
+        };
+        assert!(!still.may_flash_taskbar());
     }
 }
