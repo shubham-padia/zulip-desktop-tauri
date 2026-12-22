@@ -55,6 +55,16 @@ pub enum View {
     Settings,
 }
 
+/// What the user sees in the window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WindowContent<'state> {
+    /// The page of the organization with this name.
+    Organization(&'state str),
+    /// Also shown if there is no organization.
+    AddOrganization,
+    Settings,
+}
+
 /// What the app's own page needs in order to draw itself.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -190,18 +200,21 @@ impl State {
         }
     }
 
-    /// The title of the window.
+    /// What the title of the window has to say.
     #[must_use]
-    pub fn title(&self) -> String {
+    pub fn window_content(&self) -> WindowContent<'_> {
         let active = self
             .active_organization_id()
             .and_then(|organization_id| self.organizations().get(organization_id));
-        let page = match (self.view, active) {
-            (View::Settings, _) => "Settings",
-            (View::Organization, Some(organization)) => &organization.name,
-            (View::Organization, None) | (View::AddOrganization, _) => "Add organization",
-        };
-        format!("Zulip - {page}")
+        match (self.view, active) {
+            (View::Settings, _) => WindowContent::Settings,
+            (View::Organization, Some(organization)) => {
+                WindowContent::Organization(&organization.name)
+            }
+            (View::Organization, None) | (View::AddOrganization, _) => {
+                WindowContent::AddOrganization
+            }
+        }
     }
 
     #[must_use]
@@ -1012,18 +1025,24 @@ mod tests {
     #[test]
     fn the_title_names_what_the_window_shows() {
         let mut state = Fixture::new().load();
-        assert_eq!(state.title(), "Zulip - Add organization");
+        assert_eq!(state.window_content(), WindowContent::AddOrganization);
 
         let organization_id = add(&mut state, &["a.test"])[0];
-        assert_eq!(state.title(), "Zulip - a.test");
+        assert_eq!(
+            state.window_content(),
+            WindowContent::Organization("a.test")
+        );
 
         state.show_view(View::AddOrganization);
-        assert_eq!(state.title(), "Zulip - Add organization");
+        assert_eq!(state.window_content(), WindowContent::AddOrganization);
         state.show_view(View::Settings);
-        assert_eq!(state.title(), "Zulip - Settings");
+        assert_eq!(state.window_content(), WindowContent::Settings);
 
         state.activate_organization(organization_id).unwrap();
-        assert_eq!(state.title(), "Zulip - a.test");
+        assert_eq!(
+            state.window_content(),
+            WindowContent::Organization("a.test")
+        );
     }
 
     #[test]

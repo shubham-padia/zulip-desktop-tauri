@@ -8,7 +8,7 @@ use tauri::{
     webview::WebviewBuilder,
     window::WindowBuilder,
 };
-use zulip_desktop_core::{self as core, State};
+use zulip_desktop_core::{self as core, WindowContent};
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
@@ -18,6 +18,7 @@ use {std::time::Duration, tauri::async_runtime, tokio::time};
 use crate::{
     app_state::{AppState, lock},
     arguments::Arguments,
+    i18n::tr,
     pages,
 };
 
@@ -41,7 +42,7 @@ pub(crate) struct ShownColors(Mutex<Option<bool>>);
 /// the page of each organization, so that they can be placed side by side.
 pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
-        .title(app.state::<AppState>().read(State::title))
+        .title(title(app))
         .inner_size(DEFAULT_SIZE.width, DEFAULT_SIZE.height)
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
         .visible(!arguments.is_hidden)
@@ -132,18 +133,28 @@ pub(crate) fn recover(app: &AppHandle) {
     });
 }
 
-/// Shows the state in the parts of the window that the system draws.
-pub(crate) fn update(app: &AppHandle) {
-    let Some(window) = window(app) else { return };
-    let title = app.state::<AppState>().read(State::title);
-    if let Err(error) = window.set_title(&title) {
+fn title(app: &AppHandle) -> String {
+    let content = app
+        .state::<AppState>()
+        .read(|state| match state.window_content() {
+            WindowContent::Organization(name) => name.to_owned(),
+            WindowContent::AddOrganization => tr("Add organization"),
+            WindowContent::Settings => tr("Settings"),
+        });
+    format!("Zulip - {content}")
+}
+
+/// Shows the state in the title. The language has to be up to date before.
+pub(crate) fn update_title(app: &AppHandle) {
+    if let Some(window) = window(app)
+        && let Err(error) = window.set_title(&title(app))
+    {
         log::error!("Could not change the title of the window: {error}");
     }
-    show_colors(app);
 }
 
 /// Changes the colors behind the pages after a change of the theme.
-fn show_colors(app: &AppHandle) {
+pub(crate) fn show_colors(app: &AppHandle) {
     let Some(window) = window(app) else { return };
     let is_dark = is_dark(app, &window);
     if lock(&app.state::<ShownColors>().0).replace(is_dark) == Some(is_dark) {
