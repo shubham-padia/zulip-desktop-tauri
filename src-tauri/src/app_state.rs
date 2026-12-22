@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State};
 
-use crate::{pages, platform};
+use crate::{pages, platform, shell};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -66,6 +66,7 @@ pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -
     let result = change(&mut lock(&app_state.state));
     app_state.update_shell();
     pages::lay_out(app);
+    shell::update(app);
     result
 }
 

@@ -185,6 +185,20 @@ impl State {
         }
     }
 
+    /// The title of the window.
+    #[must_use]
+    pub fn title(&self) -> String {
+        let active = self
+            .active_organization_id()
+            .and_then(|organization_id| self.organizations().get(organization_id));
+        let page = match (self.view, active) {
+            (View::Settings, _) => "Settings",
+            (View::Organization, Some(organization)) => &organization.name,
+            (View::Organization, None) | (View::AddOrganization, _) => "Add organization",
+        };
+        format!("Zulip - {page}")
+    }
+
     #[must_use]
     pub fn settings(&self) -> EffectiveSettings {
         self.enterprise.apply(self.settings.settings.clone())
@@ -969,6 +983,23 @@ mod tests {
         let result = state.change_setting("do_not_disturb", json!(true));
 
         assert_eq!(result, Err(SaveError::NotAllowed(folder.clone()).into()));
+    }
+
+    #[test]
+    fn the_title_names_what_the_window_shows() {
+        let mut state = Fixture::new().load();
+        assert_eq!(state.title(), "Zulip - Add organization");
+
+        let organization_id = add(&mut state, &["a.test"])[0];
+        assert_eq!(state.title(), "Zulip - a.test");
+
+        state.show_view(View::AddOrganization);
+        assert_eq!(state.title(), "Zulip - Add organization");
+        state.show_view(View::Settings);
+        assert_eq!(state.title(), "Zulip - Settings");
+
+        state.activate_organization(organization_id).unwrap();
+        assert_eq!(state.title(), "Zulip - a.test");
     }
 
     #[test]
