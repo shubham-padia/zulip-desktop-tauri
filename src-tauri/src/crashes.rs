@@ -1,0 +1,99 @@
+//! Loads the page of an organization again after it crashed.
+
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use tauri::{AppHandle, Manager, async_runtime};
+use tokio::time;
+use zulip_desktop_core::{Backoff, OrganizationId, PageState};
+
+use crate::{app_state::lock, connections, pages};
+
+/// A page that crashes later than this worked, so the next crash is a new
+/// problem.
+const WORKING_TIME: Duration = Duration::from_mins(1);
+
+/// The last crash of each page.
+#[derive(Default)]
+pub(crate) struct Crashes(Mutex<HashMap<OrganizationId, Crash>>);
+
+struct Crash {
+    backoff: Backoff,
+    /// When the page loads again.
+    next_load: Instant,
+}
+
+impl Crashes {
+    /// How long to wait before the page loads again, or `None` if it worked
+    /// before.
+    fn add(&self, organization_id: OrganizationId, now: Instant) -> Option<Duration> {
+        let mut crashes = lock(&self.0);
+        if let Some(crash) = crashes.get_mut(&organization_id)
+            && now.saturating_duration_since(crash.next_load) < WORKING_TIME
+        {
+            let delay = crash.backoff.next_delay();
+            crash.next_load = now + delay;
+            return Some(delay);
+        }
+        let crash = Crash {
+            backoff: Backoff::new(),
+            next_load: now,
+        };
+        crashes.insert(organization_id, crash);
+        None
+    }
+
+    pub(crate) fn forget(&self, organization_id: OrganizationId) {
+        lock(&self.0).remove(&organization_id);
+    }
+}
+
+pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
+    log::error!("The page of an organization crashed");
+    connections::update_page(app, organization_id, PageState::crashed);
+    let delay = app.state::<Crashes>().add(organization_id, Instant::now());
+    let Some(delay) = delay else {
+        pages::load_again(app, organization_id);
+        return;
+    };
+    let app = app.clone();
+    async_runtime::spawn(async move {
+        time::sleep(delay).await;
+        // The conversation that it showed could be the reason.
+        pages::load(&app, organization_id);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_keeps_crashing_loads_less_and_less_often() {
+        let crashes = Crashes::default();
+        let id = OrganizationId::generate();
+        let mut now = Instant::now();
+
+        let delays = [(); 5].map(|()| {
+            let delay = crashes.add(id, now);
+            now += delay.unwrap_or_default() + Duration::from_secs(1);
+            delay.map(|delay| delay.as_secs())
+        });
+
+        assert_eq!(delays, [None, Some(5), Some(5), Some(10), Some(15)]);
+    }
+
+    #[test]
+    fn a_page_that_worked_loads_again_at_once() {
+        let crashes = Crashes::default();
+        let id = OrganizationId::generate();
+        let now = Instant::now();
+        crashes.add(id, now);
+
+        assert_eq!(crashes.add(id, now + WORKING_TIME), None);
+        assert_eq!(crashes.add(OrganizationId::generate(), now), None);
+    }
+}
