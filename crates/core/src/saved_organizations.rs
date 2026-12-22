@@ -47,6 +47,21 @@ impl SavedOrganizations {
         (saved, problems)
     }
 
+    /// Adds the organizations whose address isn't here yet.
+    pub(crate) fn add_missing(&mut self, others: &Self) {
+        for organization in &others.organizations {
+            if self.organizations.with_url(&organization.url).is_none() {
+                // An ID that was just generated is never in the list.
+                let _ = self.organizations.push(organization.clone());
+            }
+        }
+        if self.active_organization_id.is_none() {
+            self.active_organization_id = others
+                .active_organization_id
+                .filter(|organization_id| self.organizations.get(*organization_id).is_some());
+        }
+    }
+
     fn read(&mut self, json: &Value) -> Result<(), String> {
         let organization = Organization::deserialize(json)
             .map_err(|error| format!("an organization is not valid: {error}"))?;
