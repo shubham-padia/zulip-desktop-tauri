@@ -24,6 +24,7 @@ export function advanced_section(settings: EffectiveSettings): Section {
         groups: [
             {title: $t({defaultMessage: "Custom CSS"}), rows: [custom_css_row(settings)]},
             {title: $t({defaultMessage: "Troubleshooting"}), rows: [logs_row()]},
+            {title: $t({defaultMessage: "Reset"}), rows: [reset_row()]},
         ],
     };
 }
@@ -144,4 +145,27 @@ async function save_logs(): Promise<void> {
         logs_status = "failed";
     }
     redraw();
+}
+
+function reset_row(): Row {
+    const id = "reset-app";
+    const hint = $t({
+        defaultMessage:
+            "Removes all organizations and settings from this computer. Your Zulip accounts aren't affected.",
+    });
+    return setting_row({
+        id,
+        label: $t({defaultMessage: "Reset the app"}),
+        hint,
+        control: html`<button
+            type="button"
+            class="button is-danger"
+            aria-describedby=${ifDefined(description_ids(id, {hint, is_locked: false}))}
+            @click=${() => {
+                run(commands.reset_app());
+            }}
+        >
+            ${$t({defaultMessage: "Reset app"})}
+        </button>`,
+    });
 }
