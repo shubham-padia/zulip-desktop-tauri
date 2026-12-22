@@ -1,0 +1,566 @@
+/* Zulip desktop: the app's own surfaces, except settings (settings/settings.css).
+   Both apps ship this file unchanged. Values come from tokens.css, icons from icons.css. */
+
+@font-face {
+    font-family: "Source Sans 3 VF";
+    font-weight: 200 900;
+    src: url("fonts/SourceSans3VF.woff2") format("woff2");
+}
+
+/* Layout: the rail, then the pane. The organization's page is a native view placed over #web-area. */
+.app {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--c-bg);
+    font: var(--p-size) / var(--p-leading) var(--p-font);
+
+    &,
+    & * {
+        box-sizing: border-box;
+    }
+
+    & [hidden] {
+        display: none !important;
+    }
+
+    & :is(button, input) {
+        margin: 0;
+        font: inherit;
+        color: inherit;
+    }
+
+    & button {
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+    }
+
+    & :is(h1, p) {
+        margin: 0;
+    }
+
+    & :focus-visible {
+        outline: 2px solid var(--p-focus);
+        outline-offset: -2px;
+    }
+}
+
+.pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--p-bg);
+    color: var(--p-ink);
+}
+
+.web-area {
+    flex: 1;
+    min-height: 0;
+    background: var(--web-bg);
+}
+
+.spin {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* The organization rail */
+.rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    width: var(--rail-width);
+    padding: 6px 0;
+    background: var(--c-bg);
+    color: var(--c-ink);
+    user-select: none;
+}
+
+.org-list {
+    position: relative;
+    flex: 0 1 auto;
+    width: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+
+    /* Before Safari 18.2, WebKit knows only this. */
+    &::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Fades the last row while more organizations are below it. */
+    &.has-more {
+        mask: linear-gradient(hsl(0deg 0% 0%) calc(100% - 30px), transparent);
+    }
+}
+
+.org {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    width: 100%;
+    height: var(--org-height);
+
+    &:hover .org-cell {
+        background: var(--c-hover);
+    }
+
+    &[aria-current="page"] {
+        & .org-cell {
+            background: var(--c-on);
+        }
+
+        /* Bar at the window's edge */
+        &::before {
+            content: "";
+            position: absolute;
+            top: 12px;
+            inset-inline-start: 0;
+            width: 3px;
+            height: 24px;
+            border-start-end-radius: 3px;
+            border-end-end-radius: 3px;
+            background: var(--c-mark);
+        }
+    }
+
+    & .count {
+        position: absolute;
+        top: 0;
+        inset-inline-end: 4px;
+        box-shadow: 0 0 0 2px var(--c-bg);
+    }
+}
+
+.org-cell {
+    position: relative;
+    width: var(--org-cell);
+    height: var(--org-cell);
+    padding: 6px;
+    border-radius: 9px;
+}
+
+.org-icon {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 22%;
+    object-fit: cover;
+
+    .org.has-problem & {
+        filter: saturate(0.6);
+    }
+
+    /* This computer has no network */
+    .rail.is-offline & {
+        filter: grayscale(1);
+        opacity: 0.6;
+    }
+}
+
+.rail.is-offline .count {
+    opacity: 0.5;
+}
+
+.org-problem {
+    position: absolute;
+    inset-inline-end: 1px;
+    bottom: 1px;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--c-bg);
+    color: var(--c-problem);
+    font-size: 15px;
+
+    &.is-logged-out {
+        color: var(--c-icon);
+        font-size: 11px;
+    }
+}
+
+.org-shortcut {
+    margin-top: -1px;
+    color: var(--c-icon);
+    font-size: 11px;
+    line-height: 13px;
+    opacity: 0.85;
+
+    /* "⌘1" keeps its order in languages that go from right to left. */
+    unicode-bidi: plaintext;
+}
+
+.count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 5px;
+    background: var(--c-count);
+    color: var(--c-count-ink);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+    text-align: center;
+
+    /* So does "1K+". */
+    unicode-bidi: plaintext;
+}
+
+/* Organizations below the fold: an arrow and their unread messages. */
+.org-more {
+    display: flex;
+    flex: none;
+    gap: 3px;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 24px;
+    color: var(--c-icon);
+    font-size: 14px;
+
+    &:hover {
+        background: var(--c-hover);
+    }
+}
+
+.rail-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: auto;
+}
+
+.tool {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--tool-width);
+    height: var(--tool-height);
+    margin: 1px 0;
+    border-radius: var(--p-radius);
+    color: var(--c-icon);
+    font-size: 21px;
+
+    .app &:disabled {
+        opacity: 0.38;
+        cursor: default;
+    }
+
+    &:not(:disabled):hover {
+        background: var(--c-hover);
+    }
+
+    &:is([aria-pressed="true"], [aria-current="page"]) {
+        background: var(--c-on);
+        color: var(--c-mark);
+    }
+}
+
+/* The app's own pages: add organization, connection problems, loading */
+.page {
+    position: relative;
+    display: grid;
+    flex: 1;
+    align-content: safe center;
+    justify-items: center;
+    min-height: 0;
+    padding: 28px 24px;
+    overflow: auto;
+
+    &:has(.page-header) {
+        padding-top: calc(var(--header-height) + 20px);
+    }
+
+    &.is-loading {
+        gap: 12px;
+        background: var(--web-bg);
+        color: var(--p-soft);
+
+        & .zi {
+            font-size: 26px;
+        }
+    }
+}
+
+.page-header {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    height: var(--header-height);
+    padding: 0;
+    padding-inline: 10px 16px;
+    border-bottom: 1px solid var(--h-line);
+    background: var(--h-bg);
+    color: var(--h-ink);
+
+    & b {
+        flex: none;
+        max-width: 60%;
+        overflow: hidden;
+        font-size: var(--t-header);
+        font-weight: 650;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    & .org-icon {
+        flex: none;
+        width: 26px;
+        height: 26px;
+        margin-inline-start: 8px;
+    }
+
+    & .address {
+        overflow: hidden;
+        opacity: 0.78;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.header-back {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--p-radius);
+    font-size: 18px;
+
+    &:hover {
+        background: var(--c-hover);
+    }
+}
+
+.card {
+    width: min(var(--card-width), 100%);
+    padding: 28px 30px 26px;
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-card-radius);
+    background: var(--p-card);
+    overflow-wrap: anywhere;
+
+    & h1 {
+        margin-bottom: 6px;
+        font-size: var(--t-title);
+        font-weight: 650;
+        line-height: 1.2;
+    }
+
+    & form {
+        margin-top: 18px;
+    }
+
+    & label {
+        display: block;
+        margin-bottom: 5px;
+        font-weight: 600;
+    }
+
+    & .hint {
+        margin: 8px 0 18px;
+    }
+
+    & .retry {
+        margin: 12px 0 18px;
+    }
+
+    & .links {
+        margin-top: 18px;
+    }
+
+    & .links + .links {
+        margin-top: 4px;
+    }
+}
+
+.soft {
+    color: var(--p-soft);
+}
+
+.field {
+    width: 100%;
+    height: var(--field-height);
+    padding: 0 10px;
+    border: 1px solid var(--p-field-line);
+    border-radius: var(--p-radius);
+    background: var(--p-field);
+
+    .app & {
+        color: var(--p-ink);
+    }
+
+    &::placeholder {
+        color: var(--p-soft);
+        opacity: 1;
+    }
+
+    &[aria-invalid="true"] {
+        border-color: var(--p-error-line);
+        box-shadow: 0 0 0 1px var(--p-error-line);
+    }
+}
+
+.field-error {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    margin: 8px 0 18px !important;
+    color: var(--p-error);
+    line-height: 1.35;
+
+    & .zi {
+        margin-top: 0.15em;
+    }
+}
+
+/* The organization found at the address */
+.found-org {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 12px 0 18px;
+    padding: 11px 13px;
+    border-radius: var(--p-card-radius);
+    background: var(--p-quiet);
+
+    & .org-icon {
+        flex: none;
+        width: 38px;
+        height: 38px;
+    }
+
+    & b {
+        display: block;
+        font-weight: 600;
+    }
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.button {
+    min-height: var(--control-height);
+
+    .app & {
+        padding: 5px 14px;
+        border-radius: var(--p-radius);
+        background: var(--p-quiet);
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    .app &.is-primary {
+        background: var(--p-accent);
+        color: var(--p-accent-ink);
+
+        &:not(:disabled):hover {
+            background: var(--p-accent-hover);
+        }
+    }
+
+    .app &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    .app &:focus-visible {
+        outline-offset: 2px;
+    }
+}
+
+.app .link {
+    color: var(--p-link);
+    text-align: start;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline-offset: 2px;
+    }
+}
+
+/* One line at the top of the pane. It takes its own height; whatever is below shrinks to fit. */
+.notice {
+    display: flex;
+    flex: none;
+    gap: 10px;
+    align-items: center;
+    min-height: 40px;
+    padding: 4px;
+    padding-inline: 14px 6px;
+    border-bottom: 1px solid var(--p-line);
+    background: var(--p-card);
+    line-height: 1.3;
+
+    & p {
+        flex: 1;
+        min-width: 0;
+    }
+
+    &.is-error .zi-exclamation-circle {
+        flex: none;
+        color: var(--p-error);
+        font-size: 18px;
+    }
+
+    & .notice-close {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--p-radius);
+        color: var(--p-soft);
+
+        &:hover {
+            background: var(--p-quiet);
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spin {
+        animation-duration: 3s;
+    }
+}
+
+/* Windows high contrast removes backgrounds, so the current item gets an outline. */
+@media (forced-colors: active) {
+    .org[aria-current="page"] .org-cell,
+    .tool:is([aria-pressed="true"], [aria-current="page"]) {
+        outline: 2px solid Highlight;
+    }
+
+    .count,
+    .card,
+    .app .button {
+        border: 1px solid;
+    }
+
+    .zi::before {
+        background: ButtonText;
+    }
+}

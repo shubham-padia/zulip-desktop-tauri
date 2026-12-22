@@ -1,0 +1,670 @@
+/* Zulip desktop: the settings screen. Both apps ship this file unchanged, after tokens.css and app.css.
+   Buttons, fields and error lines are app.css's own. Sizes are in px at 100% zoom. */
+
+.settings {
+    --nav-width: 256px;
+    --edge: 32px;
+    --content-width: 696px; /* 760px with the edges, as in the web app's settings */
+    --danger-fill: color-mix(in srgb, var(--p-error-line) 13%, transparent);
+    --danger-hover: color-mix(in srgb, var(--p-error-line) 21%, transparent);
+
+    container: settings / inline-size;
+    position: relative;
+    display: grid;
+    flex: 1;
+    grid-template: auto minmax(0, 1fr) / var(--nav-width) minmax(0, 1fr);
+    min-width: 0;
+    height: 100%;
+    background: var(--p-card);
+    color: var(--p-ink);
+
+    & * {
+        min-width: 0;
+    }
+
+    & :is(h1, h2, h3, p, ul) {
+        margin: 0;
+        padding: 0;
+        font-size: inherit;
+        font-weight: inherit;
+        list-style: none;
+    }
+
+    & select {
+        margin: 0;
+        font: inherit;
+        color: inherit;
+    }
+
+    & :focus-visible {
+        outline-offset: 1px;
+    }
+
+    & a {
+        color: var(--p-link);
+        text-decoration: none;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    & small {
+        display: block;
+        color: var(--p-soft);
+        font-size: 15px;
+        line-height: 20px;
+    }
+}
+
+.settings-icon {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* The sidebar continues the rail: the same color, and no line between them */
+.settings > nav {
+    display: flex;
+    grid-row: 1 / 3;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--c-bg);
+    color: var(--c-ink);
+    user-select: none;
+
+    & h1 {
+        display: flex;
+        flex: none;
+        gap: 9px;
+        align-items: center;
+        height: var(--header-height);
+        padding: 0;
+        padding-inline: 10px 12px;
+        font-size: var(--t-header);
+        font-weight: 650;
+        white-space: nowrap;
+    }
+
+    & .header-back .settings-icon {
+        width: 20px;
+        height: 20px;
+    }
+
+    & :focus-visible {
+        outline-color: var(--c-mark);
+        outline-offset: -2px;
+    }
+
+    & ul {
+        flex: 1;
+        padding: 4px 0 16px;
+        padding-inline: 10px 12px;
+        overflow-y: auto;
+
+        /* The sidebar is dark in both themes, and so is its scroll bar. */
+        color-scheme: dark;
+        scrollbar-width: thin;
+    }
+
+    & footer {
+        flex: none;
+        padding: 10px 0 12px;
+        padding-inline: 10px 12px;
+    }
+
+    & :is(li, footer) button {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
+        gap: 8px;
+        align-items: center;
+        width: 100%;
+        min-height: 34px;
+        padding: 4px 8px;
+        border-radius: var(--p-radius);
+        text-align: start;
+
+        &:hover {
+            background: var(--c-hover);
+        }
+
+        &[aria-current="page"] {
+            background: var(--c-on);
+            font-weight: 600;
+        }
+
+        & .settings-icon {
+            color: var(--c-icon);
+        }
+    }
+}
+
+.settings-search {
+    position: relative;
+    flex: none;
+    margin: 4px 0 8px;
+    margin-inline: 10px 12px;
+
+    & .settings-icon {
+        position: absolute;
+        top: 8px;
+        inset-inline-start: 8px;
+        opacity: 0.75;
+    }
+
+    .settings & input {
+        display: block;
+        width: 100%;
+        height: 32px;
+        padding: 0 8px;
+        padding-inline-start: 32px;
+        border: 0;
+        border-radius: var(--p-radius);
+        background: color-mix(in srgb, var(--c-ink) 9%, transparent);
+
+        &::placeholder {
+            color: inherit;
+            opacity: 0.8;
+        }
+    }
+}
+
+/* The header names the section, over a hairline that starts at the content's edge */
+.settings > header {
+    display: flex;
+    align-items: center;
+    height: var(--header-height);
+    margin-inline: var(--edge) 8px;
+    border-bottom: 1px solid var(--p-line);
+
+    .settings & h2 {
+        font-size: 22px;
+        font-weight: 650;
+        line-height: 28px;
+    }
+}
+
+.settings > main {
+    padding: 24px var(--edge) 40px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+
+    &:focus-visible {
+        outline: none;
+    }
+
+    & > * {
+        max-width: var(--content-width);
+    }
+
+    & section + section {
+        margin-top: 44px;
+    }
+
+    /* Search results name the section above its settings. */
+    .settings & section > h2 {
+        margin-bottom: 14px;
+        font-size: 20px;
+        font-weight: 650;
+        line-height: 26px;
+    }
+}
+
+.settings-group {
+    & + & {
+        margin-top: 32px;
+        padding-top: 24px;
+        border-top: 1px solid var(--p-line);
+    }
+
+    .settings & > h3 {
+        margin-bottom: 10px;
+        color: var(--p-soft);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 20px;
+    }
+
+    .settings & > .note {
+        max-width: 66ch;
+        margin-top: 12px;
+        color: var(--p-soft);
+        font-size: 15px;
+        line-height: 20px;
+    }
+
+    & .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-top: 20px;
+    }
+}
+
+/* One setting: its name, a hint, the control, then an error or the administrator's lock */
+.setting {
+    & + & {
+        margin-top: 20px;
+    }
+
+    &.is-check + &.is-check {
+        margin-top: 12px;
+    }
+
+    &.is-off > :is(.label, .control, .checkbox, small) {
+        opacity: 0.55;
+    }
+
+    /* The row is already dimmed. Radio buttons and checkboxes stay invisible. */
+    .settings &.is-off :disabled:not([type="radio"], [type="checkbox"]) {
+        opacity: 1;
+    }
+
+    & > .label {
+        display: block;
+    }
+
+    & > .control {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-top: 5px;
+    }
+
+    & .path {
+        color: var(--p-soft);
+        overflow-wrap: anywhere;
+    }
+
+    .settings & > .below {
+        margin-top: 6px;
+    }
+
+    .settings &.is-check > .lock {
+        margin: 2px 0 0;
+        margin-inline-start: 24px;
+    }
+}
+
+.settings :is(.lock, .result) {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--p-soft);
+    font-size: 15px;
+    line-height: 20px;
+}
+
+.settings .setting > .lock {
+    margin-top: 6px;
+}
+
+.settings .field-error {
+    margin: 6px 0 0 !important;
+    font-size: 15px;
+    line-height: 20px;
+}
+
+.settings .field-error .settings-icon {
+    margin-block: 2px;
+}
+
+.settings .control > .field-error {
+    margin: 0 !important;
+}
+
+.settings .button.is-danger {
+    background: var(--danger-fill);
+    color: var(--p-error);
+}
+
+.settings .button.is-danger:hover {
+    background: var(--danger-hover);
+}
+
+.settings .button:not(:disabled, .is-primary, .is-danger):hover {
+    background: color-mix(in srgb, var(--p-ink) 18%, transparent);
+}
+
+.settings :is(.field, .picker) {
+    width: 325px;
+    max-width: 100%;
+}
+
+.checkbox {
+    /* Otherwise, the invisible input stays where it is when the page scrolls,
+       and gets the click for another setting. */
+    position: relative;
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 8px;
+    width: fit-content;
+    cursor: pointer;
+
+    &:has(:disabled) {
+        cursor: default;
+    }
+
+    & input {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        opacity: 0;
+    }
+
+    & i {
+        display: grid;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+        margin-top: 3px;
+        border: 1px solid color-mix(in srgb, var(--p-ink) 62%, transparent);
+        border-radius: 4px;
+    }
+
+    & i .settings-icon {
+        width: 12px;
+        height: 12px;
+        stroke-width: 3;
+        visibility: hidden;
+    }
+
+    & input:checked + i {
+        border-color: var(--p-accent);
+        background: var(--p-accent);
+        color: var(--p-accent-ink);
+    }
+
+    & input:checked + i .settings-icon {
+        visibility: visible;
+    }
+
+    .settings & input:focus-visible + i {
+        outline: 2px solid var(--p-focus);
+        outline-offset: 2px;
+    }
+}
+
+.picker {
+    position: relative;
+    display: block;
+
+    .settings &.is-short {
+        width: 200px;
+    }
+
+    .settings & select {
+        width: 100%;
+        height: var(--field-height);
+        padding: 0 10px;
+        padding-inline-end: 32px;
+        border: 1px solid var(--p-field-line);
+        border-radius: var(--p-radius);
+        background: var(--p-field);
+        text-overflow: ellipsis;
+        appearance: none;
+    }
+
+    & option {
+        background: var(--p-card);
+        color: var(--p-ink);
+    }
+
+    & .settings-icon {
+        position: absolute;
+        top: 10px;
+        inset-inline-end: 10px;
+        pointer-events: none;
+    }
+}
+
+.settings :is(.field, .picker select):not(:disabled, [aria-invalid]):hover {
+    border-color: color-mix(in srgb, var(--p-ink) 55%, transparent);
+}
+
+.segments {
+    display: inline-grid;
+    grid-auto-columns: minmax(max-content, 1fr);
+    grid-auto-flow: column;
+    gap: 2px;
+    max-width: 100%;
+    padding: 1px;
+    border-radius: 6px;
+    background: light-dark(hsl(0deg 0% 0% / 7%), hsl(0deg 0% 0% / 30%));
+
+    & label {
+        position: relative;
+        cursor: pointer;
+    }
+
+    .settings & input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+    }
+
+    & span {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        border-radius: var(--p-radius);
+        color: var(--p-soft);
+        white-space: nowrap;
+    }
+
+    & input:not(:disabled) + span:hover {
+        background: color-mix(in srgb, var(--p-ink) 6%, transparent);
+    }
+
+    & input:checked + span {
+        border-color: light-dark(hsl(0deg 0% 0% / 30%), hsl(0deg 0% 100% / 16%));
+        background: light-dark(hsl(0deg 0% 100%), hsl(0deg 0% 100% / 7%));
+        color: var(--p-link);
+    }
+
+    .settings & input:focus-visible + span {
+        outline: 2px solid var(--p-focus);
+        outline-offset: -2px;
+    }
+}
+
+.chip {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    height: 32px;
+    padding: 0;
+    padding-inline: 10px 4px;
+    border-radius: var(--p-radius);
+    background: var(--p-quiet);
+
+    & button {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 4px;
+    }
+
+    & button:not(:disabled):hover {
+        background: var(--p-quiet);
+    }
+
+    & .settings-icon {
+        width: 13px;
+        height: 13px;
+    }
+}
+
+.organizations {
+    & li {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: center;
+        padding: 10px 0;
+    }
+
+    & li + li {
+        border-top: 1px solid var(--p-line);
+    }
+
+    & img {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 22%;
+        object-fit: cover;
+    }
+
+    & .who {
+        flex: 1 1 180px;
+        overflow-wrap: anywhere;
+    }
+
+    & b {
+        display: block;
+        font-weight: 600;
+        line-height: 21px;
+    }
+
+    .settings & .problem {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--p-error);
+    }
+
+    .settings & .problem.is-mild {
+        color: var(--p-soft);
+    }
+}
+
+.shortcut-keys {
+    width: 100%;
+    border-collapse: collapse;
+
+    & tr + tr > * {
+        border-top: 1px solid var(--p-line);
+    }
+
+    & :is(th, td) {
+        padding: 5px 0;
+    }
+
+    & th {
+        font-weight: 400;
+        text-align: start;
+    }
+
+    & td {
+        width: 1%;
+        direction: ltr;
+        text-align: end;
+        white-space: nowrap;
+    }
+
+    & kbd {
+        display: inline-block;
+        min-width: 24px;
+        margin-inline-start: 3px;
+        padding: 4px 6px;
+        border: 1px solid var(--p-field-line);
+        border-radius: 4px;
+        background: var(--p-field);
+        font: 600 14px/1 var(--p-font);
+        text-align: center;
+    }
+}
+
+/* In a narrow window the sidebar keeps only its icons */
+@container settings (width < 640px) {
+    .settings > nav {
+        width: 52px;
+
+        & :is(h1, li, footer) span,
+        & .settings-search {
+            display: none;
+        }
+
+        /* A scroll bar would cover the icons, or move them. */
+        & ul {
+            padding: 4px 8px;
+            scrollbar-width: none;
+
+            &::-webkit-scrollbar {
+                display: none;
+            }
+        }
+
+        & footer {
+            padding: 8px;
+        }
+
+        & :is(li, footer) button {
+            grid-template-columns: 1fr;
+            justify-items: center;
+        }
+    }
+
+    .settings > header {
+        margin-inline-start: calc(52px - var(--nav-width) + 20px);
+    }
+
+    .settings > main {
+        margin-inline-start: calc(52px - var(--nav-width));
+        padding-inline: 20px;
+    }
+}
+
+@container settings (width < 460px) {
+    .segments .settings-icon {
+        display: none;
+    }
+
+    .segments span {
+        padding: 0 8px;
+    }
+}
+
+/* Windows high contrast removes backgrounds. */
+@media (forced-colors: active) {
+    .settings {
+        & [aria-current="page"],
+        & .segments input:checked + span {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        }
+
+        & .chip,
+        & .settings-search input {
+            border: 1px solid;
+        }
+
+        & .checkbox input:checked + i {
+            background: Highlight;
+            color: HighlightText;
+            forced-color-adjust: none;
+        }
+    }
+}
