@@ -7,6 +7,7 @@
 mod electron_import;
 mod enterprise;
 mod json_file;
+mod links;
 mod organization;
 mod saved_organizations;
 mod server_info;
@@ -16,6 +17,7 @@ mod settings;
 pub use electron_import::{ElectronImport, ImportRecord};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};
+pub use links::{LinkAction, link_page, may_navigate};
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use saved_organizations::SavedOrganizations;
 pub use server_info::{ServerInfo, ServerInfoError};
