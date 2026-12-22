@@ -243,7 +243,7 @@ test("an organization can be disconnected, unless an administrator added it", ()
 
 test("the list tells two accounts on one server apart", () => {
     show_section("organizations");
-    const account = {type: "user", name: "Ada", email: "ada@a.test"} as const;
+    const account = {type: "user", name: "Ada", email: "ada@a.test", mark: "A"} as const;
     shell.show({
         ...example_snapshot({...a, account}, {...a, organization_id: "b", account: null}),
         view: "settings",

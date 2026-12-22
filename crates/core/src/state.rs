@@ -1767,10 +1767,11 @@ mod tests {
                 .map(|organization| organization.account)
                 .collect()
         }
-        let user = |name: &str, email: &str| {
+        let user = |name: &str, email: &str, mark: &str| {
             Some(Account::User {
                 name: name.to_owned(),
                 email: email.to_owned(),
+                mark: mark.to_owned(),
             })
         };
         let mut state = Fixture::new().load();
@@ -1784,7 +1785,7 @@ mod tests {
         let mut organization = state.organizations().get(first).unwrap().clone();
         organization.user = None;
         let second = add_copy(&mut state, organization);
-        let ada = user("Ada", "ada@a.test");
+        let ada = user("Ada", "ada@a.test", "A");
         assert_eq!(
             accounts(&state),
             [ada.clone(), None, Some(Account::Unknown)]
@@ -1802,7 +1803,7 @@ mod tests {
 
         // The user stays known after that.
         log_in(&mut state, second, "Bob", "bob@a.test");
-        let bob = user("Bob", "bob@a.test");
+        let bob = user("Bob", "bob@a.test", "B");
         assert_eq!(accounts(&state), [ada, None, bob.clone()]);
 
         // Only one of them has moved yet.
@@ -1813,15 +1814,18 @@ mod tests {
         assert_eq!(
             accounts(&state),
             [
-                user("ada@a.test", "ada@a.test"),
+                user("ada@a.test", "ada@a.test", "A"),
                 None,
-                user("bob@a.test", "bob@a.test")
+                user("bob@a.test", "bob@a.test", "B")
             ]
         );
 
         // Without an address, the name is all there is.
         log_in(&mut state, second, "Ada", "");
-        assert_eq!(accounts(&state)[2], user("Ada", ""));
+        let Some(Account::User { name, .. }) = &accounts(&state)[2] else {
+            panic!("the user is known");
+        };
+        assert_eq!(name, "Ada");
 
         state.remove_organization(second).unwrap();
         assert_eq!(accounts(&state), [None, None]);

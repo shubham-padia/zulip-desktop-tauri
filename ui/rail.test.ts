@@ -200,7 +200,7 @@ test("the label tells about unread messages or a problem", () => {
 test("two accounts on one server have the name of the user", () => {
     shell.show(
         example_snapshot(
-            {...a, account: {type: "user", name: "Ada", email: "ada@a.test"}},
+            {...a, account: {type: "user", name: "Ada", email: "ada@a.test", mark: "A"}},
             {...b, name: "a", account: {type: "logged_out"}, connection: {type: "logged_out"}},
             {...example_organization("c"), name: "a", account: {type: "unknown"}},
         ),
@@ -209,6 +209,10 @@ test("two accounts on one server have the name of the user", () => {
     expect(labels()).toEqual(["a (Ada)", "a (not logged in)", "a"]);
     const titles = [...document.querySelectorAll<HTMLElement>(".org")].map(({title}) => title);
     expect(titles.map((title) => plain(title))).toEqual(["a (Ada)", "a (not logged in)", "a"]);
+    const marks = [...document.querySelectorAll(".org")].map((each) =>
+        each.querySelector(".org-account")?.textContent.trim(),
+    );
+    expect(marks).toEqual(["A", undefined, undefined]);
 });
 
 test("without a network, no organization has a mark of its own", () => {

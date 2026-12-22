@@ -7,4 +7,9 @@ export type Account = { "type": "user",
 /**
  * The email address, if another account has the same name.
  */
-name: string, email: string, } | { "type": "logged_out" } | { "type": "unknown" };
+name: string, email: string, 
+/**
+ * The first letter of the name, for the icon. This is a number if two
+ * accounts have the same letter.
+ */
+mark: string, } | { "type": "logged_out" } | { "type": "unknown" };
