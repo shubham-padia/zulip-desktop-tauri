@@ -24,6 +24,7 @@
     },
     "bundle": {
         "active": true,
+        "targets": ["app", "dmg", "nsis", "msi", "deb", "appimage"],
         "icon": [
             "icons/32x32.png",
             "icons/128x128.png",
@@ -31,8 +32,20 @@
             "icons/icon.icns",
             "icons/icon.ico"
         ],
+        "publisher": "Kandra Labs, Inc.",
+        "homepage": "https://zulip.com",
+        "copyright": "Copyright Kandra Labs, Inc.",
+        "category": "Productivity",
+        "shortDescription": "Zulip desktop app",
+        "longDescription": "Zulip is an organized team chat app. This app shows all of your Zulip organizations in one window.",
+        "linux": {
+            "deb": {
+                "section": "net"
+            }
+        },
         "macOS": {
-            "minimumSystemVersion": "14.0"
+            "minimumSystemVersion": "14.0",
+            "signingIdentity": "-"
         },
         "windows": {
             "minimumWebview2Version": "101.0.1210.39"
