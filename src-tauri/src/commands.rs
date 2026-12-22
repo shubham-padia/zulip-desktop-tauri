@@ -17,7 +17,7 @@ use crate::{
     app_state::{self, AppState},
     connections, disconnect, organization_menu,
     pages::{self, PageInsets, PageLayout},
-    unsaved,
+    restart, unsaved,
 };
 
 /// Sends the state to the page now, and whenever it changes.
@@ -127,6 +127,12 @@ pub(crate) fn retry_unsaved_change(app: AppHandle) -> Result<(), StateError> {
 #[tauri::command]
 pub(crate) fn dismiss_unsaved_change(app: AppHandle) {
     unsaved::dismiss(&app);
+}
+
+/// Some settings take effect only when the app starts.
+#[tauri::command]
+pub(crate) fn restart(app: AppHandle) {
+    restart::restart(&app);
 }
 
 /// Places the page of the active organization in the window, or hides it.

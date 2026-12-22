@@ -80,6 +80,10 @@ export async function dismiss_unsaved_change(): Promise<void> {
     await invoke("dismiss_unsaved_change");
 }
 
+export async function restart(): Promise<void> {
+    await invoke("restart");
+}
+
 export async function place_page(insets: PageInsets | null): Promise<void> {
     await invoke("place_page", {insets});
 }
