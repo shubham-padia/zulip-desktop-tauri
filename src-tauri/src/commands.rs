@@ -15,7 +15,9 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState},
-    connections, disconnect, organization_menu,
+    connections, disconnect,
+    downloads::{self, DownloadsFolder},
+    organization_menu,
     pages::{self, PageInsets, PageLayout},
     restart, unsaved,
 };
@@ -127,6 +129,19 @@ pub(crate) fn retry_unsaved_change(app: AppHandle) -> Result<(), StateError> {
 #[tauri::command]
 pub(crate) fn dismiss_unsaved_change(app: AppHandle) {
     unsaved::dismiss(&app);
+}
+
+/// Asks the user for the folder that downloads go to, and saves the answer.
+#[tauri::command]
+pub(crate) async fn choose_downloads_folder(app: AppHandle) -> Result<(), StateError> {
+    downloads::choose_folder(&app).await
+}
+
+/// The folder that downloads go to. This can change without a change to the
+/// settings, for example when the user connects a disk.
+#[tauri::command]
+pub(crate) async fn find_downloads_folder(app: AppHandle) -> Option<DownloadsFolder> {
+    downloads::find_folder(&app)
 }
 
 /// Some settings take effect only when the app starts.
