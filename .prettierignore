@@ -7,3 +7,6 @@
 # The text of the license is not ours to format
 /LICENSE
 /ui/design/fonts/LICENSE.md
+
+# A script makes this file, and it is the same in zulip-desktop-electron
+/ui/design/icons.css
