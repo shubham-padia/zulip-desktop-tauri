@@ -65,3 +65,14 @@ export function text(selector: string): string | undefined {
     const content = document.querySelector(selector)?.textContent;
     return content === undefined ? undefined : plain(content).replaceAll(/\s+/g, " ").trim();
 }
+
+export function press(key: string): void {
+    const target = document.activeElement ?? document.body;
+    target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+}
+
+export function type_into(selector: string, value: string): void {
+    const input = document.querySelector<HTMLInputElement>(selector)!;
+    input.value = value;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+}

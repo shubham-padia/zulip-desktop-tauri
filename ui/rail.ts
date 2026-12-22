@@ -10,6 +10,7 @@ import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {run} from "./actions.ts";
+import {focus_address} from "./add_organization_page.ts";
 import * as commands from "./commands.ts";
 import {type ConnectionMark, connection_mark} from "./connection.ts";
 import {$t} from "./i18n.ts";
@@ -37,12 +38,13 @@ export function initialize_rail(): HTMLElement {
 
 export function render_rail(snapshot: Snapshot): void {
     last_snapshot = snapshot;
-    const {active_organization_id} = snapshot;
+    const {active_organization_id, view} = snapshot;
     element.classList.toggle("is-offline", !navigator.onLine);
     render(rail_template(snapshot), element);
     update_below();
-    if (active_organization_id !== shown_organization_id) {
-        shown_organization_id = active_organization_id;
+    const current_id = view === "organization" ? active_organization_id : null;
+    if (current_id !== shown_organization_id) {
+        shown_organization_id = current_id;
         // The button for more organizations takes some of the space, so this
         // comes after it.
         element.querySelector('.org[aria-current="page"]')?.scrollIntoView({block: "nearest"});
@@ -82,10 +84,13 @@ function count_below(): boolean {
 }
 
 function rail_template(snapshot: Snapshot): TemplateResult {
-    const {organizations, active_organization_id} = snapshot;
-    const active = organizations.find((each) => each.organization_id === active_organization_id);
+    const {organizations, active_organization_id, view} = snapshot;
+    const current_id = view === "organization" ? active_organization_id : null;
+    const active = organizations.find((each) => each.organization_id === current_id);
     const is_loading =
         active !== undefined && (active.is_loading || active.connection.type === "loading");
+    const is_adding =
+        view === "add_organization" || (view === "organization" && active === undefined);
 
     return html`<div class="org-list ${below.length > 0 ? "has-more" : ""}" @scroll=${update_below}>
             ${repeat(
@@ -95,11 +100,24 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                     organization_button(
                         organization,
                         index,
-                        organization.organization_id === active_organization_id,
+                        organization.organization_id === current_id,
                     ),
             )}
         </div>
         ${more_button(organizations)}
+        ${tool_button({
+            icon_name: "plus",
+            label: $t({defaultMessage: "Add organization"}),
+            is_current: is_adding,
+            on_click() {
+                if (is_adding) {
+                    // Nothing else would change. The user goes on typing.
+                    focus_address();
+                } else {
+                    run(commands.show_view("add_organization"));
+                }
+            },
+        })}
         <div class="rail-tools">
             ${tool_button({
                 icon_name: "rotate-cw",
@@ -257,18 +275,21 @@ function tool_button({
     on_click,
     is_spinning = false,
     is_disabled = false,
+    is_current = false,
 }: {
     icon_name: IconName;
     label: string;
     on_click: () => void;
     is_spinning?: boolean;
     is_disabled?: boolean;
+    is_current?: boolean;
 }): TemplateResult {
     return html`<button
         type="button"
         class="tool"
         title=${label}
         aria-label=${label}
+        aria-current=${ifDefined(is_current ? "page" : undefined)}
         aria-disabled=${ifDefined(is_disabled ? "true" : undefined)}
         @click=${() => {
             if (!is_disabled) {
