@@ -2,7 +2,8 @@
 
 import type {View} from "../../generated/View.ts";
 
-export type SectionId = "general" | "notifications" | "organizations" | "files" | "network";
+export type SectionId =
+    "general" | "notifications" | "organizations" | "files" | "network" | "shortcuts";
 
 export const settings_state: {
     section_id: SectionId;

@@ -81,7 +81,7 @@ test("the search looks through every section", () => {
     expect(headings()).toEqual(["General"]);
 
     type_into(SEARCH, "organization list");
-    expect(headings()).toEqual(["General"]);
+    expect(headings()).toEqual(["General", "Shortcuts"]);
 
     type_into(SEARCH, "nothing like this");
     expect(text("main")).toBe("No settings match “nothing like this”.");
