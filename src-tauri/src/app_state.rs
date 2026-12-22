@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State};
 
-use crate::{badge, i18n, pages, platform, shell, sounds, tray};
+use crate::{badge, i18n, menu, pages, platform, shell, sounds, tray};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -84,6 +84,9 @@ pub(crate) fn show_outside_window(app: &AppHandle) {
             }
             if let Err(error) = tray::update(&app) {
                 log::error!("Could not update the tray icon: {error}");
+            }
+            if let Err(error) = menu::update(&app) {
+                log::error!("Could not update the menu: {error}");
             }
         }
     };

@@ -41,6 +41,7 @@ zbus = "5.19.0"
 rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }
 
 [target.'cfg(windows)'.dependencies]
+enigo = { version = "0.6.1", default-features = false }
 tauri-winrt-notification = "0.8.1"
 
 [lints]

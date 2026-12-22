@@ -1,0 +1,570 @@
+//! The menu, and the keyboard shortcuts in it.
+
+use std::error::Error;
+
+#[cfg(windows)]
+use enigo::{Direction, Enigo, Key, Keyboard};
+use serde_json::Value;
+#[cfg(target_os = "macos")]
+use tauri::menu::PredefinedMenuItem;
+use tauri::{
+    AppHandle, Manager, Wry,
+    menu::{
+        AboutMetadataBuilder, CheckMenuItemBuilder, Menu, MenuBuilder, MenuId, MenuItem,
+        MenuItemBuilder, Submenu, SubmenuBuilder,
+    },
+};
+use tauri_plugin_opener::open_url;
+use zulip_desktop_core::{EffectiveSettings, Settings, State, View};
+
+use crate::{
+    app_state::{self, AppState, Shown},
+    i18n::{tr, tr_with},
+    shell, unsaved,
+};
+
+const RELEASES_URL: &str = "https://github.com/zulip/zulip-desktop/releases";
+const WEBSITE_URL: &str = "https://zulip.com";
+const SUPPORT_URL: &str = "https://zulip.com/help/contact-support";
+
+#[derive(Default)]
+pub(crate) struct AppMenu(Shown<MenuContent>);
+
+/// What can change in the menu.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a check mark")]
+struct MenuContent {
+    is_do_not_disturb: bool,
+    has_tray_icon: bool,
+    has_sidebar: bool,
+    is_bar_hidden: bool,
+    /// The settings that an administrator chose.
+    locked: Vec<&'static str>,
+}
+
+impl MenuContent {
+    fn new(state: &State) -> Self {
+        let EffectiveSettings { settings, locked } = state.settings();
+        let Settings {
+            do_not_disturb,
+            show_tray_icon,
+            show_sidebar,
+            hide_menu_bar,
+            ..
+        } = settings;
+        Self {
+            is_do_not_disturb: do_not_disturb,
+            has_tray_icon: show_tray_icon,
+            has_sidebar: show_sidebar,
+            is_bar_hidden: hide_menu_bar,
+            locked,
+        }
+    }
+
+    /// Whether the user can change a setting. The settings page says why not.
+    fn may_change(&self, name: &str) -> bool {
+        !self.locked.contains(&name)
+    }
+}
+
+/// Defines the items that are always there: the name of each, and its ID.
+macro_rules! commands {
+    ($($(#[$attribute:meta])* $name:ident = $id:literal,)*) => {
+        #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+        enum Command {
+            $($(#[$attribute])* $name,)*
+        }
+
+        impl Command {
+            fn id(self) -> MenuId {
+                match self {
+                    $($(#[$attribute])* Self::$name => MenuId::new($id),)*
+                }
+            }
+
+            /// Returns `None` for an item of another menu.
+            fn from_id(menu_id: &MenuId) -> Option<Self> {
+                match menu_id.as_ref() {
+                    $($(#[$attribute])* $id => Some(Self::$name),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+commands! {
+    AddOrganization = "add-organization",
+    ShowSettings = "show-settings",
+    ToggleDoNotDisturb = "toggle-do-not-disturb",
+    ToggleTrayIcon = "toggle-tray-icon",
+    ToggleSidebar = "toggle-sidebar",
+    ToggleMenuBar = "toggle-menu-bar",
+    ContactSupport = "contact-support",
+    ShowReleaseNotes = "show-release-notes",
+    ToggleFullScreen = "toggle-full-screen",
+    #[cfg(windows)]
+    Undo = "undo",
+    #[cfg(windows)]
+    Redo = "redo",
+    #[cfg(windows)]
+    Cut = "cut",
+    #[cfg(windows)]
+    Copy = "copy",
+    #[cfg(windows)]
+    Paste = "paste",
+    #[cfg(not(target_os = "macos"))]
+    PasteAndMatchStyle = "paste-and-match-style",
+    #[cfg(windows)]
+    SelectAll = "select-all",
+    Minimize = "minimize",
+    Close = "close",
+    Quit = "quit",
+}
+
+impl Command {
+    const fn has_check_mark(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleDoNotDisturb
+                | Self::ToggleTrayIcon
+                | Self::ToggleSidebar
+                | Self::ToggleMenuBar
+        )
+    }
+}
+
+pub(crate) fn update(app: &AppHandle) -> tauri::Result<()> {
+    let content = app.state::<AppState>().read(MenuContent::new);
+    app.state::<AppMenu>()
+        .0
+        .update(content, |content| show(app, content))
+}
+
+/// Makes the next update build the menu again, for example in another language.
+pub(crate) fn forget(app: &AppHandle) {
+    app.state::<AppMenu>().0.forget();
+}
+
+fn show(app: &AppHandle, content: &MenuContent) -> tauri::Result<()> {
+    app.set_menu(build(app, content)?)?;
+    #[cfg(target_os = "linux")]
+    keep_shortcuts(app)?;
+    #[cfg(not(target_os = "macos"))]
+    if content.is_bar_hidden {
+        app.hide_menu()?;
+    } else {
+        app.show_menu()?;
+    }
+    Ok(())
+}
+
+fn build(app: &AppHandle, content: &MenuContent) -> tauri::Result<Menu<Wry>> {
+    MenuBuilder::new(app)
+        .items(&[
+            &app_menu(app, content)?,
+            &edit_menu(app)?,
+            &view_menu(app, content)?,
+            &window_menu(app)?,
+            &tools_menu(app)?,
+            &help_menu(app)?,
+        ])
+        .build()
+}
+
+/// GTK turns off the shortcuts of a menu bar that is hidden. This keeps them.
+#[cfg(target_os = "linux")]
+fn keep_shortcuts(app: &AppHandle) -> tauri::Result<()> {
+    use gtk::prelude::{Cast, ContainerExt, WidgetExt, WidgetExtManual};
+
+    let Some(window) = shell::window(app) else {
+        return Ok(());
+    };
+    app.run_on_main_thread(move || match window.default_vbox() {
+        Ok(content) => {
+            for child in content.children() {
+                if let Ok(menu_bar) = child.downcast::<gtk::MenuBar>() {
+                    menu_bar.connect_can_activate_accel(|menu_bar, _| menu_bar.is_sensitive());
+                }
+            }
+        }
+        Err(error) => log::error!("Could not find the menu bar: {error}"),
+    })
+}
+
+/// The first menu. On macOS, the system shows the name of the app in its place.
+fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
+    let title = if cfg!(target_os = "macos") {
+        "Zulip".to_owned()
+    } else {
+        tr("File")
+    };
+    let menu = SubmenuBuilder::new(app, title)
+        .item(&item(
+            app,
+            Command::AddOrganization,
+            &tr("Add organization"),
+            Some("CmdOrCtrl+Shift+N"),
+            true,
+        )?)
+        .item(
+            &CheckMenuItemBuilder::with_id(Command::ToggleDoNotDisturb.id(), tr("Do not disturb"))
+                .checked(content.is_do_not_disturb)
+                .enabled(content.may_change("do_not_disturb"))
+                .accelerator("CmdOrCtrl+Shift+M")
+                .build(app)?,
+        )
+        .item(&item(
+            app,
+            Command::ShowSettings,
+            &tr("App settings"),
+            Some("CmdOrCtrl+,"),
+            true,
+        )?)
+        .separator();
+    #[cfg(target_os = "macos")]
+    let menu = menu
+        .services_with_text(tr("Services"))
+        .separator()
+        .hide_with_text(tr("Hide"))
+        .hide_others_with_text(tr("Hide others"))
+        .show_all_with_text(tr("Unhide"))
+        .separator();
+    let menu = add_window_items(app, menu)?;
+    #[cfg(target_os = "macos")]
+    let menu = menu.quit_with_text(tr("Quit"));
+    #[cfg(not(target_os = "macos"))]
+    let menu = menu.item(&item(
+        app,
+        Command::Quit,
+        &tr("Quit"),
+        Some("Ctrl+Q"),
+        true,
+    )?);
+    menu.build()
+}
+
+/// Without this menu, the shortcuts in it don't work on macOS.
+#[cfg(not(windows))]
+fn edit_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let menu = SubmenuBuilder::new(app, tr("Edit"))
+        .undo_with_text(tr("Undo"))
+        .redo_with_text(tr("Redo"))
+        .separator()
+        .cut_with_text(tr("Cut"))
+        .copy_with_text(tr("Copy"))
+        .paste_with_text(tr("Paste"));
+    #[cfg(target_os = "linux")]
+    let menu = menu.item(&item(
+        app,
+        Command::PasteAndMatchStyle,
+        &tr("Paste and match style"),
+        Some("Ctrl+Shift+V"),
+        true,
+    )?);
+    #[cfg(target_os = "macos")]
+    let menu = menu.item(&PredefinedMenuItem::paste_and_match_style(
+        app,
+        Some(&tr("Paste and match style")),
+    )?);
+    menu.select_all_with_text(tr("Select all")).build()
+}
+
+/// Each item presses the keys of its command. The menu must not know them as its
+/// own shortcuts, or it could take them again, without end. So they are only in
+/// the text, where a tab moves them to the right. The web view has these
+/// shortcuts anyway.
+#[cfg(windows)]
+fn edit_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let edit_item =
+        |command, text: String, keys| item(app, command, &format!("{text}\t{keys}"), None, true);
+    SubmenuBuilder::new(app, tr("Edit"))
+        .item(&edit_item(Command::Undo, tr("Undo"), "Ctrl+Z")?)
+        .item(&edit_item(Command::Redo, tr("Redo"), "Ctrl+Y")?)
+        .separator()
+        .item(&edit_item(Command::Cut, tr("Cut"), "Ctrl+X")?)
+        .item(&edit_item(Command::Copy, tr("Copy"), "Ctrl+C")?)
+        .item(&edit_item(Command::Paste, tr("Paste"), "Ctrl+V")?)
+        .item(&edit_item(
+            Command::PasteAndMatchStyle,
+            tr("Paste and match style"),
+            "Ctrl+Shift+V",
+        )?)
+        .item(&edit_item(Command::SelectAll, tr("Select all"), "Ctrl+A")?)
+        .build()
+}
+
+/// These are in two menus.
+fn add_window_items<'a>(
+    app: &'a AppHandle,
+    menu: SubmenuBuilder<'a, Wry, AppHandle>,
+) -> tauri::Result<SubmenuBuilder<'a, Wry, AppHandle>> {
+    #[cfg(target_os = "macos")]
+    let [minimize, close] = [
+        PredefinedMenuItem::minimize(app, Some(&tr("Minimize")))?,
+        PredefinedMenuItem::close_window(app, Some(&tr("Close")))?,
+    ];
+    #[cfg(not(target_os = "macos"))]
+    let [minimize, close] = [
+        item(
+            app,
+            Command::Minimize,
+            &tr("Minimize"),
+            Some("Ctrl+M"),
+            true,
+        )?,
+        item(app, Command::Close, &tr("Close"), Some("Ctrl+W"), true)?,
+    ];
+    Ok(menu.item(&minimize).item(&close))
+}
+
+fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
+    let menu = SubmenuBuilder::new(app, tr("View"));
+    #[cfg(target_os = "macos")]
+    let menu = menu.fullscreen_with_text(tr("Toggle full screen"));
+    #[cfg(not(target_os = "macos"))]
+    let menu = menu.item(&item(
+        app,
+        Command::ToggleFullScreen,
+        &tr("Toggle full screen"),
+        Some("F11"),
+        true,
+    )?);
+    let menu = menu
+        .separator()
+        .item(
+            &CheckMenuItemBuilder::with_id(Command::ToggleTrayIcon.id(), tr("Show tray icon"))
+                .checked(content.has_tray_icon)
+                .enabled(content.may_change("show_tray_icon"))
+                .build(app)?,
+        )
+        .item(
+            &CheckMenuItemBuilder::with_id(
+                Command::ToggleSidebar.id(),
+                tr("Show organization list"),
+            )
+            .checked(content.has_sidebar)
+            .enabled(content.may_change("show_sidebar"))
+            .accelerator("CmdOrCtrl+Shift+S")
+            .build(app)?,
+        );
+    #[cfg(not(target_os = "macos"))]
+    let menu = menu.item(
+        &CheckMenuItemBuilder::with_id(Command::ToggleMenuBar.id(), tr("Auto hide menu bar"))
+            .checked(content.is_bar_hidden)
+            .enabled(content.may_change("hide_menu_bar"))
+            .build(app)?,
+    );
+    menu.build()
+}
+
+fn window_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let menu = SubmenuBuilder::new(app, tr("Window"));
+    let menu = add_window_items(app, menu)?.build()?;
+    #[cfg(target_os = "macos")]
+    menu.set_as_windows_menu_for_nsapp()?;
+    Ok(menu)
+}
+
+fn tools_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    SubmenuBuilder::new(app, tr("Tools"))
+        .item(&item(
+            app,
+            Command::ShowReleaseNotes,
+            &tr("Release notes"),
+            None,
+            true,
+        )?)
+        .build()
+}
+
+fn help_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let version = app.package_info().version.to_string();
+    let about = AboutMetadataBuilder::new()
+        .name(Some("Zulip"))
+        .version(Some(&version))
+        .website(Some(WEBSITE_URL))
+        .license(Some("Apache-2.0"))
+        .build();
+    let menu = SubmenuBuilder::new(app, tr("Help"))
+        .item(
+            &MenuItemBuilder::new(tr_with(
+                "Zulip Desktop v{version}",
+                &[("version", &version)],
+            ))
+            .enabled(false)
+            .build(app)?,
+        )
+        .about_with_text(tr("About Zulip"), Some(about))
+        .item(&item(
+            app,
+            Command::ContactSupport,
+            &tr("Report an issue"),
+            None,
+            true,
+        )?)
+        .build()?;
+    #[cfg(target_os = "macos")]
+    menu.set_as_help_menu_for_nsapp()?;
+    Ok(menu)
+}
+
+fn item(
+    app: &AppHandle,
+    command: Command,
+    text: &str,
+    shortcut: Option<&str>,
+    is_enabled: bool,
+) -> tauri::Result<MenuItem<Wry>> {
+    let mut item = MenuItemBuilder::with_id(command.id(), text).enabled(is_enabled);
+    if let Some(shortcut) = shortcut {
+        item = item.accelerator(shortcut);
+    }
+    item.build(app)
+}
+
+/// Does what an item of the menu says.
+pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
+    let Some(command) = Command::from_id(menu_id) else {
+        return;
+    };
+    if let Err(error) = run(app, command) {
+        log::error!("The menu item {command:?} failed: {error}");
+    }
+    // The system changes the check mark of an item that the user clicks, even
+    // if the state stays the same.
+    if command.has_check_mark() {
+        app.state::<AppMenu>().0.forget();
+        app_state::show_outside_window(app);
+    }
+}
+
+fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
+    match command {
+        Command::AddOrganization => show_view(app, View::AddOrganization),
+        Command::ShowSettings => show_view(app, View::Settings),
+        Command::ToggleDoNotDisturb => {
+            toggle(app, "do_not_disturb", |settings| settings.do_not_disturb)?;
+        }
+        Command::ToggleTrayIcon => {
+            toggle(app, "show_tray_icon", |settings| settings.show_tray_icon)?;
+        }
+        Command::ToggleSidebar => {
+            toggle(app, "show_sidebar", |settings| settings.show_sidebar)?;
+        }
+        Command::ToggleMenuBar => {
+            toggle(app, "hide_menu_bar", |settings| settings.hide_menu_bar)?;
+        }
+        Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
+        Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
+        Command::ToggleFullScreen => {
+            if let Some(window) = shell::window(app) {
+                window.set_fullscreen(!window.is_fullscreen()?)?;
+            }
+        }
+        #[cfg(windows)]
+        Command::Undo => press_with_control(app, &[], Key::Z)?,
+        #[cfg(windows)]
+        Command::Redo => press_with_control(app, &[], Key::Y)?,
+        #[cfg(windows)]
+        Command::Cut => press_with_control(app, &[], Key::X)?,
+        #[cfg(windows)]
+        Command::Copy => press_with_control(app, &[], Key::C)?,
+        #[cfg(windows)]
+        Command::Paste => press_with_control(app, &[], Key::V)?,
+        #[cfg(windows)]
+        Command::PasteAndMatchStyle => press_with_control(app, &[Key::Shift], Key::V)?,
+        #[cfg(windows)]
+        Command::SelectAll => press_with_control(app, &[], Key::A)?,
+        #[cfg(target_os = "linux")]
+        Command::PasteAndMatchStyle => paste_and_match_style(app)?,
+        Command::Minimize => {
+            if let Some(window) = shell::window(app) {
+                window.minimize()?;
+            }
+        }
+        Command::Close => {
+            if let Some(window) = shell::window(app) {
+                window.close()?;
+            }
+        }
+        Command::Quit => app.exit(0),
+    }
+    Ok(())
+}
+
+/// Presses keys in the web view that has the focus.
+#[cfg(windows)]
+fn press_with_control(
+    app: &AppHandle,
+    modifiers: &[Key],
+    letter: Key,
+) -> Result<(), Box<dyn Error>> {
+    // Otherwise the keys would go to another app.
+    if !shell::window(app).is_some_and(|window| window.is_focused().unwrap_or_default()) {
+        return Ok(());
+    }
+    // It releases the keys at the end of this function.
+    let mut keyboard = Enigo::new(&enigo::Settings::default())?;
+    keyboard.key(Key::Control, Direction::Press)?;
+    for modifier in modifiers {
+        keyboard.key(*modifier, Direction::Press)?;
+    }
+    keyboard.key(letter, Direction::Click)?;
+    Ok(())
+}
+
+/// Tauri has an item for this only on macOS.
+#[cfg(target_os = "linux")]
+fn paste_and_match_style(app: &AppHandle) -> tauri::Result<()> {
+    use gtk::prelude::WidgetExt;
+    use webkit2gtk::WebViewExt;
+
+    for webview in app.webviews().values() {
+        webview.with_webview(|webview| {
+            let webview = webview.inner();
+            if webview.is_focus() {
+                webview.execute_editing_command("PasteAsPlainText");
+            }
+        })?;
+    }
+    Ok(())
+}
+
+fn toggle(
+    app: &AppHandle,
+    name: &'static str,
+    read: impl FnOnce(&Settings) -> bool,
+) -> Result<(), Box<dyn Error>> {
+    let is_on = app
+        .state::<AppState>()
+        .read(|state| read(&state.settings().settings));
+    unsaved::attempt(app, move |app| {
+        app_state::change(app, |state| state.change_setting(name, Value::Bool(!is_on)))
+    })?;
+    Ok(())
+}
+
+pub(crate) fn show_view(app: &AppHandle, view: View) {
+    app_state::change(app, |state| state.show_view(view));
+    shell::show(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_is_found_by_its_id() {
+        for command in [Command::ShowSettings, Command::Quit] {
+            assert_eq!(Command::from_id(&command.id()), Some(command));
+        }
+    }
+
+    #[test]
+    fn the_items_of_other_menus_are_ignored() {
+        for id in ["tray-quit", ""] {
+            assert_eq!(Command::from_id(&MenuId::new(id)), None, "{id}");
+        }
+    }
+}
