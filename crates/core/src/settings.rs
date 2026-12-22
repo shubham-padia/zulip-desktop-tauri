@@ -36,6 +36,26 @@ macro_rules! settings {
     };
 }
 
+/// zulip-desktop's names for the settings that it has too, and their names
+/// here.
+pub(crate) const ELECTRON_NAMES: [(&str, &str); 15] = [
+    ("autoHideMenubar", "hide_menu_bar"),
+    ("autoUpdate", "update_automatically"),
+    ("badgeOption", "show_unread_badge"),
+    ("betaUpdate", "install_beta_updates"),
+    ("dnd", "do_not_disturb"),
+    ("downloadsPath", "downloads_folder"),
+    ("flashTaskbarOnMessage", "flash_taskbar"),
+    ("promptDownload", "ask_where_to_save"),
+    ("quitOnClose", "quit_on_close"),
+    ("showNotification", "show_notifications"),
+    ("showSidebar", "show_sidebar"),
+    ("silent", "mute_sounds"),
+    ("startAtLogin", "start_at_login"),
+    ("startMinimized", "start_minimized"),
+    ("trayIcon", "show_tray_icon"),
+];
+
 settings! {
     /// Show notifications for new messages.
     show_notifications: bool = true,
@@ -148,6 +168,13 @@ mod tests {
 
         assert_eq!(apply(&saved), (settings, vec![]));
         assert_eq!(saved.as_object().unwrap().len(), Settings::NAMES.len());
+    }
+
+    #[test]
+    fn every_setting_of_zulip_desktop_has_a_name_here() {
+        for (_, name) in ELECTRON_NAMES {
+            assert!(Settings::NAMES.contains(&name), "{name}");
+        }
     }
 
     #[test]
