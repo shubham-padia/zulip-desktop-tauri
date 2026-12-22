@@ -10,6 +10,7 @@ import type {Snapshot} from "../../generated/Snapshot.ts";
 import {run} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
+import {display_name} from "../organization.ts";
 import {redraw} from "../redraw.ts";
 
 import {advanced_section} from "./advanced.ts";
@@ -137,8 +138,9 @@ function navigation(
     </nav>`;
 }
 
-function organization_settings_link({name, organization_id}: OrganizationSnapshot): TemplateResult {
-    const label = $t({defaultMessage: "{name} settings"}, {name});
+function organization_settings_link(organization: OrganizationSnapshot): TemplateResult {
+    const {organization_id} = organization;
+    const label = $t({defaultMessage: "{name} settings"}, {name: display_name(organization)});
     return html`<footer>
         <button
             type="button"
@@ -191,6 +193,8 @@ function matching_sections(sections: Section[], query: string): Section[] {
                     rows: group.rows.filter(({label, search_text = ""}) => {
                         const text = [label, search_text, group.title, section.name]
                             .join(" ")
+                            // These mark where a name starts and ends in a text.
+                            .replaceAll(/[\u{2068}\u{2069}]/gu, "")
                             .toLowerCase();
                         return wanted_words.every((word) => text.includes(word));
                     }),

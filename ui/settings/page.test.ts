@@ -6,7 +6,7 @@ import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import * as commands from "../commands.ts";
 import {example_organization, example_snapshot} from "../example_state.ts";
-import {button, press, start_shell, text, type_into} from "../test_shell.ts";
+import {button, plain, press, start_shell, text, type_into} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
 
@@ -239,6 +239,30 @@ test("an organization can be disconnected, unless an administrator added it", ()
 
     first!.querySelector("button")!.click();
     expect(commands.disconnect_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
+});
+
+test("the list tells two accounts on one server apart", () => {
+    show_section("organizations");
+    const account = {type: "user", name: "Ada", email: "ada@a.test"} as const;
+    shell.show({
+        ...example_snapshot({...a, account}, {...a, organization_id: "b", account: null}),
+        view: "settings",
+    });
+
+    const [first, second] = document.querySelectorAll(".organizations li");
+    expect(plain(first!.querySelector("b")!.textContent)).toBe("a (Ada)");
+    expect(first!.textContent).toContain("ada@a.test");
+    expect(second!.querySelector("b")!.textContent).toBe("a");
+    expect(second!.querySelectorAll("small")).toHaveLength(1);
+    expect(plain(first!.querySelector("button")!.ariaLabel!)).toBe("Disconnect a (Ada)");
+    button("a (Ada) settings").click();
+    expect(commands.open_organization_settings).toHaveBeenCalledExactlyOnceWith("id-of-a");
+
+    show_section("general");
+    for (const query of ["ada@a.test", "a (Ada)"]) {
+        type_into(SEARCH, query);
+        expect(headings()).toEqual(["Organizations"]);
+    }
 });
 
 test("the list says which organization has a problem", () => {

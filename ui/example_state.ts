@@ -7,6 +7,7 @@ export function example_organization(name: string): OrganizationSnapshot {
     return {
         organization_id: `id-of-${name}`,
         name,
+        account: null,
         url: `https://${name}.test`,
         icon_url: null,
         unread_count: 0,

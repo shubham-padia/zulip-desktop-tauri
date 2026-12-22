@@ -26,7 +26,7 @@ use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
     custom_css,
-    i18n::tr,
+    i18n::{display_name, tr},
     links, pages,
     print::PrintLimit,
     proxy, restart, window_place,
@@ -212,7 +212,7 @@ fn title(app: &AppHandle) -> String {
     let content = app
         .state::<AppState>()
         .read(|state| match state.window_content() {
-            WindowContent::Organization(name) => name.to_owned(),
+            WindowContent::Organization(organization) => display_name(state, organization),
             WindowContent::AddOrganization => tr("Add organization"),
             WindowContent::Settings => tr("Settings"),
         });

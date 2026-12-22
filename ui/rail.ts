@@ -15,7 +15,7 @@ import * as commands from "./commands.ts";
 import {type ConnectionMark, connection_mark} from "./connection.ts";
 import {$t} from "./i18n.ts";
 import {type IconName, icon} from "./icons.ts";
-import {organization_icon} from "./organization.ts";
+import {display_name, organization_icon} from "./organization.ts";
 import {
     check_drag,
     initialize_organization_drag,
@@ -103,7 +103,7 @@ function describe_move(
     return $t(
         {defaultMessage: "{name}: position {position, number} of {total, number}"},
         {
-            name: moved.name,
+            name: display_name(moved),
             position: organizations.indexOf(moved) + 1,
             total: organizations.length,
         },
@@ -234,14 +234,14 @@ function organization_button(
     index: number,
     {is_current, organizations}: {is_current: boolean; organizations: OrganizationSnapshot[]},
 ): TemplateResult {
-    const {organization_id, name, unread_count, connection} = organization;
+    const {organization_id, unread_count, connection} = organization;
     const digit = index < LAST_SHORTCUT ? index + 1 : null;
     return html`<button
         type="button"
         class="org ${connection.type === "failed" ? "has-problem" : ""} ${
             is_dragged(organization) ? "is-dragged" : ""
         }"
-        title=${ifDefined(is_dragging() ? undefined : name)}
+        title=${ifDefined(is_dragging() ? undefined : display_name(organization))}
         aria-label=${organization_label(organization)}
         aria-current=${ifDefined(is_current ? "page" : undefined)}
         aria-keyshortcuts=${ifDefined(digit === null ? undefined : spoken_shortcut(digit))}
@@ -305,8 +305,12 @@ function menu_position({buttons, clientX, clientY}: MouseEvent): [number, number
     return buttons === 0 ? [clientX, clientY] : null;
 }
 
-function organization_label({name, unread_count, connection}: OrganizationSnapshot): string {
-    const mark = shown_mark(connection);
+function organization_label(organization: OrganizationSnapshot): string {
+    const {account, unread_count, connection} = organization;
+    const name = display_name(organization);
+    // The name of a new account already says that nobody is logged in.
+    const is_in_name = account?.type === "logged_out" && connection.type === "logged_out";
+    const mark = is_in_name ? null : shown_mark(connection);
     if (mark !== null) {
         const problem = mark.description;
         return unread_count > 0
