@@ -21,15 +21,19 @@ use zulip_desktop_core::{LoginKey, Organization, OrganizationId, OrganizationUpd
 
 use crate::{
     app_state::{self, AppState, lock},
-    idle, login, pages,
+    idle, login,
+    notifications::{self, Notification, PageNotifications},
+    pages,
 };
 
 /// Defines `electron_bridge` in the page. It is built from `bridge/`.
 const SCRIPT: &str = include_str!("../../dist/bridge/bridge.js");
 
 const PERMISSIONS: &[&str] = &[
+    "allow-close-notification",
     "allow-connect-page",
     "allow-report-page-event",
+    "allow-show-notification",
     "allow-wait-for-login-token",
 ];
 
@@ -58,6 +62,8 @@ pub(crate) enum PageEvent {
 pub(crate) enum PageMessage {
     Activity { is_idle: bool },
     Event { name: WebAppEvent },
+    NotificationClicked { number: u32 },
+    NotificationClosed { number: u32 },
 }
 
 /// The pages that listen to the app.
@@ -192,6 +198,33 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
             }
         }
     });
+    Ok(())
+}
+
+/// Shows a notification. The page chooses the number, to recognize it later.
+#[tauri::command]
+pub(crate) fn show_notification(
+    webview: Webview,
+    number: u32,
+    title: String,
+    body: String,
+) -> Result<(), BridgeError> {
+    let organization_id = calling_organization(&webview)?.organization_id;
+    notifications::show_from_page(
+        webview.app_handle(),
+        organization_id,
+        number,
+        Notification { title, body },
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn close_notification(webview: Webview, number: u32) -> Result<(), BridgeError> {
+    let organization_id = calling_organization(&webview)?.organization_id;
+    webview
+        .state::<PageNotifications>()
+        .close(organization_id, number);
     Ok(())
 }
 

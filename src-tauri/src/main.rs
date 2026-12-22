@@ -10,6 +10,7 @@ mod commands;
 mod idle;
 mod links;
 mod login;
+mod notifications;
 mod pages;
 mod platform;
 mod shell;
@@ -24,7 +25,7 @@ use zulip_desktop_core::{JsonFileError, State};
 
 use crate::{
     app_state::AppState, arguments::Arguments, bridge::PageConnections, links::RecentLinks,
-    login::Logins, pages::PageLayout,
+    login::Logins, notifications::PageNotifications, pages::PageLayout,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -52,8 +53,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            bridge::close_notification,
             bridge::connect_page,
             bridge::report_page_event,
+            bridge::show_notification,
             bridge::wait_for_login_token,
             commands::activate_organization,
             commands::change_setting,
@@ -87,6 +90,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(PageLayout::default());
+    app.manage(PageNotifications::default());
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
     idle::watch(app.handle());
