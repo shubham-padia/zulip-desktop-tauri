@@ -73,9 +73,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             if !Arguments::parse(arguments).is_ok_and(|arguments| arguments.takes_focus()) {
                 return;
             }
-            if let Err(error) = shell::show(app) {
-                log::error!("Could not show the window: {error}");
-            }
+            shell::show(app);
         }))
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
@@ -108,7 +106,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let builder = builder
         .activate_ignoring_other_apps(takes_focus)
         .on_web_content_process_terminate(recover);
-    builder.run(context)?;
+    let app = builder.build(context)?;
+    #[cfg(target_os = "macos")]
+    app.run(|app, event| {
+        // The user clicked the icon in the Dock.
+        if let tauri::RunEvent::Reopen { .. } = event {
+            shell::show(app);
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    app.run(|_, _| {});
     Ok(())
 }
 

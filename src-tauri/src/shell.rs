@@ -15,6 +15,8 @@ use tauri::TitleBarStyle;
 #[cfg(not(windows))]
 use {std::time::Duration, tauri::async_runtime, tokio::time};
 
+#[cfg(windows)]
+use crate::badge;
 use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
@@ -76,10 +78,16 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
             follow_full_screen(&app);
             window_place::changed(&app);
         }
-        WindowEvent::CloseRequested { .. } => window_place::save(&app),
         WindowEvent::Moved(_) => window_place::changed(&app),
+        WindowEvent::CloseRequested { api, .. } => {
+            window_place::save(&app);
+            api.prevent_close();
+            close(&app);
+        }
         WindowEvent::Focused(true) => {
             pages::focus(&app);
+            #[cfg(windows)]
+            badge::show_again(&app);
         }
         WindowEvent::ThemeChanged(_) => show_colors(&app),
         _ => {}
@@ -220,12 +228,43 @@ fn choose([light, dark]: [Color; 2], is_dark: bool) -> Color {
     if is_dark { dark } else { light }
 }
 
+/// Hides the window, so that messages still arrive, or quits.
+fn close(app: &AppHandle) {
+    let quits = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings.quit_on_close);
+    if quits {
+        app.exit(0);
+    } else if let Err(error) = hide(app) {
+        log::error!("Could not hide the window: {error}");
+    }
+}
+
+pub(crate) fn hide(app: &AppHandle) -> tauri::Result<()> {
+    // This also works in full screen, and gives the focus to another app.
+    #[cfg(target_os = "macos")]
+    app.hide()?;
+    #[cfg(not(target_os = "macos"))]
+    if let Some(window) = window(app) {
+        window.hide()?;
+    }
+    Ok(())
+}
+
 pub(crate) fn window(app: &AppHandle) -> Option<Window> {
     app.get_window(WINDOW_LABEL)
 }
 
 /// Brings the window in front of others, wherever it was.
-pub(crate) fn show(app: &AppHandle) -> tauri::Result<()> {
+pub(crate) fn show(app: &AppHandle) {
+    if let Err(error) = try_show(app) {
+        log::error!("Could not show the window: {error}");
+    }
+}
+
+fn try_show(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    app.show()?;
     let Some(window) = window(app) else {
         return Ok(());
     };

@@ -32,6 +32,16 @@ pub(crate) fn update(app: &AppHandle) -> tauri::Result<()> {
     })
 }
 
+/// Shows the number on a new button in the taskbar. Hiding the window removes
+/// the old one.
+#[cfg(windows)]
+pub(crate) fn show_again(app: &AppHandle) {
+    app.state::<Badge>().0.forget();
+    if let Err(error) = update(app) {
+        log::error!("Could not update the badge: {error}");
+    }
+}
+
 /// Windows has no badge for a number, only a small icon in a corner.
 #[cfg(windows)]
 fn overlay(count: u32) -> tauri::Result<Option<tauri::image::Image<'static>>> {

@@ -184,9 +184,7 @@ fn show_organization(app: &AppHandle, organization_id: OrganizationId) {
     if let Err(error) = activated {
         log::warn!("Could not open the organization of a notification: {error}");
     }
-    if let Err(error) = shell::show(app) {
-        log::error!("Could not show the window: {error}");
-    }
+    shell::show(app);
 }
 
 #[cfg(test)]

@@ -109,6 +109,12 @@ impl<T: PartialEq> Shown<T> {
         }
         Ok(())
     }
+
+    /// Makes the next update happen even without a change.
+    #[cfg(windows)]
+    pub(crate) fn forget(&self) {
+        *lock(&self.0) = None;
+    }
 }
 
 /// A panic elsewhere doesn't make the state invalid, because each change to it
