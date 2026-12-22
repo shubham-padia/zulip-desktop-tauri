@@ -6,6 +6,7 @@
 mod app_state;
 mod arguments;
 mod attention;
+mod badge;
 mod bridge;
 mod commands;
 mod confirm;
@@ -41,6 +42,7 @@ use zulip_desktop_core::{JsonFileError, ServerClient, State};
 use crate::{
     app_state::AppState,
     arguments::Arguments,
+    badge::Badge,
     bridge::{PageConnections, WaitingReports},
     connections::Connections,
     downloads::DownloadsState,
@@ -146,6 +148,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
     app.manage(PageLayout::default());
+    app.manage(Badge::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());
     app.manage(SavedPlace::load(app.handle(), &folders)?);
@@ -160,6 +163,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
     connections::watch_for_wake(app.handle());
+    app_state::show_outside_window(app.handle());
     idle::watch(app.handle());
     #[cfg(target_os = "macos")]
     keep_awake::start(app.handle());
