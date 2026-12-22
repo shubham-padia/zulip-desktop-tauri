@@ -17,6 +17,7 @@ import {
     connection_problem_page,
     follow_loading,
     loading_page,
+    proxy_problem_page,
     usual_loading_time_left,
 } from "./connection_page.ts";
 import {notice} from "./notice.ts";
@@ -142,10 +143,10 @@ function page(snapshot: Snapshot): unknown {
     }
     // Another organization gets new elements, so that its loading page also
     // appears only after a moment.
-    return keyed(active.organization_id, organization_page(active));
+    return keyed(active.organization_id, organization_page(active, snapshot));
 }
 
-function organization_page(organization: OrganizationSnapshot): TemplateResult {
+function organization_page(organization: OrganizationSnapshot, snapshot: Snapshot): TemplateResult {
     const {connection} = organization;
     if (connection.type === "loading") {
         const time_left = usual_loading_time_left(organization);
@@ -156,6 +157,9 @@ function organization_page(organization: OrganizationSnapshot): TemplateResult {
     }
     if (connection.type === "failed") {
         const {problem, next_attempt} = connection;
+        if (problem === "proxy_unsupported") {
+            return proxy_problem_page(organization, snapshot);
+        }
         if (next_attempt !== null) {
             countdown = setTimeout(draw, 1000);
         }
