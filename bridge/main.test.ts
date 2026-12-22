@@ -2,6 +2,7 @@ import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 import {hide_website_navigation} from "./login_page.ts";
 import {watch_sounds} from "./sounds.ts";
+import {watch_user} from "./user.ts";
 
 vi.mock("./commands.ts");
 vi.mock("./history.ts");
@@ -9,6 +10,7 @@ vi.mock("./login_page.ts");
 vi.mock("./print.ts");
 vi.mock("./shortcuts.ts");
 vi.mock("./sounds.ts");
+vi.mock("./user.ts");
 
 const origin = "https://zulip.example.com";
 
@@ -37,6 +39,7 @@ test("the page of the organization gets the bridge", async () => {
     expect(await open_page({origin, is_frame: false})).toHaveProperty("electron_bridge");
     expect(hide_website_navigation).toHaveBeenCalledOnce();
     expect(watch_sounds).toHaveBeenCalledOnce();
+    expect(watch_user).toHaveBeenCalledOnce();
 });
 
 test("another site gets nothing", async () => {
@@ -45,6 +48,7 @@ test("another site gets nothing", async () => {
     expect(page).not.toHaveProperty("electron_bridge");
     // The user needs all of a page to log in on another site.
     expect(hide_website_navigation).not.toHaveBeenCalled();
+    expect(watch_user).not.toHaveBeenCalled();
 });
 
 test("a frame gets nothing", async () => {

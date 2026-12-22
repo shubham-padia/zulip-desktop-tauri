@@ -15,7 +15,7 @@ use tokio::time;
 
 #[cfg(unix)]
 use crate::updates;
-use crate::{pages, shell};
+use crate::{app_state::AppState, pages, shell};
 
 /// How long the pages get to save what the user typed. Nothing waits longer for
 /// a page that doesn't respond. macOS writes to the disk half a second after a
@@ -63,6 +63,7 @@ fn save_drafts(app: &AppHandle) -> bool {
         .is_some_and(|saved| !saved.0.swap(true, Ordering::Relaxed));
     if is_first {
         pages::save_drafts(app);
+        app.state::<AppState>().save();
     }
     is_first
 }

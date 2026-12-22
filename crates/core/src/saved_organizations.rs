@@ -152,7 +152,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{ServerInfo, ServerUrl};
+    use crate::{ServerInfo, ServerUrl, User};
 
     fn saved_organizations() -> SavedOrganizations {
         let mut organizations = OrganizationList::default();
@@ -192,6 +192,35 @@ mod tests {
         let json = serde_json::to_value(&saved).unwrap();
 
         assert_eq!(SavedOrganizations::from_json(&json), (saved, vec![]));
+    }
+
+    #[test]
+    fn a_damaged_user_does_not_cost_the_organization() {
+        let mut saved = saved_organizations();
+        let organization_id = saved.organizations.id_at(0).unwrap();
+        let ada = User::new("Ada", &["ada@example.com"]).unwrap();
+        saved.organizations.set_user(organization_id, ada.clone());
+        let json = serde_json::to_value(&saved).unwrap();
+
+        for (user, expected) in [
+            (json["organizations"][0]["user"].clone(), Some(ada)),
+            (json!({"full_name": "Ada", "email": null}), None),
+            (json!({"full_name": "Ada"}), None),
+            (json!("Ada"), None),
+            (json!(null), None),
+        ] {
+            let mut json = json.clone();
+            json["organizations"][0]["user"] = user.clone();
+
+            let (read, problems) = SavedOrganizations::from_json(&json);
+
+            assert!(problems.is_empty(), "{user}");
+            assert_eq!(read.organizations.ids(), saved.organizations.ids());
+            assert_eq!(
+                read.organizations.get(organization_id).unwrap().user,
+                expected
+            );
+        }
     }
 
     #[test]

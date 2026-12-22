@@ -66,6 +66,9 @@ The app sends these to the bridge beforehand, as a `PageMessage`.
   in the browser. The app ignores a link if the user can't have clicked it.
 - **Each organization has its own profile**, with its cookies and storage. The
   app deletes it when the user disconnects the organization.
+- **The page says who is logged in**, so that the app can tell two accounts on
+  one server apart. The app saves the name and the email address with the
+  organization. It never logs them, and no server learns about another account.
 
 ## Files
 

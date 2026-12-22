@@ -5,7 +5,7 @@ use std::{
 
 use url::Url;
 
-use crate::OrganizationId;
+use crate::{OrganizationId, User};
 
 /// What a page says about its organization. The parts that it says nothing
 /// about are `None`.
@@ -14,6 +14,7 @@ pub struct PageReport {
     pub unread_count: Option<u32>,
     pub name: Option<String>,
     pub icon_url: Option<Url>,
+    pub user: Option<User>,
     pub can_go_back: Option<bool>,
 }
 
@@ -23,11 +24,13 @@ impl PageReport {
             unread_count,
             name,
             icon_url,
+            user,
             can_go_back,
         } = newer;
         self.unread_count = unread_count.or(self.unread_count);
         self.name = name.or_else(|| self.name.take());
         self.icon_url = icon_url.or_else(|| self.icon_url.take());
+        self.user = user.or_else(|| self.user.take());
         self.can_go_back = can_go_back.or(self.can_go_back);
     }
 }

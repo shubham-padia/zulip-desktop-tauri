@@ -1,13 +1,16 @@
 use std::{fmt, iter, mem};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
 use ts_rs::TS;
 use url::Url;
 use uuid::Uuid;
 
-use crate::{ServerInfo, ServerUrl, server_info::read_name};
+use crate::{
+    ServerInfo, ServerUrl,
+    server_info::{read_name, read_text},
+};
 
 /// Identifies an organization for as long as it is in the app.
 ///
@@ -47,6 +50,30 @@ impl std::str::FromStr for OrganizationId {
 /// Zulip Server 4.0, the oldest version that the app works with fully.
 const MINIMUM_SUPPORTED_FEATURE_LEVEL: u32 = 65;
 
+/// Who is logged in to an organization.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct User {
+    pub full_name: String,
+    pub email: String,
+    /// What a newer version of the app saved. See `Organization`.
+    #[serde(flatten)]
+    unknown: Map<String, Value>,
+}
+
+impl User {
+    /// Reads what a page says. The first email address with something to see
+    /// counts. Returns `None` if there is nothing to show.
+    #[must_use]
+    pub fn new(full_name: &str, emails: &[&str]) -> Option<Self> {
+        let email = emails.iter().find_map(|email| read_text(email));
+        Some(Self {
+            full_name: read_text(full_name).or_else(|| email.clone())?,
+            email: email.unwrap_or_default(),
+            unknown: Map::new(),
+        })
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Organization {
     pub organization_id: OrganizationId,
@@ -59,10 +86,23 @@ pub struct Organization {
     pub icon_url: Option<Url>,
     pub zulip_version: Option<String>,
     pub zulip_feature_level: u32,
+    /// Who was logged in the last time that the app could ask.
+    #[serde(
+        default,
+        deserialize_with = "read_user",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub user: Option<User>,
     /// What a newer version of the app saved. It stays in the file, for a user
     /// who goes back to that version.
     #[serde(flatten)]
     unknown: Map<String, Value>,
+}
+
+/// The user is only here to tell two accounts apart. So the user can keep an
+/// organization if this is damaged.
+fn read_user<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<User>, D::Error> {
+    Ok(User::deserialize(Value::deserialize(deserializer)?).ok())
 }
 
 impl Organization {
@@ -111,6 +151,7 @@ impl OrganizationList {
             icon_url: info.icon_url,
             zulip_version: info.zulip_version,
             zulip_feature_level: info.zulip_feature_level,
+            user: None,
             unknown: Map::new(),
         });
         organization_id
@@ -225,6 +266,19 @@ impl OrganizationList {
         })
     }
 
+    pub fn set_user(&mut self, organization_id: OrganizationId, user: User) -> bool {
+        self.edit(organization_id, |organization| {
+            match &mut organization.user {
+                // The rest is what a newer version of the app saved.
+                Some(known) => {
+                    known.full_name = user.full_name;
+                    known.email = user.email;
+                }
+                None => organization.user = Some(user),
+            }
+        })
+    }
+
     /// The organization after the given one, going back to the first at the
     /// end. This is the first one if nothing is given.
     #[must_use]
@@ -297,6 +351,8 @@ impl<'list> IntoIterator for &'list OrganizationList {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn info(address: &str) -> ServerInfo {
@@ -441,5 +497,50 @@ mod tests {
         list.rename(a, &"a".repeat(5000));
 
         assert!(list.get(a).unwrap().name.len() < 200);
+    }
+
+    #[test]
+    fn the_name_of_a_user_is_safe_to_show() {
+        for (full_name, email, expected) in [
+            ("Ada", "ada@a.test", Some(("Ada", "ada@a.test"))),
+            (
+                " A\n\u{202e}da\u{2069} ",
+                "ada@\na.test",
+                Some(("Ada", "ada@a.test")),
+            ),
+            (
+                " \u{200b}",
+                "ada@a.test",
+                Some(("ada@a.test", "ada@a.test")),
+            ),
+            ("Ada", "", Some(("Ada", ""))),
+            ("", "", None),
+        ] {
+            let user = User::new(full_name, &[email]);
+            let user = user
+                .as_ref()
+                .map(|user| (user.full_name.as_str(), user.email.as_str()));
+            assert_eq!(user, expected);
+        }
+
+        let user = User::new(&"a".repeat(1000), &[&"b".repeat(1000)]).unwrap();
+        assert!(user.full_name.len() <= 100 && user.email.len() <= 100);
+
+        let user = User::new("Ada", &["\u{200b}", "ada@a.test"]).unwrap();
+        assert_eq!(user.email, "ada@a.test");
+    }
+
+    #[test]
+    fn a_new_name_keeps_what_a_newer_version_saved() {
+        let (mut list, [a, ..]) = list_of_three();
+        let saved = json!({"full_name": "Ada", "email": "ada@a.test", "pronouns": "she/her"});
+        list.set_user(a, serde_json::from_value(saved).unwrap());
+
+        list.set_user(a, User::new("Bob", &["bob@a.test"]).unwrap());
+
+        assert_eq!(
+            serde_json::to_value(&list.get(a).unwrap().user).unwrap(),
+            json!({"full_name": "Bob", "email": "bob@a.test", "pronouns": "she/her"})
+        );
     }
 }

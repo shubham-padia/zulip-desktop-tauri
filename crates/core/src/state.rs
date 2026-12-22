@@ -14,7 +14,7 @@ use crate::{
     Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
     ImportRecord, JsonFile, JsonFileError, Organization, OrganizationId, PageState, Platform,
     Proxy, ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
-    UnreadCounts, UpdateStatus, server_client::loses_encryption,
+    UnreadCounts, UpdateStatus, User, server_client::loses_encryption,
 };
 
 /// Where the app finds its files.
@@ -138,6 +138,8 @@ pub enum OrganizationUpdate {
     Name(String),
     /// The new icon, from its page.
     IconUrl(Url),
+    /// Who is logged in, from its page.
+    User(User),
 }
 
 /// Why a change was refused. The app's own page explains it to the user.
@@ -582,8 +584,8 @@ impl State {
         self.save_error = error;
     }
 
-    /// What a page says isn't saved until something else is. A page could say
-    /// it all the time, and the app asks the server again when it starts.
+    /// What a page says isn't saved until something else is, or the app ends. A
+    /// page could say it all the time, and the app asks again when it starts.
     pub fn update_organization(
         &mut self,
         organization_id: OrganizationId,
@@ -602,7 +604,25 @@ impl State {
             OrganizationUpdate::IconUrl(url) => {
                 organizations.set_icon_url(organization_id, url);
             }
+            OrganizationUpdate::User(user) => {
+                let is_first = organizations
+                    .get(organization_id)
+                    .is_some_and(|organization| organization.user.is_none());
+                if is_first {
+                    let mut saved = self.saved.clone();
+                    saved.organizations.set_user(organization_id, user);
+                    self.keep_organizations(saved);
+                } else {
+                    organizations.set_user(organization_id, user);
+                }
+            }
         }
+    }
+
+    /// Saves what pages have said, before the app ends.
+    pub fn save_page_reports(&self) {
+        // `save` logs the error.
+        let _ = save(&self.organizations_file, &self.saved);
     }
 
     /// Whether to follow the server of an organization to the address that it
@@ -1684,6 +1704,37 @@ mod tests {
 
         state.activate_organization(ids[0]).unwrap();
         assert_eq!(names(&fixture.load()), ["A", "b.test"]);
+    }
+
+    #[test]
+    fn the_app_remembers_who_is_logged_in() {
+        fn user_in(state: &State) -> Option<User> {
+            state.organizations().iter().next().unwrap().user.clone()
+        }
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let organization_id = add(&mut state, &["a.test"])[0];
+        assert_eq!(user_in(&state), None);
+
+        let ada = User::new("Ada", &["ada@example.com"]);
+        state.update_organization(
+            organization_id,
+            OrganizationUpdate::User(ada.clone().unwrap()),
+        );
+        assert_eq!(user_in(&state), ada);
+        assert_eq!(user_in(&fixture.load()), ada);
+
+        // A page could say another name all the time, so this isn't saved yet.
+        let bob = User::new("Bob", &["bob@example.com"]);
+        state.update_organization(
+            organization_id,
+            OrganizationUpdate::User(bob.clone().unwrap()),
+        );
+        assert_eq!(user_in(&state), bob);
+        assert_eq!(user_in(&fixture.load()), ada);
+
+        state.save_page_reports();
+        assert_eq!(user_in(&fixture.load()), bob);
     }
 
     #[test]

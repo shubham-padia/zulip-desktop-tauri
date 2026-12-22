@@ -40,6 +40,11 @@ impl AppState {
         read(&lock(&self.state))
     }
 
+    /// Saves what is only in the memory, before the app ends.
+    pub(crate) fn save(&self) {
+        self.read(State::save_page_reports);
+    }
+
     /// Sends the state to the shell now, and whenever it changes.
     pub(crate) fn subscribe(&self, channel: Channel<Snapshot>) {
         *lock(&self.shell) = Some(Subscriber {

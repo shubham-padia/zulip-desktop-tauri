@@ -4,6 +4,7 @@ import {hide_website_navigation} from "./login_page.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
 import {watch_sounds} from "./sounds.ts";
+import {watch_user} from "./user.ts";
 
 // src-tauri/src/bridge.rs declares this around the script.
 declare const page_origin: string;
@@ -29,6 +30,7 @@ if (window.top === window && window.location.origin === page_origin) {
     watch_history();
     hide_website_navigation();
     watch_sounds();
+    watch_user();
     const is_macos = navigator.userAgent.includes("Macintosh");
     listen_for_shortcuts(is_macos);
     if (is_macos) {
