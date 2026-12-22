@@ -8,7 +8,6 @@ import type {ServerInfo} from "../generated/ServerInfo.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
-import type {WebAppEvent} from "../generated/WebAppEvent.ts";
 
 export async function subscribe(on_snapshot: (snapshot: Snapshot) => void): Promise<void> {
     await invoke("subscribe", {channel: new Channel(on_snapshot)});
@@ -83,11 +82,4 @@ export async function dismiss_unsaved_change(): Promise<void> {
 
 export async function place_page(insets: PageInsets | null): Promise<void> {
     await invoke("place_page", {insets});
-}
-
-export async function send_web_app_event(
-    organization_id: OrganizationId,
-    name: WebAppEvent,
-): Promise<void> {
-    await invoke("send_web_app_event", {organizationId: organization_id, name});
 }

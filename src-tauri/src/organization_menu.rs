@@ -1,6 +1,5 @@
 //! The menu that opens with a right-click on an organization in the list.
 
-use arboard::Clipboard;
 use tauri::{
     AppHandle, LogicalPosition, Manager,
     menu::{ContextMenu, Menu, MenuBuilder, MenuId, MenuItemBuilder},
@@ -10,7 +9,7 @@ use zulip_desktop_core::{Connection, OrganizationId, State};
 use crate::{
     app_state::{self, AppState},
     bridge::{PageConnections, PageMessage, WebAppEvent},
-    disconnect,
+    clipboard, disconnect,
     i18n::tr,
     shell,
 };
@@ -121,7 +120,7 @@ fn copy_url(app: &AppHandle, organization_id: OrganizationId) {
         .state::<AppState>()
         .read(|state| url(state, organization_id));
     if let Some(url) = url
-        && let Err(error) = Clipboard::new().and_then(|mut clipboard| clipboard.set_text(url))
+        && let Err(error) = clipboard::copy(app, url)
     {
         log::error!("Could not copy the address of an organization: {error}");
     }

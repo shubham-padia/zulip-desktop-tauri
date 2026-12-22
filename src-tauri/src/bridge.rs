@@ -47,7 +47,7 @@ const TIME_BETWEEN_REPORTS: Duration = Duration::from_millis(100);
 pub(crate) struct WaitingReports(Mutex<PageReports>);
 
 /// What the app can ask the web app to do. These are the web app's own names.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, TS)]
+#[derive(Clone, Copy, Debug, Serialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub(crate) enum WebAppEvent {

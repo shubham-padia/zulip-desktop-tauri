@@ -24,7 +24,9 @@ use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{SettingsExt, WebViewExt};
-use zulip_desktop_core::{Connection, Organization, OrganizationId, PageContent, StateError};
+use zulip_desktop_core::{
+    Connection, Organization, OrganizationId, PageContent, State, StateError,
+};
 
 #[cfg(target_os = "linux")]
 use crate::crashes;
@@ -152,6 +154,22 @@ pub(crate) fn load_again(app: &AppHandle, organization_id: OrganizationId) {
         && let Err(error) = webview.reload()
     {
         log::error!("Could not reload the page of an organization: {error}");
+    }
+}
+
+pub(crate) fn reload_active(app: &AppHandle) {
+    let organization_id = app.state::<AppState>().read(State::active_organization_id);
+    if let Some(organization_id) = organization_id {
+        reload(app, organization_id);
+    }
+}
+
+pub(crate) fn reload_all(app: &AppHandle) {
+    let organization_ids = app
+        .state::<AppState>()
+        .read(|state| state.organizations().ids());
+    for organization_id in organization_ids {
+        reload(app, organization_id);
     }
 }
 
@@ -390,6 +408,13 @@ pub(crate) fn open_web_app_settings(
         return Ok(());
     }
     run_script(app, organization_id, "location.hash = \"#settings\";")
+}
+
+pub(crate) fn run_script_in_active(app: &AppHandle, script: &str) -> tauri::Result<()> {
+    let organization_id = app.state::<AppState>().read(State::active_organization_id);
+    organization_id.map_or(Ok(()), |organization_id| {
+        run_script(app, organization_id, script)
+    })
 }
 
 /// Shows the page of the active organization in its place, and hides the rest.

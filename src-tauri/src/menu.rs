@@ -15,16 +15,19 @@ use tauri::{
     },
 };
 use tauri_plugin_opener::open_url;
-use zulip_desktop_core::{EffectiveSettings, Settings, State, View};
+use zulip_desktop_core::{EffectiveSettings, Organization, Settings, State, View};
 
 use crate::{
     app_state::{self, AppState, Shown},
+    bridge::{PageConnections, PageMessage, WebAppEvent},
+    clipboard,
     i18n::{tr, tr_with},
-    shell, unsaved,
+    pages, shell, unsaved,
 };
 
 const RELEASES_URL: &str = "https://github.com/zulip/zulip-desktop/releases";
 const WEBSITE_URL: &str = "https://zulip.com";
+const HELP_URL: &str = "https://zulip.com/help/";
 const SUPPORT_URL: &str = "https://zulip.com/help/contact-support";
 
 #[derive(Default)]
@@ -34,6 +37,9 @@ pub(crate) struct AppMenu(Shown<MenuContent>);
 #[derive(Clone, Debug, Default, PartialEq)]
 #[expect(clippy::struct_excessive_bools, reason = "each is a check mark")]
 struct MenuContent {
+    /// Whether the page of an organization is on the screen, and not the app's
+    /// own.
+    has_page: bool,
     is_do_not_disturb: bool,
     has_tray_icon: bool,
     has_sidebar: bool,
@@ -53,6 +59,8 @@ impl MenuContent {
             ..
         } = settings;
         Self {
+            has_page: state.active_organization_id().is_some()
+                && state.view() == View::Organization,
             is_do_not_disturb: do_not_disturb,
             has_tray_icon: show_tray_icon,
             has_sidebar: show_sidebar,
@@ -100,6 +108,14 @@ commands! {
     ToggleTrayIcon = "toggle-tray-icon",
     ToggleSidebar = "toggle-sidebar",
     ToggleMenuBar = "toggle-menu-bar",
+    ShowKeyboardShortcuts = "show-keyboard-shortcuts",
+    LogOut = "log-out",
+    CopyAddress = "copy-address",
+    Reload = "reload",
+    ReloadAll = "reload-all",
+    Back = "back",
+    Forward = "forward",
+    OpenHelpCenter = "open-help-center",
     ContactSupport = "contact-support",
     ShowReleaseNotes = "show-release-notes",
     ToggleFullScreen = "toggle-full-screen",
@@ -165,6 +181,7 @@ fn build(app: &AppHandle, content: &MenuContent) -> tauri::Result<Menu<Wry>> {
             &app_menu(app, content)?,
             &edit_menu(app)?,
             &view_menu(app, content)?,
+            &history_menu(app, content)?,
             &window_menu(app)?,
             &tools_menu(app)?,
             &help_menu(app)?,
@@ -220,6 +237,28 @@ fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry
             &tr("App settings"),
             Some("CmdOrCtrl+,"),
             true,
+        )?)
+        .item(&item(
+            app,
+            Command::ShowKeyboardShortcuts,
+            &tr("Keyboard shortcuts"),
+            Some("CmdOrCtrl+Shift+K"),
+            content.has_page,
+        )?)
+        .separator()
+        .item(&item(
+            app,
+            Command::CopyAddress,
+            &tr("Copy Zulip URL"),
+            Some("CmdOrCtrl+Shift+C"),
+            content.has_page,
+        )?)
+        .item(&item(
+            app,
+            Command::LogOut,
+            &tr("Log out of organization"),
+            None,
+            content.has_page,
         )?)
         .separator();
     #[cfg(target_os = "macos")]
@@ -319,7 +358,23 @@ fn add_window_items<'a>(
 }
 
 fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
-    let menu = SubmenuBuilder::new(app, tr("View"));
+    let has_page = content.has_page;
+    let menu = SubmenuBuilder::new(app, tr("View"))
+        .item(&item(
+            app,
+            Command::Reload,
+            &tr("Reload"),
+            Some("CmdOrCtrl+R"),
+            has_page,
+        )?)
+        .item(&item(
+            app,
+            Command::ReloadAll,
+            &tr("Hard reload"),
+            Some("CmdOrCtrl+Shift+R"),
+            true,
+        )?)
+        .separator();
     #[cfg(target_os = "macos")]
     let menu = menu.fullscreen_with_text(tr("Toggle full screen"));
     #[cfg(not(target_os = "macos"))]
@@ -356,6 +411,27 @@ fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wr
             .build(app)?,
     );
     menu.build()
+}
+
+fn history_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
+    // On macOS, Command with an arrow key moves the cursor in a text. A menu
+    // would take these keys before the page sees them.
+    let [back, forward] = if cfg!(target_os = "macos") {
+        [None, None]
+    } else {
+        [Some("Alt+Left"), Some("Alt+Right")]
+    };
+    let has_page = content.has_page;
+    SubmenuBuilder::new(app, tr("History"))
+        .item(&item(app, Command::Back, &tr("Back"), back, has_page)?)
+        .item(&item(
+            app,
+            Command::Forward,
+            &tr("Forward"),
+            forward,
+            has_page,
+        )?)
+        .build()
 }
 
 fn window_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
@@ -396,6 +472,13 @@ fn help_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
             .build(app)?,
         )
         .about_with_text(tr("About Zulip"), Some(about))
+        .item(&item(
+            app,
+            Command::OpenHelpCenter,
+            &tr("Help center"),
+            None,
+            true,
+        )?)
         .item(&item(
             app,
             Command::ContactSupport,
@@ -455,6 +538,21 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         Command::ToggleMenuBar => {
             toggle(app, "hide_menu_bar", |settings| settings.hide_menu_bar)?;
         }
+        Command::ShowKeyboardShortcuts => {
+            shell::show(app);
+            send_to_active(app, WebAppEvent::ShowKeyboardShortcuts);
+        }
+        Command::LogOut => send_to_active(app, WebAppEvent::Logout),
+        Command::CopyAddress => {
+            if let Some(organization) = active_organization(app) {
+                clipboard::copy(app, organization.url.to_string())?;
+            }
+        }
+        Command::Reload => pages::reload_active(app),
+        Command::ReloadAll => pages::reload_all(app),
+        Command::Back => pages::run_script_in_active(app, "history.back()")?,
+        Command::Forward => pages::run_script_in_active(app, "history.forward()")?,
+        Command::OpenHelpCenter => open_url(HELP_URL, None::<&str>)?,
         Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
         Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
         Command::ToggleFullScreen => {
@@ -531,6 +629,15 @@ fn paste_and_match_style(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn send_to_active(app: &AppHandle, name: WebAppEvent) {
+    let active = app.state::<AppState>().read(State::active_organization_id);
+    if let Some(organization_id) = active {
+        let message = PageMessage::Event { name };
+        app.state::<PageConnections>()
+            .send(app, organization_id, message);
+    }
+}
+
 fn toggle(
     app: &AppHandle,
     name: &'static str,
@@ -550,13 +657,20 @@ pub(crate) fn show_view(app: &AppHandle, view: View) {
     shell::show(app);
 }
 
+fn active_organization(app: &AppHandle) -> Option<Organization> {
+    app.state::<AppState>().read(|state| {
+        let organization_id = state.active_organization_id()?;
+        state.organizations().get(organization_id).cloned()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_command_is_found_by_its_id() {
-        for command in [Command::ShowSettings, Command::Quit] {
+        for command in [Command::Reload, Command::Quit] {
             assert_eq!(Command::from_id(&command.id()), Some(command));
         }
     }
