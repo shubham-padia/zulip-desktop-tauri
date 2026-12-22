@@ -26,7 +26,7 @@ use crate::{
     app_state::{self, AppState, lock},
     attention, idle, login,
     notifications::{self, Notification, PageNotifications},
-    pages,
+    pages, sounds,
 };
 
 /// Defines `electron_bridge` in the page. It is built from `bridge/`.
@@ -74,6 +74,7 @@ pub(crate) enum PageMessage {
     Event { name: WebAppEvent },
     NotificationClicked { number: u32 },
     NotificationClosed { number: u32 },
+    Sounds { are_muted: bool },
 }
 
 /// The pages that listen to the app.
@@ -186,12 +187,10 @@ pub(crate) fn connect_page(
     });
     let connections = webview.state::<PageConnections>();
     lock(&connections.0).insert(organization_id, channel);
+    let app = webview.app_handle();
+    connections.send(app, organization_id, sounds::message(app));
     if let Some(is_idle) = idle::is_idle() {
-        connections.send(
-            webview.app_handle(),
-            organization_id,
-            PageMessage::Activity { is_idle },
-        );
+        connections.send(app, organization_id, PageMessage::Activity { is_idle });
     }
     Ok(())
 }

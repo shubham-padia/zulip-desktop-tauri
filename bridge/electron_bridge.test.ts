@@ -2,8 +2,10 @@ import {beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
+import {mute_notification_sounds} from "./sounds.ts";
 
 vi.mock("./commands.ts");
+vi.mock("./sounds.ts");
 
 const connect_page = vi.mocked(commands.connect_page);
 const report_page_event = vi.mocked(commands.report_page_event);
@@ -60,6 +62,15 @@ test("the web app decides whether the user is idle until the app can tell", () =
 
     on_message({type: "activity", is_idle: false});
     expect(electron_bridge.get_idle_on_system!()).toBe(false);
+});
+
+test("the app mutes the sounds of new messages", () => {
+    create_electron_bridge();
+    const [on_message] = connect_page.mock.lastCall!;
+
+    on_message({type: "sounds", are_muted: true});
+
+    expect(mute_notification_sounds).toHaveBeenCalledExactlyOnceWith(true);
 });
 
 test("a login token comes from the clipboard", async () => {
