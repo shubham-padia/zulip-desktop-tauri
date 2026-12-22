@@ -15,6 +15,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "find_organization",
     "go_back",
     "open_organization_menu",
+    "open_organization_settings",
     "place_page",
     "reload_page",
     "retry_connection",

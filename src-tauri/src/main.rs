@@ -84,6 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::find_organization,
             commands::go_back,
             commands::open_organization_menu,
+            commands::open_organization_settings,
             commands::place_page,
             commands::reload_page,
             commands::retry_connection,
