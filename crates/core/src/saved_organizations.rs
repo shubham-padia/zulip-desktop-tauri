@@ -1,3 +1,5 @@
+use std::mem;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -16,13 +18,16 @@ pub struct SavedOrganizations {
     /// who goes back to that version.
     #[serde(flatten)]
     unknown: Map<String, Value>,
-    /// Whether an organization in the file could not be read.
+    /// How many organizations in the file could not be read. One stands for the
+    /// whole list.
     #[serde(skip)]
-    pub(crate) is_incomplete: bool,
+    unreadable_count: usize,
 }
 
 impl SavedOrganizations {
     pub(crate) const FILE_NAME: &str = "organizations.json";
+    /// A copy, for when the file is damaged.
+    pub(crate) const COPY_NAME: &str = "organizations.copy.json";
 
     /// What is left after a reset.
     pub(crate) fn after_reset(removed_organization_ids: Vec<OrganizationId>) -> Self {
@@ -52,7 +57,7 @@ impl SavedOrganizations {
             }
             None => problems.push("organizations is not a list".to_owned()),
         }
-        saved.is_incomplete = !problems.is_empty();
+        saved.unreadable_count = problems.len();
 
         saved.active_organization_id = json
             .get("active_organization_id")
@@ -82,6 +87,39 @@ impl SavedOrganizations {
         saved.unknown.remove("active_organization_id");
         saved.unknown.remove("removed_organization_ids");
         (saved, problems)
+    }
+
+    pub(crate) const fn is_incomplete(&self) -> bool {
+        self.unreadable_count > 0
+    }
+
+    /// Puts back what could not be read, from a copy that was made earlier. If
+    /// the copy doesn't help, something is still missing.
+    pub(crate) fn restore(&mut self, copy: &Self) {
+        let mut readable = mem::take(&mut self.organizations);
+        let count = readable.len();
+        // The copy also has the order.
+        for organization in &copy.organizations {
+            let organization_id = organization.organization_id;
+            if let Some(organization) = readable.remove(organization_id) {
+                let _ = self.organizations.push(organization);
+            } else if !self.removed_organization_ids.contains(&organization_id) {
+                let _ = self.organizations.push(organization.clone());
+            }
+        }
+        for organization in &readable {
+            let _ = self.organizations.push(organization.clone());
+        }
+        let restored_count = self.organizations.len() - count;
+        self.unreadable_count = self.unreadable_count.saturating_sub(restored_count);
+        self.active_organization_id = self.active_organization_id.or(copy.active_organization_id);
+        for organization_id in &copy.removed_organization_ids {
+            if !self.removed_organization_ids.contains(organization_id)
+                && self.organizations.get(*organization_id).is_none()
+            {
+                self.removed_organization_ids.push(*organization_id);
+            }
+        }
     }
 
     /// Adds the organizations whose address isn't here yet.
@@ -145,7 +183,7 @@ mod tests {
 
         assert_eq!(saved.removed_organization_ids, [organization_id]);
         assert_eq!(problems.len(), 1);
-        assert!(!saved.is_incomplete);
+        assert!(!saved.is_incomplete());
     }
 
     #[test]
@@ -209,7 +247,7 @@ mod tests {
             assert_eq!(
                 read,
                 SavedOrganizations {
-                    is_incomplete: true,
+                    unreadable_count: 1,
                     ..SavedOrganizations::default()
                 }
             );

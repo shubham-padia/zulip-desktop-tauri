@@ -33,6 +33,7 @@ pub struct Folders {
 #[derive(Debug)]
 pub struct State {
     organizations_file: JsonFile,
+    organizations_copy: JsonFile,
     settings_file: JsonFile,
     saved: SavedOrganizations,
     settings: SavedSettings,
@@ -155,8 +156,15 @@ impl State {
     /// replace it.
     pub fn load(folders: &Folders) -> Result<Self, JsonFileError> {
         let organizations_file = JsonFile::new(folders.config.join(SavedOrganizations::FILE_NAME));
+        let organizations_copy = JsonFile::new(folders.config.join(SavedOrganizations::COPY_NAME));
         let settings_file = JsonFile::new(folders.config.join("settings.json"));
-        let organizations = load(&organizations_file, SavedOrganizations::from_json)?;
+        let mut organizations = load(&organizations_file, SavedOrganizations::from_json)?;
+        if let Some(saved) = organizations.as_mut().filter(|saved| saved.is_incomplete())
+            && let Ok(Some(copy)) = organizations_copy.read()
+        {
+            saved.restore(&SavedOrganizations::from_json(&copy).0);
+            log_error(organizations_file.write(saved));
+        }
         let mut are_settings_damaged = false;
         let settings = load(&settings_file, |json| {
             let (settings, problems) = SavedSettings::from_json(json);
@@ -167,6 +175,7 @@ impl State {
 
         let mut state = Self {
             organizations_file,
+            organizations_copy,
             settings_file,
             saved: organizations.unwrap_or_default(),
             settings: settings.unwrap_or_default(),
@@ -187,6 +196,7 @@ impl State {
         }
         state.add_preset_organizations();
         state.activate_an_organization();
+        log_error(state.organizations_copy.write(&state.saved));
         state.proxy = state.settings().proxy();
         Ok(state)
     }
@@ -244,7 +254,7 @@ impl State {
         self.organizations_file
             .path()
             .parent()
-            .filter(|_| self.saved.is_incomplete)
+            .filter(|_| self.saved.is_incomplete())
     }
 
     /// The folder with the damaged settings, if the app could not read all of
@@ -552,9 +562,15 @@ impl State {
     /// Saves a change that the user asked for. If that fails, nothing changes,
     /// so that the user doesn't rely on something that is gone after a restart.
     fn save_organizations(&mut self, saved: SavedOrganizations) -> Result<(), StateError> {
-        save(&self.organizations_file, &saved)?;
+        self.write_organizations(&saved)?;
         self.saved = saved;
         self.save_error = None;
+        Ok(())
+    }
+
+    fn write_organizations(&self, saved: &SavedOrganizations) -> Result<(), SaveError> {
+        save(&self.organizations_file, saved)?;
+        log_error(self.organizations_copy.write(saved));
         Ok(())
     }
 
@@ -569,7 +585,7 @@ impl State {
     fn keep_organizations(&mut self, saved: SavedOrganizations) {
         if saved != self.saved {
             // `save` has logged the error.
-            let _ = save(&self.organizations_file, &saved);
+            let _ = self.write_organizations(&saved);
             self.saved = saved;
         }
     }
@@ -881,6 +897,36 @@ mod tests {
 
             assert_eq!(fixture.load().damaged_organizations_folder(), None);
             fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_damaged_list_comes_back_from_its_copy() {
+        for is_all_damaged in [false, true] {
+            let fixture = Fixture::new();
+            let mut state = fixture.load();
+            add(&mut state, &["a.test", "b.test", "c.test"]);
+            let ids = state.organizations().ids();
+            state.remove_organization(ids[0]).unwrap();
+            state.activate_organization(ids[1]).unwrap();
+
+            let file = fixture.folders.config.join("organizations.json");
+            let mut json: Value =
+                serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+            json["organizations"][0]["url"] = json!("damaged");
+            let content = if is_all_damaged {
+                "{".to_owned()
+            } else {
+                json.to_string()
+            };
+            fs::write(&file, content).unwrap();
+
+            let state = fixture.load();
+            assert_eq!(state.organizations().ids(), ids[1..]);
+            assert_eq!(state.removed_organization_ids(), [ids[0]]);
+            assert_eq!(state.active_organization_id(), Some(ids[1]));
+            assert_eq!(state.damaged_organizations_folder(), None);
+            assert_eq!(fixture.load().organizations().ids(), ids[1..]);
         }
     }
 
