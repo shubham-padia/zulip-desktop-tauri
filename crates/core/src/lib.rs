@@ -12,7 +12,7 @@ mod server_url;
 mod settings;
 
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
-pub use json_file::{JsonFile, JsonFileError};
+pub use json_file::{JsonFile, JsonFileError, Loaded};
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList};
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};

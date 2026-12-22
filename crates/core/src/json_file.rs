@@ -2,6 +2,7 @@ use std::{
     fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use serde::Serialize;
@@ -13,9 +14,12 @@ const BYTE_ORDER_MARK: &[u8] = "\u{feff}".as_bytes();
 
 /// A file of JSON that survives a crash while it is written, and that is never
 /// deleted because it can't be read.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct JsonFile {
     path: PathBuf,
+    /// Whether the file has content that the app could not understand, and there
+    /// is no copy of it yet.
+    needs_copy: AtomicBool,
 }
 
 #[derive(Debug, Error)]
@@ -29,10 +33,23 @@ pub enum JsonFileError {
     },
 }
 
+/// What was read from a file, and what could not be.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Loaded<T> {
+    pub value: T,
+    pub problems: Vec<String>,
+    /// The copy that was made if there were problems. There is none if that
+    /// failed, for example because the disk is full.
+    pub backup: Option<PathBuf>,
+}
+
 impl JsonFile {
     #[must_use]
     pub const fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            needs_copy: AtomicBool::new(false),
+        }
     }
 
     #[must_use]
@@ -62,6 +79,46 @@ impl JsonFile {
             })
     }
 
+    /// Reads the file with `parse`, which also returns what it could not
+    /// understand. Returns `None` if there is no file.
+    ///
+    /// If anything was not understood, this makes a copy of the file, because
+    /// the next write will replace it. If that fails, the next write tries again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file can't be accessed. The app must not write to
+    /// it then.
+    pub fn load<T>(
+        &self,
+        parse: impl FnOnce(&Value) -> (T, Vec<String>),
+    ) -> Result<Option<Loaded<T>>, JsonFileError> {
+        let (json, damage) = match self.read() {
+            Ok(None) => return Ok(None),
+            Ok(Some(json)) => (json, None),
+            Err(error @ JsonFileError::Invalid { .. }) => (Value::Null, Some(error.to_string())),
+            Err(error) => return Err(error),
+        };
+        let (value, mut problems) = parse(&json);
+        if let Some(damage) = damage {
+            problems = vec![damage];
+        }
+        let backup = if problems.is_empty() {
+            None
+        } else {
+            self.needs_copy.store(true, Ordering::Relaxed);
+            // The app can start without a copy.
+            self.back_up()
+                .inspect_err(|error| log::error!("Could not make a copy: {error}"))
+                .ok()
+        };
+        Ok(Some(Loaded {
+            value,
+            problems,
+            backup,
+        }))
+    }
+
     /// Replaces the file, so that a reader sees either all of the old content
     /// or all of the new.
     ///
@@ -69,6 +126,9 @@ impl JsonFile {
     ///
     /// Returns an error if the file can't be written. The old content stays.
     pub fn write(&self, value: &impl Serialize) -> Result<(), JsonFileError> {
+        if self.needs_copy.load(Ordering::Relaxed) {
+            self.back_up()?;
+        }
         self.try_write(value).map_err(|error| self.io_error(error))
     }
 
@@ -92,7 +152,9 @@ impl JsonFile {
     ///
     /// Returns an error if the file can't be copied.
     pub fn back_up(&self) -> Result<PathBuf, JsonFileError> {
-        self.try_back_up().map_err(|error| self.io_error(error))
+        let backup = self.try_back_up().map_err(|error| self.io_error(error))?;
+        self.needs_copy.store(false, Ordering::Relaxed);
+        Ok(backup)
     }
 
     fn try_back_up(&self) -> io::Result<PathBuf> {
@@ -101,7 +163,11 @@ impl JsonFile {
             let path = self.path.with_extension(format!("backup-{number}.json"));
             match File::create_new(&path) {
                 Ok(mut backup) => {
-                    io::copy(&mut source, &mut backup)?;
+                    if let Err(error) = io::copy(&mut source, &mut backup) {
+                        // Otherwise, each start would leave a part of the file.
+                        let _ = fs::remove_file(&path);
+                        return Err(error);
+                    }
                     return Ok(path);
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -188,6 +254,88 @@ mod tests {
         assert!(matches!(file.read(), Err(JsonFileError::Invalid { .. })));
 
         assert_eq!(fs::read_to_string(file.path()).unwrap(), r#"{"silent": tr"#);
+    }
+
+    fn parse(json: &Value) -> (bool, Vec<String>) {
+        match &json["silent"] {
+            Value::Bool(silent) => (*silent, vec![]),
+            _ => (false, vec!["silent is not valid".to_owned()]),
+        }
+    }
+
+    #[test]
+    fn loading_a_valid_file_makes_no_copy() {
+        let (_directory, file) = json_file();
+        assert_eq!(file.load(parse).unwrap(), None);
+
+        file.write(&json!({"silent": true})).unwrap();
+
+        assert_eq!(
+            file.load(parse).unwrap(),
+            Some(Loaded {
+                value: true,
+                problems: vec![],
+                backup: None
+            })
+        );
+        assert_eq!(file_names(&file), ["settings.json"]);
+    }
+
+    #[test]
+    fn loading_an_invalid_value_makes_a_copy() {
+        let (_directory, file) = json_file();
+        file.write(&json!({"silent": "yes"})).unwrap();
+
+        let loaded = file.load(parse).unwrap().unwrap();
+
+        assert_eq!(loaded.problems, ["silent is not valid"]);
+        assert!(
+            fs::read_to_string(loaded.backup.unwrap())
+                .unwrap()
+                .contains("yes")
+        );
+    }
+
+    #[test]
+    fn loading_a_damaged_file_makes_a_copy() {
+        let (_directory, file) = json_file();
+        file.write(&json!({})).unwrap();
+        fs::write(file.path(), r#"{"silent": tr"#).unwrap();
+
+        let loaded = file.load(parse).unwrap().unwrap();
+
+        assert!(!loaded.value);
+        assert_eq!(loaded.problems.len(), 1);
+        assert!(loaded.problems[0].contains("is not valid JSON"));
+        assert_eq!(
+            fs::read_to_string(loaded.backup.unwrap()).unwrap(),
+            r#"{"silent": tr"#
+        );
+    }
+
+    #[test]
+    fn a_damaged_file_that_cannot_be_copied_is_not_replaced() {
+        let directory = TempDir::new().unwrap();
+        // The name of a copy is longer, which no system allows.
+        let name = format!("{}.json", "a".repeat(250));
+        let file = JsonFile::new(directory.path().join(name));
+        fs::write(file.path(), r#"{"silent": tr"#).unwrap();
+
+        let loaded = file.load(parse).unwrap().unwrap();
+        assert!(!loaded.value);
+        assert_eq!(loaded.problems.len(), 1);
+        assert_eq!(loaded.backup, None);
+
+        assert!(file.write(&json!({"silent": true})).is_err());
+        assert_eq!(fs::read_to_string(file.path()).unwrap(), r#"{"silent": tr"#);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_accessed_is_an_error() {
+        let directory = TempDir::new().unwrap();
+        let file = JsonFile::new(directory.path().to_owned());
+
+        assert!(matches!(file.load(parse), Err(JsonFileError::Io { .. })));
     }
 
     #[test]
