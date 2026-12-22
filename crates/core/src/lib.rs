@@ -14,6 +14,7 @@ mod saved_organizations;
 mod server_info;
 mod server_url;
 mod settings;
+mod unread_counts;
 
 pub use downloads::download_path;
 pub use electron_import::{ElectronImport, ImportRecord};
@@ -25,3 +26,4 @@ pub use saved_organizations::SavedOrganizations;
 pub use server_info::{ServerInfo, ServerInfoError};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::Settings;
+pub use unread_counts::UnreadCounts;
