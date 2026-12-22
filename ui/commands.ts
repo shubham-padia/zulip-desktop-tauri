@@ -29,6 +29,11 @@ export async function add_organization(info: ServerInfo): Promise<void> {
     await invoke("add_organization", {info});
 }
 
+// A click gives this page the keyboard by itself.
+export async function focus_shell(): Promise<void> {
+    await invoke("focus_shell");
+}
+
 // Gives the keyboard to the page of the organization on the screen.
 export async function focus_page(): Promise<void> {
     await invoke("focus_page");

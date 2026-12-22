@@ -20,6 +20,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "find_downloads_folder",
     "find_organization",
     "focus_page",
+    "focus_shell",
     "get_translation",
     "go_back",
     "is_custom_css_file_missing",

@@ -144,6 +144,18 @@
     }
 }
 
+/* While the user drags an organization, the others make room. */
+.org-list.is-reordering .org {
+    transition: translate 120ms ease-out;
+
+    &.is-dragged {
+        z-index: 1;
+        background: var(--c-bg);
+        cursor: grabbing;
+        transition: none;
+    }
+}
+
 .org-cell {
     position: relative;
     width: var(--org-cell);
@@ -544,6 +556,10 @@
 @media (prefers-reduced-motion: reduce) {
     .spin {
         animation-duration: 3s;
+    }
+
+    .org-list.is-reordering .org {
+        transition: none;
     }
 }
 
