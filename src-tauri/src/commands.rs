@@ -20,7 +20,9 @@ use crate::{
     downloads::{self, DownloadsFolder},
     i18n, organization_menu,
     pages::{self, PageInsets, PageLayout},
-    reset, restart, save_logs, unsaved,
+    reset, restart, save_logs,
+    spelling::SpellingLanguages,
+    unsaved,
 };
 
 /// Sends the state to the page now, and whenever it changes.
@@ -188,6 +190,11 @@ pub(crate) fn get_translation(app: AppHandle) -> Translation {
 #[tauri::command]
 pub(crate) fn list_languages() -> Vec<&'static str> {
     Translation::locales()
+}
+
+#[tauri::command]
+pub(crate) fn list_spelling_languages(app: AppHandle) -> SpellingLanguages {
+    SpellingLanguages::new(&app)
 }
 
 /// Some settings take effect only when the app starts.

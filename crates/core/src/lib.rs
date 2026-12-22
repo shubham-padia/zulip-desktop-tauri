@@ -7,6 +7,7 @@
 mod add_organization;
 mod backoff;
 mod count_icon;
+mod dictionaries;
 mod downloads;
 mod electron_import;
 mod enterprise;
@@ -35,6 +36,7 @@ mod window_place;
 pub use add_organization::{FindOrganizationError, find_organization};
 pub use backoff::Backoff;
 pub use count_icon::{CountColors, count_icon};
+pub use dictionaries::{default_spelling_languages, find_dictionaries, languages_to_check};
 pub use downloads::{
     Destination, DownloadSource, Downloads, EndedDownload, asks_where_to_save, reserve_path,
     safe_file_name,

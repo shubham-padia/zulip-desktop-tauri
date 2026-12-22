@@ -8,6 +8,7 @@ import type {PageInsets} from "../generated/PageInsets.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
+import type {SpellingLanguages} from "../generated/SpellingLanguages.ts";
 import type {Translation} from "../generated/Translation.ts";
 import type {View} from "../generated/View.ts";
 
@@ -125,6 +126,12 @@ export async function get_translation(): Promise<Translation> {
 // The codes of all languages that the app has, such as "zh-Hans".
 export async function list_languages(): Promise<string[]> {
     return await invoke("list_languages");
+}
+
+// The languages for the setting `spelling_languages`. Call this again when that
+// setting changes.
+export async function list_spelling_languages(): Promise<SpellingLanguages> {
+    return await invoke("list_spelling_languages");
 }
 
 export async function restart(): Promise<void> {

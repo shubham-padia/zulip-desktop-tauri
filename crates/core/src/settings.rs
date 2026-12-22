@@ -43,7 +43,7 @@ macro_rules! settings {
 
 /// zulip-desktop's names for the settings that it has too, and their names
 /// here.
-pub(crate) const ELECTRON_NAMES: [(&str, &str); 22] = [
+pub(crate) const ELECTRON_NAMES: [(&str, &str); 23] = [
     ("appLanguage", "language"),
     ("autoHideMenubar", "hide_menu_bar"),
     ("autoUpdate", "update_automatically"),
@@ -63,6 +63,7 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 22] = [
     ("showNotification", "show_notifications"),
     ("showSidebar", "show_sidebar"),
     ("silent", "mute_sounds"),
+    ("spellcheckerLanguages", "spelling_languages"),
     ("startAtLogin", "start_at_login"),
     ("startMinimized", "start_minimized"),
     ("trayIcon", "show_tray_icon"),
@@ -162,6 +163,9 @@ settings! {
     custom_css_file: Option<PathBuf> = None,
     /// Mark words that are not spelled correctly.
     check_spelling: bool = true,
+    /// The languages of those words, such as "pt-BR". `None` is the system's
+    /// languages. Only on Linux: the other systems have a setting themselves.
+    spelling_languages: Option<Vec<String>> = None,
     /// Ask where to save each download.
     ask_where_to_save: bool = false,
     /// `None` is the system's folder for downloads.
