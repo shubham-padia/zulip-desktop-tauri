@@ -355,6 +355,11 @@ impl State {
         self.view == View::Organization && self.active_organization_id() == Some(organization_id)
     }
 
+    #[must_use]
+    pub const fn view(&self) -> View {
+        self.view
+    }
+
     pub const fn show_view(&mut self, view: View) {
         self.view = view;
     }

@@ -22,6 +22,7 @@ mod idle;
 mod keep_awake;
 mod links;
 mod login;
+mod menu;
 mod notifications;
 mod organization_menu;
 mod pages;
@@ -50,6 +51,7 @@ use crate::{
     i18n::{Language, tr_with},
     links::RecentLinks,
     login::Logins,
+    menu::AppMenu,
     notifications::PageNotifications,
     pages::PageLayout,
     tray::Tray,
@@ -102,11 +104,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::show_view,
             commands::subscribe,
         ])
+        .on_menu_event(|app, event| menu::handle(app, event.id()))
         .on_menu_event(|app, event| organization_menu::handle(app, event.id()))
         .setup(move |app| set_up(app, &arguments));
     #[cfg(target_os = "macos")]
     let builder = builder
         .activate_ignoring_other_apps(takes_focus)
+        .enable_macos_default_menu(false)
         .on_web_content_process_terminate(recover);
     let app = builder.build(context)?;
     #[cfg(target_os = "macos")]
@@ -156,6 +160,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
+    app.manage(AppMenu::default());
     app.manage(PageLayout::default());
     app.manage(Tray::default());
     app.manage(Badge::default());

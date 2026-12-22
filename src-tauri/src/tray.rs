@@ -10,15 +10,17 @@ use tauri::{
     image::Image,
     tray::{MouseButton, MouseButtonState, TrayIconEvent},
 };
+use zulip_desktop_core::View;
 
 use crate::{
     app_state::{AppState, Shown},
     i18n::{tr, tr_with},
-    shell,
+    menu, shell,
 };
 
 const TRAY_ID: &str = "tray";
 const SHOW: &str = "tray-show";
+const SETTINGS: &str = "tray-settings";
 const QUIT: &str = "tray-quit";
 
 /// The number of unread messages that the icon shows, or `None` without an
@@ -61,6 +63,7 @@ fn show(app: &AppHandle, count: Option<u32>) -> tauri::Result<()> {
 fn create(app: &AppHandle) -> tauri::Result<TrayIcon> {
     let menu = MenuBuilder::new(app)
         .text(SHOW, "Zulip")
+        .text(SETTINGS, tr("Settings"))
         .separator()
         .text(QUIT, tr("Quit"))
         .build()?;
@@ -81,6 +84,7 @@ fn create(app: &AppHandle) -> tauri::Result<TrayIcon> {
 fn run(app: &AppHandle, menu_id: &MenuId) {
     match menu_id.as_ref() {
         SHOW => shell::show(app),
+        SETTINGS => menu::show_view(app, View::Settings),
         QUIT => app.exit(0),
         _ => {}
     }
