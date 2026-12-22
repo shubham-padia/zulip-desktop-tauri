@@ -50,6 +50,17 @@ pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result
     Ok(())
 }
 
+/// Removes an organization, and logs the user out of it on this computer.
+#[tauri::command]
+pub(crate) async fn disconnect_organization(
+    app: AppHandle,
+    organization_id: OrganizationId,
+) -> Result<(), StateError> {
+    app_state::change(&app, |state| state.remove_organization(organization_id))?;
+    pages::remove(&app, organization_id);
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn change_setting(app: AppHandle, name: &str, value: Value) -> Result<(), StateError> {
     app_state::change(&app, |state| state.change_setting(name, value))

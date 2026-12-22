@@ -87,6 +87,10 @@ impl PageConnections {
         }
     }
 
+    pub(crate) fn forget(&self, organization_id: OrganizationId) {
+        lock(&self.0).remove(&organization_id);
+    }
+
     pub(crate) fn send_to_all(&self, app: &AppHandle, message: PageMessage) {
         let organization_ids: Vec<OrganizationId> = lock(&self.0).keys().copied().collect();
         for organization_id in organization_ids {

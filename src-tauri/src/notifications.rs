@@ -135,6 +135,12 @@ impl PageNotifications {
             .notifications
             .remove(&(organization_id, number));
     }
+
+    pub(crate) fn close_all(&self, organization_id: OrganizationId) {
+        lock(&self.0)
+            .notifications
+            .retain(|(id, _), _| *id != organization_id);
+    }
 }
 
 /// Shows a notification from the page of an organization. A click on it opens
