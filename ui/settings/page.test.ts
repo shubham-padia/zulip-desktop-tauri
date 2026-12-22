@@ -81,7 +81,7 @@ test("the search looks through every section", () => {
     expect(headings()).toEqual(["General"]);
 
     type_into(SEARCH, "organization list");
-    expect(headings()).toEqual(["General"]);
+    expect(headings()).toEqual(["General", "Shortcuts"]);
 
     // The words can have others between them, and another order.
     type_into(SEARCH, "general theme");

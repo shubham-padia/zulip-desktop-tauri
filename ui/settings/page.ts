@@ -19,6 +19,7 @@ import {network_section} from "./network.ts";
 import {notifications_section} from "./notifications.ts";
 import {organizations_section} from "./organizations.ts";
 import type {Group, Section} from "./rows.ts";
+import {shortcuts_section} from "./shortcuts.ts";
 import {settings_state, show_section} from "./state.ts";
 
 function all_sections(snapshot: Snapshot): Section[] {
@@ -29,6 +30,7 @@ function all_sections(snapshot: Snapshot): Section[] {
         organizations_section(snapshot),
         files_section(settings),
         network_section(snapshot),
+        shortcuts_section(),
     ];
 }
 
