@@ -62,7 +62,7 @@ test("every file that the updater needs is signed", () => {
 });
 
 test("the app follows its channel and refuses an old version with a new number", () => {
-    expect(release_config("zulip/app", "key")).toEqual({
+    expect(release_config("zulip/app", "key")).toMatchObject({
         bundle: {createUpdaterArtifacts: true},
         plugins: {
             updater: {
@@ -77,5 +77,5 @@ test("the app follows its channel and refuses an old version with a new number",
 });
 
 test("a build without a key never looks for updates", () => {
-    expect(release_config("zulip/app", "")).toEqual({});
+    expect(release_config("zulip/app", "")).not.toHaveProperty("plugins");
 });

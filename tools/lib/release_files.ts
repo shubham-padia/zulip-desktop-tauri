@@ -37,13 +37,22 @@ export function is_update(name: string): boolean {
     return Object.values(UPDATE_FILES).some((pattern) => pattern.test(name));
 }
 
-/** Returns what a release adds to tauri.conf.json, so that it can update itself. */
+const resources = {
+    // The keys are relative to src-tauri.
+    "../LICENSE": "LICENSE.txt",
+    "../dist/third-party-licenses.txt": "third-party-licenses.txt",
+};
+
+/**
+ * Returns what a release adds to tauri.conf.json: the texts of the licenses, and
+ * what the app needs to update itself.
+ */
 export function release_config(repository: string, public_key: string): object {
     if (public_key === "") {
-        return {};
+        return {bundle: {resources}};
     }
     return {
-        bundle: {createUpdaterArtifacts: true},
+        bundle: {createUpdaterArtifacts: true, resources},
         plugins: {
             updater: {
                 endpoints: [
