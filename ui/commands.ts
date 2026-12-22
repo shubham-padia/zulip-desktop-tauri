@@ -91,6 +91,15 @@ export async function find_downloads_folder(): Promise<DownloadsFolder | null> {
     return await invoke("find_downloads_folder");
 }
 
+// Asks the user for a CSS file. Nothing changes if they cancel.
+export async function choose_custom_css_file(): Promise<void> {
+    await invoke("choose_custom_css_file");
+}
+
+export async function is_custom_css_file_missing(): Promise<boolean> {
+    return await invoke("is_custom_css_file_missing");
+}
+
 export async function restart(): Promise<void> {
     await invoke("restart");
 }

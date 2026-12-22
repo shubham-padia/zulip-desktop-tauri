@@ -42,6 +42,7 @@
     "Copy": "Copy",
     "Copy Zulip URL": "Copy Zulip URL",
     "Could not save {file_name}: {error}. Please choose another place.": "Could not save {file_name}: {error}. Please choose another place.",
+    "Custom CSS file not found.": "Custom CSS file not found.",
     "Cut": "Cut",
     "Dark": "Dark",
     "Disconnect": "Disconnect",
@@ -146,5 +147,6 @@
     "Zulip could not import everything from its previous version. You can add the missing organizations again. The old list is still in {directory}.": "Zulip could not import everything from its previous version. You can add the missing organizations again. The old list is still in {directory}.",
     "Zulip couldn't save your last change, because it isn't allowed to write to {folder}.": "Zulip couldn't save your last change, because it isn't allowed to write to {folder}.",
     "Zulip couldn't save your last change. Check that your disk isn't full, then try again.": "Zulip couldn't save your last change. Check that your disk isn't full, then try again.",
-    "Zulip Desktop v{version}": "Zulip Desktop v{version}"
+    "Zulip Desktop v{version}": "Zulip Desktop v{version}",
+    "Zulip stopped using {path}.": "Zulip stopped using {path}."
 }

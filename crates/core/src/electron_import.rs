@@ -509,6 +509,25 @@ mod tests {
     }
 
     #[test]
+    fn a_custom_css_file_can_be_turned_off_in_two_ways() {
+        for (saved, expected) in [
+            (json!(false), None),
+            (json!(""), None),
+            (
+                json!("/home/iago/zulip.css"),
+                Some("/home/iago/zulip.css".into()),
+            ),
+        ] {
+            let settings = json!({"customCSS": saved});
+
+            let import = import(&[("config/settings.json", &settings.to_string())]);
+
+            assert_eq!(import.settings.custom_css_file, expected);
+            assert_eq!(import.problems, [""; 0]);
+        }
+    }
+
+    #[test]
     fn the_language_gets_its_usual_code() {
         for (saved, expected) in [
             ("de", Some("de")),

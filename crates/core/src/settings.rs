@@ -43,12 +43,13 @@ macro_rules! settings {
 
 /// zulip-desktop's names for the settings that it has too, and their names
 /// here.
-pub(crate) const ELECTRON_NAMES: [(&str, &str); 21] = [
+pub(crate) const ELECTRON_NAMES: [(&str, &str); 22] = [
     ("appLanguage", "language"),
     ("autoHideMenubar", "hide_menu_bar"),
     ("autoUpdate", "update_automatically"),
     ("badgeOption", "show_unread_badge"),
     ("betaUpdate", "install_beta_updates"),
+    ("customCSS", "custom_css_file"),
     ("dnd", "do_not_disturb"),
     ("downloadsPath", "downloads_folder"),
     ("enableSpellchecker", "check_spelling"),
@@ -73,6 +74,11 @@ pub(crate) const ELECTRON_PROXY_MODE: &str = "proxyMode";
 /// Changes zulip-desktop's settings to fit ours, but keeps its names.
 pub(crate) fn read_electron_settings(values: &mut Map<String, Value>) {
     read_electron_proxy(values);
+    if let Some(file) = values.get_mut("customCSS")
+        && (file == &json!(false) || file == &json!(""))
+    {
+        *file = Value::Null;
+    }
     if let Some(Value::String(language)) = values.get_mut("appLanguage") {
         *language = match language.as_str() {
             "no" => "nb".to_owned(),
@@ -152,6 +158,8 @@ settings! {
     quit_on_close: bool = false,
     update_automatically: bool = true,
     install_beta_updates: bool = false,
+    /// A CSS file that changes how the pages of organizations look.
+    custom_css_file: Option<PathBuf> = None,
     /// Mark words that are not spelled correctly.
     check_spelling: bool = true,
     /// Ask where to save each download.

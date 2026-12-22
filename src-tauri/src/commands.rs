@@ -15,7 +15,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState},
-    connections, disconnect,
+    connections, custom_css, disconnect,
     downloads::{self, DownloadsFolder},
     organization_menu,
     pages::{self, PageInsets, PageLayout},
@@ -142,6 +142,19 @@ pub(crate) async fn choose_downloads_folder(app: AppHandle) -> Result<(), StateE
 #[tauri::command]
 pub(crate) async fn find_downloads_folder(app: AppHandle) -> Option<DownloadsFolder> {
     downloads::find_folder(&app)
+}
+
+/// Asks the user for a CSS file for the organizations, and saves the answer.
+#[tauri::command]
+pub(crate) async fn choose_custom_css_file(app: AppHandle) -> Result<(), StateError> {
+    custom_css::choose_file(&app).await
+}
+
+/// Whether the user's CSS file can't be read. This can change without a change
+/// to the settings.
+#[tauri::command]
+pub(crate) async fn is_custom_css_file_missing(app: AppHandle) -> bool {
+    custom_css::is_missing(&app)
 }
 
 /// Some settings take effect only when the app starts.

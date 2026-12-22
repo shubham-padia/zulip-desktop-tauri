@@ -5,7 +5,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use zulip_desktop_core::{Folders, Snapshot, State, last_used_folder};
 
-use crate::{badge, i18n, menu, pages, platform, shell, sounds, spelling, start_at_login, tray};
+use crate::{
+    badge, custom_css, i18n, menu, pages, platform, shell, sounds, spelling, start_at_login, tray,
+};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
@@ -96,6 +98,9 @@ pub(crate) fn show_outside_window(app: &AppHandle) {
             }
             if let Err(error) = spelling::update(&app) {
                 log::error!("Could not turn spelling on or off: {error}");
+            }
+            if let Err(error) = custom_css::update(&app) {
+                log::error!("Could not change the custom CSS: {error}");
             }
             if let Err(error) = start_at_login::update(&app) {
                 log::error!("Could not change whether the app starts at login: {error}");

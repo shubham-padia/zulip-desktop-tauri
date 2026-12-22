@@ -14,6 +14,7 @@ mod confirm;
 mod connections;
 #[cfg(not(windows))]
 mod crashes;
+mod custom_css;
 mod dialogs;
 mod disconnect;
 mod downloads;
@@ -54,6 +55,7 @@ use crate::{
     bridge::{LastShortcut, PageConnections, WaitingReports},
     clipboard::AppClipboard,
     connections::Connections,
+    custom_css::CustomCss,
     downloads::DownloadsState,
     i18n::{Language, tr, tr_with},
     links::RecentLinks,
@@ -101,12 +103,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::activate_organization,
             commands::add_organization,
             commands::change_setting,
+            commands::choose_custom_css_file,
             commands::choose_downloads_folder,
             commands::disconnect_organization,
             commands::dismiss_unsaved_change,
             commands::find_downloads_folder,
             commands::find_organization,
             commands::go_back,
+            commands::is_custom_css_file_missing,
             commands::open_organization_menu,
             commands::open_organization_settings,
             commands::place_page,
@@ -180,6 +184,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(sounds::Sounds::default());
     app.manage(Language::default());
     app.manage(Spelling::default());
+    app.manage(CustomCss::default());
     app.manage(StartAtLogin::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
