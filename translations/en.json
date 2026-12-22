@@ -1,5 +1,6 @@
 {
     "{name} can't be disconnected.": "{name} can't be disconnected.",
+    "{name}, {count, number} unread": "{name}, {count, number} unread",
     "Add organization": "Add organization",
     "Cancel": "Cancel",
     "Copy Zulip URL": "Copy Zulip URL",

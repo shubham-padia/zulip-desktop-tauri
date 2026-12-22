@@ -3,6 +3,7 @@ import confusingBrowserGlobals from "confusing-browser-globals";
 import {defineConfig} from "eslint/config";
 import prettier from "eslint-config-prettier";
 import {createTypeScriptImportResolver} from "eslint-import-resolver-typescript";
+import formatjs from "eslint-plugin-formatjs";
 import * as importX from "eslint-plugin-import-x";
 import promise from "eslint-plugin-promise";
 import unicorn from "eslint-plugin-unicorn";
@@ -24,6 +25,7 @@ export default defineConfig(
     tseslintConfigs.strictTypeChecked,
     tseslintConfigs.stylisticTypeChecked,
     {
+        plugins: {formatjs},
         linterOptions: {
             reportUnusedDisableDirectives: true,
         },
@@ -35,6 +37,7 @@ export default defineConfig(
             },
         },
         settings: {
+            formatjs: {additionalFunctionNames: ["$t"]},
             "import-x/resolver-next": [createTypeScriptImportResolver()],
         },
         rules: {
@@ -71,6 +74,9 @@ export default defineConfig(
             "arrow-body-style": "error",
             curly: "error",
             eqeqeq: "error",
+            "formatjs/enforce-default-message": ["error", "literal"],
+            "formatjs/enforce-placeholders": "error",
+            "formatjs/no-id": "error",
             "guard-for-in": "error",
             "import-x/extensions": ["error", "ignorePackages"],
             "import-x/first": "error",
