@@ -33,6 +33,7 @@ mod restart;
 mod shell;
 mod sounds;
 mod spelling;
+mod start_at_login;
 mod tray;
 mod unsaved;
 mod window_place;
@@ -61,6 +62,7 @@ use crate::{
     notifications::PageNotifications,
     pages::PageLayout,
     spelling::Spelling,
+    start_at_login::StartAtLogin,
     tray::Tray,
     unsaved::UnsavedChange,
     window_place::SavedPlace,
@@ -75,6 +77,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let config = context.config_mut();
     config.identifier = arguments.identifier(&config.identifier);
 
+    let has_own_profile = arguments.profile.is_some();
     #[cfg(target_os = "macos")]
     let takes_focus = arguments.takes_focus();
 
@@ -115,6 +118,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .on_menu_event(|app, event| menu::handle(app, event.id()))
         .on_menu_event(|app, event| organization_menu::handle(app, event.id()))
         .setup(move |app| set_up(app, &arguments));
+    // A copy for development must not start in place of the installed one.
+    let builder = if tauri::is_dev() || has_own_profile {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_autostart::Builder::new().build())
+    };
     #[cfg(target_os = "macos")]
     let builder = builder
         .activate_ignoring_other_apps(takes_focus)
@@ -169,6 +178,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(sounds::Sounds::default());
     app.manage(Language::default());
     app.manage(Spelling::default());
+    app.manage(StartAtLogin::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
@@ -185,6 +195,9 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     app.manage(ZoomLevels::load(&folders.config));
     if let Err(error) = downloads::delete_unfinished(app.handle()) {
         log::warn!("Could not delete unfinished downloads: {error}");
+    }
+    if let Err(error) = start_at_login::check(app.handle()) {
+        log::error!("Could not check whether the app starts at login: {error}");
     }
     #[cfg(target_os = "macos")]
     spelling::turn_on_in_system();

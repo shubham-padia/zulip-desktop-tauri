@@ -744,7 +744,8 @@ mod tests {
         assert!(state.settings().settings.mute_sounds);
 
         fixture.write("electron/config/domain.json", &json!({"domains": []}));
-        assert_eq!(names(&fixture.load()), ["A"]);
+        let state = fixture.load();
+        assert_eq!(names(&state), ["A"]);
     }
 
     #[test]
