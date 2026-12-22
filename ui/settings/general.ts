@@ -2,6 +2,7 @@ import {type TemplateResult, html, nothing} from "lit-html";
 import {live} from "lit-html/directives/live.js";
 
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
+import type {SpellingLanguages} from "../../generated/SpellingLanguages.ts";
 import type {Theme} from "../../generated/Theme.ts";
 import {change_setting} from "../actions.ts";
 import * as commands from "../commands.ts";
@@ -19,8 +20,14 @@ import {
     picker,
     setting_row,
 } from "./rows.ts";
+import {settings_state} from "./state.ts";
+
+// Each language needs memory for its dictionary.
+const MAX_SPELLING_LANGUAGES = 3;
 
 const languages = new Answer(async () => commands.list_languages());
+
+const spelling_languages = new Answer(async () => commands.list_spelling_languages());
 
 export function general_section(settings: EffectiveSettings): Section {
     const is_macos = platform() === "macos";
@@ -75,19 +82,7 @@ export function general_section(settings: EffectiveSettings): Section {
                     }),
                 ],
             },
-            {
-                title: $t({defaultMessage: "Spelling"}),
-                rows: [
-                    checkbox_row(settings, "check_spelling", {
-                        label: $t({defaultMessage: "Check spelling while you type"}),
-                        ...(is_macos && {
-                            hint: $t({
-                                defaultMessage: "Uses the languages chosen in System Settings.",
-                            }),
-                        }),
-                    }),
-                ],
-            },
+            {title: $t({defaultMessage: "Spelling"}), rows: spelling_rows(settings)},
         ],
     };
 }
@@ -176,4 +171,78 @@ function theme_row({settings, locked}: EffectiveSettings): Row {
             ${is_locked ? locked_line("setting-theme-lock") : nothing}
         </div>`,
     };
+}
+
+function spelling_rows(settings: EffectiveSettings): Row[] {
+    const checkbox = checkbox_row(settings, "check_spelling", {
+        label: $t({defaultMessage: "Check spelling while you type"}),
+        ...(platform() === "macos" && {
+            hint: $t({defaultMessage: "Uses the languages chosen in System Settings."}),
+        }),
+        ...(platform() === "windows" && {
+            hint: $t({defaultMessage: "Uses the languages chosen in Windows Settings."}),
+        }),
+    });
+    const languages = spelling_languages.get(String(settings_state.visit));
+    return languages === undefined || languages.available.length === 0
+        ? [checkbox]
+        : [checkbox, spelling_languages_row(settings, languages)];
+}
+
+function spelling_languages_row(
+    {settings, locked}: EffectiveSettings,
+    {available, chosen: used_by_default}: SpellingLanguages,
+): Row {
+    const id = "setting-spelling_languages";
+    const hint = $t({defaultMessage: "Up to three."});
+    const is_locked = locked.includes("spelling_languages");
+    const is_off = is_locked || !settings.check_spelling;
+    const chosen = settings.spelling_languages ?? used_by_default;
+    const is_full = chosen.length >= MAX_SPELLING_LANGUAGES;
+
+    const chips = chosen.map((locale) => {
+        const name = name_of_language(locale);
+        return html`<span class="chip"
+            >${name}<button
+                type="button"
+                aria-label=${$t({defaultMessage: "Remove {name}"}, {name})}
+                ?disabled=${is_off}
+                @click=${() => {
+                    change_setting(
+                        "spelling_languages",
+                        chosen.filter((other) => other !== locale),
+                    );
+                    // This button is gone now.
+                    document.querySelector<HTMLElement>(`#${id}`)?.focus();
+                }}
+            >
+                ${settings_icon("x")}
+            </button></span
+        >`;
+    });
+    const menu = picker({
+        id,
+        options: [
+            {value: "", name: $t({defaultMessage: "Add a language"})},
+            ...language_options(available.filter((locale) => !chosen.includes(locale))),
+        ],
+        value: "",
+        is_short: true,
+        is_disabled: is_off,
+        described_by: description_ids(id, {hint, is_locked}),
+        on_choose(locale) {
+            change_setting("spelling_languages", [...chosen, locale]);
+            // The menu is gone after the last one.
+            [...document.querySelectorAll<HTMLElement>(`#${id}, .chip button`)].at(-1)?.focus();
+        },
+    });
+    return setting_row({
+        id,
+        label: $t({defaultMessage: "Spelling languages"}),
+        hint,
+        is_field: !is_full,
+        is_locked,
+        is_off,
+        control: html`${chips}${is_full ? nothing : menu}`,
+    });
 }

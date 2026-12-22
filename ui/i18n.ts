@@ -42,10 +42,16 @@ export function set_translation({locale, messages}: Translation): void {
 
 // People look for the name of a language in that language.
 export function name_of_language(locale: string): string {
-    const name = new Intl.DisplayNames([locale], {type: "language"}).of(locale) ?? locale;
+    let name: string | undefined;
+    try {
+        name = new Intl.DisplayNames([locale], {type: "language"}).of(locale);
+    } catch {
+        // A code from the system or a file can be anything.
+    }
+    name ??= locale;
     // Many languages write their name in lowercase in a sentence, but this goes
     // into a list.
-    return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+    return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 // Tag every string that a user can see with this. A tool collects the tagged

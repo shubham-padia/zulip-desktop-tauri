@@ -4,11 +4,13 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 import type {Settings} from "../../generated/Settings.ts";
 import * as commands from "../commands.ts";
 import {example_snapshot} from "../example_state.ts";
-import {start_shell} from "../test_shell.ts";
+import {platform} from "../platform.ts";
+import {button, start_shell} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
 
 vi.mock("../commands.ts");
+vi.mock("../platform.ts");
 
 let shell: Awaited<ReturnType<typeof start_shell>>;
 
@@ -18,6 +20,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+    vi.mocked(platform).mockReturnValue("linux");
     show_section("general");
 });
 
@@ -68,4 +71,50 @@ test("a language that the app has no translation for is still shown", async () =
     });
     expect(options("setting-language")).toContain("Österreichisches Deutsch");
     expect(menu("setting-language").value).toBe("de-AT");
+});
+
+test("the user chooses up to three languages for spelling", async () => {
+    vi.mocked(commands.list_spelling_languages).mockResolvedValue({
+        available: ["en-US", "fr", "de", "not a code"],
+        chosen: ["en-US"],
+    });
+    const id = "setting-spelling_languages";
+    // The app asks each time that the settings open.
+    shell.show(example_snapshot());
+    show({});
+    await vi.waitFor(() => {
+        expect(options(id)).toEqual(["Add a language", "Deutsch", "Français", "Not a code"]);
+    });
+
+    show({check_spelling: false});
+    expect(menu(id).disabled).toBe(true);
+    expect(button("Remove American English").disabled).toBe(true);
+    show({});
+
+    choose(id, "de");
+    expect(commands.change_setting).toHaveBeenLastCalledWith("spelling_languages", ["en-US", "de"]);
+    menu(id).focus();
+    choose(id, "fr");
+    expect(menu(id)).toBeNull();
+    expect(document.activeElement).toBe(button("Remove Français"));
+
+    button("Remove Deutsch").click();
+    expect(commands.change_setting).toHaveBeenLastCalledWith("spelling_languages", ["en-US", "fr"]);
+    expect(options(id)).toContain("Deutsch");
+    expect(document.activeElement).toBe(menu(id));
+});
+
+test.each([
+    ["macos", "Uses the languages chosen in System Settings."],
+    ["windows", "Uses the languages chosen in Windows Settings."],
+] as const)("%s has the languages for spelling in its own settings", async (system, hint) => {
+    vi.mocked(platform).mockReturnValue(system);
+    vi.mocked(commands.list_spelling_languages).mockResolvedValue({available: [], chosen: []});
+    shell.show(example_snapshot());
+    show({});
+
+    await vi.waitFor(() => {
+        expect(menu("setting-spelling_languages")).toBeNull();
+    });
+    expect(document.querySelector("#setting-check_spelling-hint")?.textContent).toBe(hint);
 });
