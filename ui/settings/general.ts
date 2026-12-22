@@ -41,6 +41,8 @@ function theme_row({settings, locked}: EffectiveSettings): Row {
             /><span>${settings_icon(icon_name)}${name}</span></label
         >`;
     return {
+        label,
+        search_text: hint,
         content: html`<div class="setting ${is_locked ? "is-off" : ""}">
             <div class="label" id="setting-theme">${label}</div>
             <small id="setting-theme-hint">${hint}</small>

@@ -3,6 +3,7 @@
 import {type TemplateResult, html} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 import {keyed} from "lit-html/directives/keyed.js";
+import {live} from "lit-html/directives/live.js";
 
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import {run} from "../actions.ts";
@@ -22,29 +23,40 @@ function all_sections(snapshot: Snapshot): Section[] {
 
 export function settings_page(snapshot: Snapshot): TemplateResult {
     const sections = all_sections(snapshot);
+    const query = settings_state.query.trim();
     const current = sections.find(({section_id}) => section_id === settings_state.section_id)!;
+    const is_searching = query !== "";
     return html`<div class="settings">
-        ${navigation(sections, current)}
+        ${navigation(sections, is_searching ? undefined : current)}
         <header>
-            <h2>${current.name}</h2>
+            <h2>${is_searching ? $t({defaultMessage: "Search results"}) : current.name}</h2>
         </header>
         ${keyed(
             // A new element starts at the top.
-            current.section_id,
-            html`<main tabindex="-1">${section_content(current)}</main>`,
+            is_searching ? "search" : current.section_id,
+            html`<main tabindex="-1">
+                ${is_searching ? search_results(sections, query) : section_content(current)}
+            </main>`,
         )}
     </div>`;
 }
 
 export function close_settings(): void {
+    settings_state.query = "";
     run(commands.show_view("organization"));
 }
 
+// The first Escape ends a search.
 export function handle_escape(): void {
-    close_settings();
+    if (settings_state.query === "") {
+        close_settings();
+    } else {
+        settings_state.query = "";
+        redraw();
+    }
 }
 
-function navigation(sections: Section[], current: Section): TemplateResult {
+function navigation(sections: Section[], current: Section | undefined): TemplateResult {
     return html`<nav aria-label=${$t({defaultMessage: "App settings"})}>
         <h1>
             <button
@@ -57,6 +69,22 @@ function navigation(sections: Section[], current: Section): TemplateResult {
                 ${settings_icon("arrow-left")}</button
             ><span>${$t({defaultMessage: "App settings"})}</span>
         </h1>
+        <label class="settings-search"
+            >${settings_icon("search")}<span class="visually-hidden"
+                >${$t({defaultMessage: "Search settings"})}</span
+            ><input
+                type="text"
+                placeholder=${$t({defaultMessage: "Search"})}
+                autocomplete="off"
+                spellcheck="false"
+                .value=${live(settings_state.query)}
+                @input=${({currentTarget: input}: Event) => {
+                    if (input instanceof HTMLInputElement) {
+                        settings_state.query = input.value;
+                        redraw();
+                    }
+                }}
+        /></label>
         <ul @keydown=${move_between_sections}>
             ${sections.map(
                 ({section_id, name, icon_name}) =>
@@ -65,7 +93,7 @@ function navigation(sections: Section[], current: Section): TemplateResult {
                             type="button"
                             title=${name}
                             aria-current=${ifDefined(
-                                section_id === current.section_id ? "page" : undefined,
+                                section_id === current?.section_id ? "page" : undefined,
                             )}
                             @click=${() => {
                                 show_section(section_id);
@@ -89,6 +117,41 @@ function move_between_sections(event: KeyboardEvent): void {
     const item = target.closest("li");
     const next = key === "ArrowUp" ? item?.previousElementSibling : item?.nextElementSibling;
     next?.querySelector("button")?.focus();
+}
+
+function search_results(sections: Section[], query: string): TemplateResult {
+    const results = matching_sections(sections, query.toLowerCase());
+    if (results.length === 0) {
+        return html`<section>
+            <p role="status">${$t({defaultMessage: "No settings match “{query}”."}, {query})}</p>
+        </section>`;
+    }
+    return html`${results.map(
+        (section) =>
+            html`<section aria-label=${section.name}>
+                <h2>${section.name}</h2>
+                ${section.groups.map((group) => group_content(group))}
+            </section>`,
+    )}`;
+}
+
+function matching_sections(sections: Section[], query: string): Section[] {
+    return sections
+        .map((section) => ({
+            ...section,
+            groups: section.groups
+                .map((group) => ({
+                    ...group,
+                    rows: group.rows.filter(({label, search_text = ""}) =>
+                        [label, search_text, group.title, section.name]
+                            .join(" ")
+                            .toLowerCase()
+                            .includes(query),
+                    ),
+                }))
+                .filter(({rows}) => rows.length > 0),
+        }))
+        .filter(({groups}) => groups.length > 0);
 }
 
 function section_content({groups}: Section): TemplateResult {

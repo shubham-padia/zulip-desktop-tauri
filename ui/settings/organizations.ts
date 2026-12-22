@@ -15,15 +15,18 @@ import {settings_icon} from "./icons.ts";
 import type {Section} from "./rows.ts";
 
 export function organizations_section({organizations}: Snapshot): Section {
+    const title = $t({defaultMessage: "Connected organizations"});
     return {
         section_id: "organizations",
         name: $t({defaultMessage: "Organizations"}),
         icon_name: "building-2",
         groups: [
             {
-                title: $t({defaultMessage: "Connected organizations"}),
+                title,
                 rows: [
                     {
+                        label: title,
+                        search_text: organizations.map(({name, url}) => `${name} ${url}`).join(" "),
                         content: organization_list(organizations),
                     },
                 ],

@@ -6,7 +6,7 @@ import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import * as commands from "../commands.ts";
 import {example_organization, example_snapshot} from "../example_state.ts";
-import {button, press, start_shell, text} from "../test_shell.ts";
+import {button, press, start_shell, text, type_into} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
 
@@ -14,6 +14,7 @@ vi.mock("../commands.ts");
 
 let shell: Awaited<ReturnType<typeof start_shell>>;
 
+const SEARCH = ".settings-search input";
 const a = example_organization("a");
 
 beforeAll(async () => {
@@ -39,12 +40,24 @@ function theme_options(): HTMLInputElement[] {
     return [...document.querySelectorAll<HTMLInputElement>("input[name=theme]")];
 }
 
+function headings(): (string | undefined)[] {
+    return [...document.querySelectorAll("main h2")].map((each) => each.textContent.trim());
+}
+
 test("a button opens its section", () => {
     button("Organizations").click();
 
     expect(text("header h2")).toBe("Organizations");
     expect(button("Organizations").getAttribute("aria-current")).toBe("page");
     expect(button("General").getAttribute("aria-current")).toBeNull();
+});
+
+test("a section ends the search", () => {
+    type_into(SEARCH, "theme");
+    button("Organizations").click();
+
+    expect(document.querySelector<HTMLInputElement>(SEARCH)!.value).toBe("");
+    expect(text("header h2")).toBe("Organizations");
 });
 
 test("the arrow keys move between the sections", () => {
@@ -57,6 +70,30 @@ test("the arrow keys move between the sections", () => {
     expect(document.activeElement).toBe(button("General"));
     press("ArrowUp");
     expect(document.activeElement).toBe(button("General"));
+});
+
+test("the search looks through every section", () => {
+    type_into(SEARCH, "A.TEST");
+    expect(headings()).toEqual(["Organizations"]);
+    expect(text("header h2")).toBe("Search results");
+
+    type_into(SEARCH, "e");
+    expect(headings()).toEqual(["General", "Organizations"]);
+
+    type_into(SEARCH, "nothing like this");
+    expect(text("main")).toBe("No settings match “nothing like this”.");
+});
+
+test("Escape ends the search first, and then closes the settings", () => {
+    type_into(SEARCH, "theme");
+
+    press("Escape");
+    expect(document.querySelector<HTMLInputElement>(SEARCH)!.value).toBe("");
+    expect(text("header h2")).toBe("General");
+    expect(commands.show_view).not.toHaveBeenCalled();
+
+    press("Escape");
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("organization");
 });
 
 test("the theme can be changed", () => {
