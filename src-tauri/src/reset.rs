@@ -34,6 +34,8 @@ pub(crate) fn ask(app: &AppHandle) {
             )
         },
         agree: tr("Reset app"),
+        refuse: tr("Cancel"),
+        is_warning: true,
     };
     let app_to_reset = app.clone();
     confirm::ask(app, question, move || {

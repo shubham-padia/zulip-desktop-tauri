@@ -1,4 +1,4 @@
-//! A question before something that can't be undone.
+//! A question that the user must not agree to by accident.
 //!
 //! The dialogs of `tauri-plugin-dialog` don't fit. They give the same answer
 //! for the second button and for closing the dialog, and Enter always presses
@@ -18,9 +18,12 @@ use tauri::AppHandle;
 pub(crate) struct Question {
     pub(crate) title: String,
     pub(crate) text: String,
-    /// The button that agrees. Every other answer is a no: the button Cancel,
+    /// The button that agrees. Every other answer is a no: the other button,
     /// Enter, Escape, and closing the dialog.
     pub(crate) agree: String,
+    pub(crate) refuse: String,
+    /// Whether agreeing can destroy something.
+    pub(crate) is_warning: bool,
 }
 
 /// Shows the question above the window, and runs `on_agree` if the user agrees.

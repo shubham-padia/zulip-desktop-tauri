@@ -4,20 +4,30 @@ use gtk::{ButtonsType, DialogFlags, MessageDialog, MessageType, ResponseType, pr
 use tauri::AppHandle;
 
 use super::Question;
-use crate::{i18n::tr, shell};
+use crate::shell;
 
 pub(super) fn ask(app: &AppHandle, question: Question, on_agree: impl FnOnce() + Send + 'static) {
-    let Question { title, text, agree } = question;
+    let Question {
+        title,
+        text,
+        agree,
+        refuse,
+        is_warning,
+    } = question;
     let window = shell::window(app).and_then(|window| window.gtk_window().ok());
     let dialog = MessageDialog::new(
         window.as_ref(),
         DialogFlags::MODAL,
-        MessageType::Warning,
+        if is_warning {
+            MessageType::Warning
+        } else {
+            MessageType::Info
+        },
         ButtonsType::None,
         &title,
     );
     dialog.set_secondary_text(Some(&text));
-    dialog.add_button(&tr("Cancel"), ResponseType::Cancel);
+    dialog.add_button(&refuse, ResponseType::Cancel);
     dialog.add_button(&agree, ResponseType::Accept);
     dialog.set_default_response(ResponseType::Cancel);
     let on_agree = Cell::new(Some(on_agree));

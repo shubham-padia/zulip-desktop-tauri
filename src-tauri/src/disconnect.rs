@@ -32,6 +32,8 @@ fn confirm(app: &AppHandle, organization_id: OrganizationId, name: &str) {
              can add it again later.",
         ),
         agree: tr("Disconnect"),
+        refuse: tr("Cancel"),
+        is_warning: true,
     };
     let app_to_change = app.clone();
     confirm::ask(app, question, move || {

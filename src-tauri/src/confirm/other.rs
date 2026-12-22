@@ -2,17 +2,27 @@ use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel}
 use tauri::{AppHandle, async_runtime};
 
 use super::Question;
-use crate::{i18n::tr, shell};
+use crate::shell;
 
 pub(super) fn ask(app: &AppHandle, question: Question, on_agree: impl FnOnce() + Send + 'static) {
-    let Question { title, text, agree } = question;
+    let Question {
+        title,
+        text,
+        agree,
+        refuse,
+        is_warning,
+    } = question;
     let dialog = AsyncMessageDialog::new()
-        .set_level(MessageLevel::Warning)
+        .set_level(if is_warning {
+            MessageLevel::Warning
+        } else {
+            MessageLevel::Info
+        })
         .set_title(title)
         .set_description(text)
         // On Windows, the first button is the default one. macOS would make it
         // the default one too, but not if its text is "Cancel".
-        .set_buttons(MessageButtons::OkCancelCustom(tr("Cancel"), agree.clone()));
+        .set_buttons(MessageButtons::OkCancelCustom(refuse, agree.clone()));
     let dialog = match shell::window(app) {
         Some(window) => dialog.set_parent(&window),
         None => dialog,
