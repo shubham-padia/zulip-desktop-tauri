@@ -225,6 +225,16 @@ impl State {
         }
     }
 
+    /// The folder with a copy of the list of organizations, if the app could
+    /// not read all of it. Only the user knows what is missing.
+    #[must_use]
+    pub fn damaged_organizations_folder(&self) -> Option<&Path> {
+        self.organizations_file
+            .path()
+            .parent()
+            .filter(|_| self.saved.is_incomplete)
+    }
+
     /// What the title of the window has to say.
     #[must_use]
     pub fn window_content(&self) -> WindowContent<'_> {
@@ -717,6 +727,34 @@ mod tests {
         let organization_id = state.active_organization_id().unwrap();
         state.remove_organization(organization_id).unwrap();
         assert!(fixture.load().organizations().is_empty());
+    }
+
+    #[test]
+    fn it_tells_once_that_organizations_are_missing() {
+        let fixture = Fixture::new();
+        let good = json!({
+            "organization_id": OrganizationId::generate(),
+            "name": "A",
+            "url": "https://a.test",
+            "icon_url": null,
+            "zulip_version": null,
+            "zulip_feature_level": 0,
+        });
+        let damaged = json!({"organizations": [good, {"name": "B"}]});
+        for (content, expected) in [(damaged.to_string(), vec!["A"]), ("{".to_owned(), vec![])] {
+            fixture.write("config/settings.json", &json!({"mute_sounds": "yes"}));
+            assert_eq!(fixture.load().damaged_organizations_folder(), None);
+
+            let file = fixture.folders.config.join("organizations.json");
+            fs::write(&file, content).unwrap();
+            let state = fixture.load();
+            assert_eq!(names(&state), expected);
+            let folder = state.damaged_organizations_folder().unwrap();
+            assert!(folder.join("organizations.backup-1.json").exists());
+
+            assert_eq!(fixture.load().damaged_organizations_folder(), None);
+            fs::remove_file(file).unwrap();
+        }
     }
 
     #[test]
