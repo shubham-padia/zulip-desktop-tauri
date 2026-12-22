@@ -271,7 +271,8 @@ function organization_button(
             run(commands.open_organization_menu(organization_id, menu_position(event)));
         }}
     >
-        <span class="org-cell">${organization_icon(organization)}${problem_mark(organization)}</span
+        <span class="org-cell"
+            >${organization_icon(organization)}${account_mark(organization)}${problem_mark(organization)}</span
         >${
             unread_count > 0
                 ? html`<span class="count">${short_count(unread_count)}</span>`
@@ -296,6 +297,13 @@ function step_of_key({key, altKey, ctrlKey, metaKey, shiftKey}: KeyboardEvent): 
 // Windows, that button is up again by now, and the event has its place.
 function menu_position({buttons, clientX, clientY}: MouseEvent): [number, number] | null {
     return buttons === 0 ? [clientX, clientY] : null;
+}
+
+// Two accounts on one server have the same icon.
+function account_mark({account}: OrganizationSnapshot): TemplateResult | typeof nothing {
+    return account?.type === "user"
+        ? html`<span class="org-account" aria-hidden="true">${account.mark}</span>`
+        : nothing;
 }
 
 function organization_label(organization: OrganizationSnapshot): string {

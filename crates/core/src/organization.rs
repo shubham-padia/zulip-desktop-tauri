@@ -16,7 +16,8 @@ use crate::{
 ///
 /// An organization's name, address and place in the list can all change. This
 /// never does, so everything outside the list refers to an organization by it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, TS)]
+/// An organization that was added later has a higher one.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, TS)]
 #[serde(transparent)]
 #[ts(export)]
 pub struct OrganizationId(Uuid);
@@ -24,7 +25,7 @@ pub struct OrganizationId(Uuid);
 impl OrganizationId {
     #[must_use]
     pub fn generate() -> Self {
-        Self(Uuid::new_v4())
+        Self(Uuid::now_v7())
     }
 
     #[must_use]
@@ -375,6 +376,16 @@ mod tests {
         list.iter()
             .map(|organization| organization.name.as_str())
             .collect()
+    }
+
+    #[test]
+    fn a_later_organization_has_a_higher_id() {
+        let (list, _) = list_of_three();
+
+        assert!(
+            list.iter()
+                .is_sorted_by_key(|organization| organization.organization_id)
+        );
     }
 
     #[test]

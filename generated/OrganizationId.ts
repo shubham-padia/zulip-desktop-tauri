@@ -5,5 +5,6 @@
  *
  * An organization's name, address and place in the list can all change. This
  * never does, so everything outside the list refers to an organization by it.
+ * An organization that was added later has a higher one.
  */
 export type OrganizationId = string;
