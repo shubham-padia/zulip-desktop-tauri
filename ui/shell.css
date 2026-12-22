@@ -4,6 +4,17 @@ html {
     height: 100%;
 }
 
+/* These keep the keyboard focus while they do nothing, unlike a button with the
+   attribute `disabled`. */
+.tool[aria-disabled="true"] {
+    opacity: 0.38;
+    cursor: default;
+}
+
+.tool[aria-disabled="true"]:hover {
+    background: none;
+}
+
 /* With large text in a low window, the whole rail scrolls instead of leaving no
    space for the organizations. */
 .rail {

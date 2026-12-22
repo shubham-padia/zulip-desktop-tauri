@@ -12,7 +12,7 @@ import {run} from "./actions.ts";
 import * as commands from "./commands.ts";
 import {connection_mark} from "./connection.ts";
 import {$t} from "./i18n.ts";
-import {icon} from "./icons.ts";
+import {type IconName, icon} from "./icons.ts";
 import {organization_icon} from "./organization.ts";
 import {platform} from "./platform.ts";
 
@@ -81,6 +81,9 @@ function count_below(): boolean {
 
 function rail_template(snapshot: Snapshot): TemplateResult {
     const {organizations, active_organization_id} = snapshot;
+    const active = organizations.find((each) => each.organization_id === active_organization_id);
+    const is_loading =
+        active !== undefined && (active.is_loading || active.connection.type === "loading");
 
     return html`<div class="org-list ${below.length > 0 ? "has-more" : ""}" @scroll=${update_below}>
             ${repeat(
@@ -94,7 +97,37 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                     ),
             )}
         </div>
-        ${more_button(organizations)}`;
+        ${more_button(organizations)}
+        <div class="rail-tools">
+            ${tool_button({
+                icon_name: "rotate-cw",
+                label: is_loading
+                    ? $t({defaultMessage: "Loading"})
+                    : $t({defaultMessage: "Reload"}),
+                is_spinning: is_loading,
+                is_disabled: active === undefined,
+                on_click() {
+                    run(commands.reload_page(active!.organization_id));
+                },
+            })}
+            ${tool_button({
+                icon_name: "arrow-left",
+                label: $t({defaultMessage: "Go back"}),
+                is_disabled: !can_go_back(active),
+                on_click() {
+                    run(commands.go_back(active!.organization_id));
+                },
+            })}
+        </div>`;
+}
+
+// While the app draws the page, there is nothing to go back in.
+function can_go_back(active: OrganizationSnapshot | undefined): boolean {
+    if (active === undefined) {
+        return false;
+    }
+    const {type} = active.connection;
+    return active.can_go_back && (type === "connected" || type === "logged_out");
 }
 
 function organization_button(
@@ -208,4 +241,34 @@ function scroll_down(): void {
     const height = list.querySelector(".org")!.clientHeight;
     const is_still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     list.scrollBy({top: SCROLL_STEP * height, behavior: is_still ? "instant" : "smooth"});
+}
+
+// A button that is turned off keeps the focus, since it can come back soon.
+function tool_button({
+    icon_name,
+    label,
+    on_click,
+    is_spinning = false,
+    is_disabled = false,
+}: {
+    icon_name: IconName;
+    label: string;
+    on_click: () => void;
+    is_spinning?: boolean;
+    is_disabled?: boolean;
+}): TemplateResult {
+    return html`<button
+        type="button"
+        class="tool"
+        title=${label}
+        aria-label=${label}
+        aria-disabled=${ifDefined(is_disabled ? "true" : undefined)}
+        @click=${() => {
+            if (!is_disabled) {
+                on_click();
+            }
+        }}
+    >
+        ${icon(icon_name, {is_spinning})}
+    </button>`;
 }
