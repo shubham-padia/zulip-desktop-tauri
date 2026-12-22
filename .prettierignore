@@ -8,6 +8,7 @@
 /LICENSE
 /crates/core/fonts/LICENSE.md
 /ui/design/fonts/LICENSE.md
+/ui/settings/icons.LICENSE.txt
 
 # A script makes this file, and it is the same in zulip-desktop-electron
 /ui/design/icons.css

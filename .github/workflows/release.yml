@@ -98,6 +98,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           node tools/release.ts configure "$GITHUB_REPOSITORY" "$PUBLIC_KEY" release.json
+          node tools/release.ts write-licenses "$TARGET"
           # A build runs code from every dependency, so it must not see the real
           # key. Tauri needs one to make the files for the updater. The job
           # "sign" makes the signatures that count.

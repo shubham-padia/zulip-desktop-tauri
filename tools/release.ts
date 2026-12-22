@@ -2,6 +2,7 @@
 //
 //   node tools/release.ts check TAG
 //   node tools/release.ts configure REPOSITORY PUBLIC_KEY OUTPUT_FILE
+//   node tools/release.ts write-licenses TARGET
 //   node tools/release.ts collect BUNDLE_FOLDER ARCHITECTURE OUTPUT_FOLDER
 //   node tools/release.ts sign RELEASE_FOLDER
 //   node tools/release.ts write-manifest RELEASE_FOLDER REPOSITORY
@@ -11,6 +12,7 @@ import * as fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+import {javascript_packages, license_document, rust_packages} from "./lib/licenses.ts";
 import {
     bundle_file_name,
     is_update,
@@ -30,6 +32,30 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
     configure(repository, public_key, output_file) {
         const config = release_config(repository, public_key);
         fs.writeFileSync(output_file, JSON.stringify(config));
+    },
+
+    "write-licenses"(target) {
+        const files_with_texts = {
+            "Lucide icons": "ui/settings/icons.LICENSE.txt",
+            // Zulip Count, the other font, is made from it.
+            "Source Sans 3": "ui/design/fonts/LICENSE.md",
+        };
+        const others = Object.entries(files_with_texts).map(([name, file]) => ({
+            name,
+            license: "",
+            url: "",
+            texts: [fs.readFileSync(file, "utf8").trim()],
+        }));
+        // The compiler adds this to each program.
+        others.push({
+            name: "Rust standard library",
+            license: "MIT OR Apache-2.0",
+            url: "https://github.com/rust-lang/rust",
+            texts: [],
+        });
+        const packages = [...others, ...javascript_packages(), ...rust_packages(target)];
+        fs.mkdirSync("dist", {recursive: true});
+        fs.writeFileSync("dist/third-party-licenses.txt", license_document(packages));
     },
 
     collect(bundle_folder, architecture, output_folder) {

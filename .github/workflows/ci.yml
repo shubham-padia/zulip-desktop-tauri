@@ -69,6 +69,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: tools/check rust
+      # Only a release needs this file, which is too late to find a mistake.
+      - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
       # On Linux this needs a display, and a session bus to find another copy
       # of the app.
       - name: Check that organizations are isolated
