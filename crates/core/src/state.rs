@@ -175,14 +175,14 @@ impl State {
         }
         state.add_preset_organizations();
         state.activate_an_organization();
-        state.proxy = state.settings().settings.proxy();
+        state.proxy = state.settings().proxy();
         Ok(state)
     }
 
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let settings = self.settings();
-        let new_proxy = settings.settings.proxy();
+        let new_proxy = settings.proxy();
         let may_connect = self.proxy().is_ok();
         let organizations = self
             .saved
@@ -802,7 +802,7 @@ mod tests {
 
         let state = fixture.load();
         assert!(!state.snapshot().needs_restart);
-        assert_eq!(state.proxy(), Ok(&state.settings().settings.proxy()));
+        assert_eq!(state.proxy(), Ok(&state.settings().proxy()));
     }
 
     #[test]

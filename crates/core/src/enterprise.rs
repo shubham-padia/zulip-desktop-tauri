@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 use ts_rs::TS;
 
 use crate::{
-    ProxyMode, ServerUrl, Settings,
+    Proxy, ProxyMode, ServerUrl, Settings,
     settings::{ELECTRON_NAMES, ELECTRON_PROXY_MODE, read_electron_settings},
 };
 
@@ -25,6 +25,8 @@ pub struct EnterpriseConfig {
     /// doesn't connect and doesn't update itself. The file could choose a proxy
     /// or turn updates off, in the part that can't be read.
     pub is_unusable: bool,
+    /// Whether the administrator wants a proxy, but doesn't say which one.
+    lacks_proxy_address: bool,
 }
 
 /// The settings that apply, and which of them the user can't change.
@@ -34,6 +36,20 @@ pub struct EffectiveSettings {
     pub settings: Settings,
     #[ts(type = "Array<keyof Settings>")]
     pub locked: Vec<&'static str>,
+    #[serde(skip)]
+    may_lack_proxy_address: bool,
+}
+
+impl EffectiveSettings {
+    /// What the proxy settings mean together. If the administrator leaves the
+    /// address of the proxy to the user, there is no proxy until they set it.
+    #[must_use]
+    pub fn proxy(&self) -> Proxy {
+        match self.settings.proxy() {
+            Proxy::Missing if self.may_lack_proxy_address => Settings::default().proxy(),
+            proxy => proxy,
+        }
+    }
 }
 
 impl EnterpriseConfig {
@@ -54,7 +70,11 @@ impl EnterpriseConfig {
         };
 
         let mut fields = fields.clone();
+        let wants_proxy = fields.get("useManualProxy") == Some(&json!(true))
+            && fields.get("useSystemProxy") != Some(&json!(true));
         read_electron_settings(&mut fields);
+        config.lacks_proxy_address =
+            wants_proxy && fields.get(ELECTRON_PROXY_MODE) == Some(&json!(ProxyMode::default()));
         // Then it doesn't matter if the app can't use the servers.
         let ignores_servers = [ProxyMode::System, ProxyMode::Direct]
             .iter()
@@ -92,12 +112,21 @@ impl EnterpriseConfig {
     #[must_use]
     pub fn apply(&self, mut settings: Settings) -> EffectiveSettings {
         settings.apply(&self.values);
+        let may_lack_proxy_address = self.lacks_proxy_address && !self.is_unusable;
+        if may_lack_proxy_address {
+            // The user sees the fields for the address then.
+            settings.proxy_mode = ProxyMode::Manual;
+        }
         let locked = Settings::NAMES
             .iter()
             .copied()
             .filter(|name| self.values.contains_key(*name))
             .collect();
-        EffectiveSettings { settings, locked }
+        EffectiveSettings {
+            settings,
+            locked,
+            may_lack_proxy_address,
+        }
     }
 
     fn read_preset_organizations(&mut self, value: &Value) {
@@ -170,7 +199,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{Proxy, ProxyBypass};
+    use crate::ProxyBypass;
 
     fn url(address: &str) -> ServerUrl {
         ServerUrl::from_user_input(address).unwrap()
@@ -220,7 +249,7 @@ mod tests {
             ["proxy_mode", "proxy_pac_url", "proxy_rules", "proxy_bypass"]
         );
         assert_eq!(
-            effective.settings.proxy(),
+            effective.proxy(),
             Proxy::Servers {
                 rules: "proxy.test:3128".parse().unwrap(),
                 bypass: ProxyBypass::default(),
@@ -242,7 +271,7 @@ mod tests {
 
         // The log doesn't get the password.
         assert_eq!(config.problems, ["the value of proxyRules is not valid"]);
-        assert_eq!(effective.settings.proxy(), Proxy::Missing);
+        assert_eq!(effective.proxy(), Proxy::Missing);
     }
 
     #[test]
@@ -255,7 +284,37 @@ mod tests {
 
             assert!(!config.is_unusable, "{fields}");
             let effective = config.apply(Settings::default());
-            assert_eq!(effective.settings.proxy(), Settings::default().proxy());
+            assert_eq!(effective.proxy(), Settings::default().proxy());
+        }
+    }
+
+    #[test]
+    fn an_administrator_can_leave_the_address_of_the_proxy_to_the_user() {
+        let users_settings = Settings {
+            proxy_rules: Some("users.test:3128".parse().unwrap()),
+            ..Settings::default()
+        };
+        let users_proxy = Settings {
+            proxy_mode: ProxyMode::Manual,
+            ..users_settings.clone()
+        }
+        .proxy();
+        for (fields, expected) in [
+            (json!({"useManualProxy": true}), users_proxy),
+            (
+                json!({"useManualProxy": true, "proxyRules": ""}),
+                Settings::default().proxy(),
+            ),
+            (
+                json!({"useManualProxy": true, "presetOrganizations": 1}),
+                Proxy::Missing,
+            ),
+        ] {
+            let effective = EnterpriseConfig::from_json(&fields).apply(users_settings.clone());
+
+            assert_eq!(effective.proxy(), expected, "{fields}");
+            assert_eq!(effective.settings.proxy_mode, ProxyMode::Manual);
+            assert!(effective.locked.contains(&"proxy_mode"));
         }
     }
 
@@ -272,7 +331,7 @@ mod tests {
 
             assert!(!config.is_unusable, "{switch}");
             assert_eq!(config.problems, ["the value of proxyRules is not valid"]);
-            assert_eq!(config.apply(Settings::default()).settings.proxy(), expected);
+            assert_eq!(config.apply(Settings::default()).proxy(), expected);
         }
     }
 
@@ -355,7 +414,7 @@ mod tests {
             assert!(config.is_unusable, "{json}");
             assert_eq!(config.problems.len(), 1, "{json}");
             let effective = config.apply(users_settings.clone());
-            assert_eq!(effective.settings.proxy(), Proxy::Missing, "{json}");
+            assert_eq!(effective.proxy(), Proxy::Missing, "{json}");
             assert!(!effective.settings.update_automatically, "{json}");
             // The rest still counts.
             assert!(!effective.settings.show_sidebar, "{json}");
@@ -377,7 +436,7 @@ mod tests {
             assert_eq!(config.problems.len(), 1);
 
             let effective = config.apply(users_settings.clone());
-            assert_eq!(effective.settings.proxy(), Proxy::Missing);
+            assert_eq!(effective.proxy(), Proxy::Missing);
             assert!(!effective.settings.update_automatically);
         }
     }
