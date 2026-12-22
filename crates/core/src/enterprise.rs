@@ -2,7 +2,10 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use ts_rs::TS;
 
-use crate::{ServerUrl, Settings, settings::ELECTRON_NAMES};
+use crate::{
+    ServerUrl, Settings,
+    settings::{ELECTRON_NAMES, read_electron_settings},
+};
 
 /// What a system administrator set for everyone who uses this computer.
 ///
@@ -39,7 +42,9 @@ impl EnterpriseConfig {
             return config;
         };
 
-        for (name, value) in fields {
+        let mut fields = fields.clone();
+        read_electron_settings(&mut fields);
+        for (name, value) in &fields {
             if name == "presetOrganizations" {
                 config.read_preset_organizations(value);
             } else if let Some((_, name)) = ELECTRON_NAMES.iter().find(|(old, _)| old == name) {
