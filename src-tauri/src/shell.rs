@@ -27,7 +27,9 @@ use crate::{
     arguments::Arguments,
     custom_css,
     i18n::tr,
-    links, pages, proxy, restart, window_place,
+    links, pages,
+    print::PrintLimit,
+    proxy, restart, window_place,
 };
 
 const WINDOW_LABEL: &str = "main";
@@ -110,6 +112,8 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         WindowEvent::Focused(true) if focus_events.is_new(Instant::now()) => {
             pages::focus(&app);
             custom_css::window_focused(&app);
+            app.state::<PrintLimit>()
+                .window_got_keyboard(Instant::now());
             #[cfg(windows)]
             badge::show_again(&app);
         }

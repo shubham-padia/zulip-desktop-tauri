@@ -88,6 +88,7 @@ pub(crate) enum WebAppEvent {
 pub(crate) enum PageShortcut {
     Back,
     Forward,
+    Print,
     ReloadAll,
     ResetZoom,
     ShowMenuBar,

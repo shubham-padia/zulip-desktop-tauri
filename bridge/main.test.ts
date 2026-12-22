@@ -6,6 +6,7 @@ import {watch_sounds} from "./sounds.ts";
 vi.mock("./commands.ts");
 vi.mock("./history.ts");
 vi.mock("./login_page.ts");
+vi.mock("./print.ts");
 vi.mock("./shortcuts.ts");
 vi.mock("./sounds.ts");
 

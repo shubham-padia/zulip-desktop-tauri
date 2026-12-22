@@ -3,4 +3,4 @@
 /**
  * What the user asked for with a key or the mouse in the page.
  */
-export type PageShortcut = "back" | "forward" | "reload_all" | "reset_zoom" | "show_menu_bar" | "zoom_in" | "zoom_out";
+export type PageShortcut = "back" | "forward" | "print" | "reload_all" | "reset_zoom" | "show_menu_bar" | "zoom_in" | "zoom_out";
