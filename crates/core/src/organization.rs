@@ -171,6 +171,20 @@ impl OrganizationList {
         Ok(())
     }
 
+    /// Adds the server of an organization once more, for another login. Returns
+    /// `None` if there is no such organization.
+    pub fn add_account(&mut self, organization_id: OrganizationId) -> Option<OrganizationId> {
+        let account = Organization {
+            organization_id: OrganizationId::generate(),
+            user: None,
+            unknown: Map::new(),
+            ..self.get(organization_id)?.clone()
+        };
+        let account_id = account.organization_id;
+        self.0.push(account);
+        Some(account_id)
+    }
+
     #[must_use]
     pub fn ids(&self) -> Vec<OrganizationId> {
         self.0

@@ -426,18 +426,46 @@ impl State {
     ///
     /// # Errors
     ///
-    /// Returns an error if the list has this address, or can't be saved.
+    /// Returns an error if the list has this address, or can't be saved. If there
+    /// are several accounts with it, the error has the one that was used last.
     pub fn add_organization(&mut self, info: ServerInfo) -> Result<OrganizationId, StateError> {
-        let mut saved = self.saved.clone();
-        if let Some(existing) = saved.organizations.with_url(&info.url) {
+        let existing = self
+            .organizations_by_use()
+            .into_iter()
+            .find(|organization| organization.url == info.url);
+        if let Some(existing) = existing {
             return Err(StateError::AlreadyAdded(existing.organization_id));
         }
+        let mut saved = self.saved.clone();
         let organization_id = saved.organizations.add(info);
         saved.active_organization_id = Some(organization_id);
         self.save_organizations(saved)?;
         self.view = View::Organization;
         self.remember_use();
         Ok(organization_id)
+    }
+
+    /// Adds the server of an organization once more, so that the user can log in
+    /// there with another account. It becomes the active one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no such organization, or the list can't be
+    /// saved.
+    pub fn add_account(
+        &mut self,
+        organization_id: OrganizationId,
+    ) -> Result<OrganizationId, StateError> {
+        let mut saved = self.saved.clone();
+        let account_id = saved
+            .organizations
+            .add_account(organization_id)
+            .ok_or(StateError::UnknownOrganization)?;
+        saved.active_organization_id = Some(account_id);
+        self.save_organizations(saved)?;
+        self.view = View::Organization;
+        self.remember_use();
+        Ok(account_id)
     }
 
     /// Removes an organization. If it was the active one, the one that takes
@@ -1866,6 +1894,49 @@ mod tests {
     }
 
     #[test]
+    fn the_user_can_add_another_account() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let [first, elsewhere] = add(&mut state, &["old.test", "b.test"])[..] else {
+            panic!("there are two organizations");
+        };
+        let user = User::new("Ada", &["ada@a.test"]).unwrap();
+        state.update_organization(first, OrganizationUpdate::User(user));
+        assert!(state.relocate_organization(first, info("a.test")));
+        state.show_view(View::AddOrganization);
+
+        let second = state.add_account(first).unwrap();
+
+        assert_eq!(state.view(), View::Organization);
+        for state in [&state, &fixture.load()] {
+            assert_eq!(state.organizations().ids(), [first, elsewhere, second]);
+            assert_eq!(state.active_organization_id(), Some(second));
+            let account = state.organizations().get(second).unwrap();
+            assert_eq!(account.url, info("a.test").url);
+            assert_eq!(account.name, "a.test");
+            assert!(account.is_known_as(&info("old.test").url));
+            assert_eq!(account.user, None);
+        }
+
+        // To add the address again opens the account that was used last.
+        assert_eq!(
+            state.add_organization(info("a.test")),
+            Err(StateError::AlreadyAdded(second))
+        );
+        state.activate_organization(first).unwrap();
+        state.activate_organization(elsewhere).unwrap();
+        assert_eq!(
+            state.add_organization(info("a.test")),
+            Err(StateError::AlreadyAdded(first))
+        );
+
+        assert_eq!(
+            state.add_account(OrganizationId::generate()),
+            Err(StateError::UnknownOrganization)
+        );
+    }
+
+    #[test]
     fn the_app_remembers_which_organization_the_user_used_last() {
         fn ids_by_use(state: &State) -> Vec<OrganizationId> {
             state
@@ -2127,6 +2198,10 @@ mod tests {
 
         assert_eq!(
             state.add_organization(info("b.test")),
+            Err(SaveError::Failed.into())
+        );
+        assert_eq!(
+            state.add_account(organization_id),
             Err(SaveError::Failed.into())
         );
         assert_eq!(

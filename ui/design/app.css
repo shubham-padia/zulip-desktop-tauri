@@ -460,6 +460,11 @@
     & .zi {
         margin-top: 0.15em;
     }
+
+    /* The next link can be at the start of a line. */
+    & .link:not(:last-child) {
+        margin-inline-end: 0.6em;
+    }
 }
 
 /* The organization found at the address */

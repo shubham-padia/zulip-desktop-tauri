@@ -5,6 +5,7 @@
     "webviews": ["shell"],
     "permissions": [
         "allow-activate-organization",
+        "allow-add-account",
         "allow-add-organization",
         "allow-change-setting",
         "allow-change-settings",

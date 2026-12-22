@@ -111,6 +111,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             bridge::show_notification,
             bridge::wait_for_login_token,
             commands::activate_organization,
+            commands::add_account,
             commands::add_organization,
             commands::change_setting,
             commands::change_settings,
