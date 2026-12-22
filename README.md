@@ -18,6 +18,9 @@ This app is under development and is not ready for daily use.
 and its checks, and what a commit should look like.
 [docs/releasing.md](docs/releasing.md) explains how a release is made.
 
+Administrators can choose organizations and settings for everybody who uses a
+computer. See [docs/managed-installations.md](docs/managed-installations.md).
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).

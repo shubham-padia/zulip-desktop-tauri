@@ -10,8 +10,9 @@ use crate::{
 /// What a system administrator set for everyone who uses this computer.
 ///
 /// The file is the one that zulip-desktop reads, with the names it uses. Like
-/// there, it can set every setting.
-/// See <https://github.com/zulip/zulip-desktop/blob/main/docs/Enterprise.md>.
+/// there, it can set every setting. Only the theme has no name in it, because
+/// zulip-desktop has no themes.
+/// See `docs/managed-installations.md`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct EnterpriseConfig {
     /// Organizations that are added for the user and that can't be removed.
