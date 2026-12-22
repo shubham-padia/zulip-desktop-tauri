@@ -220,7 +220,7 @@ test("a setting of the administrator can't be changed", () => {
 test("an organization can be disconnected, unless an administrator added it", () => {
     show_section("organizations");
     shell.show({
-        ...example_snapshot(a, {...example_organization("b"), is_preset: true}),
+        ...example_snapshot(a, {...example_organization("b"), can_disconnect: false}),
         view: "settings",
     });
 

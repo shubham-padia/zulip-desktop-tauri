@@ -61,7 +61,7 @@ function organization_list(organizations: OrganizationSnapshot[]): TemplateResul
 }
 
 function organization_item(organization: OrganizationSnapshot): TemplateResult {
-    const {organization_id, name, url, is_preset} = organization;
+    const {organization_id, name, url, can_disconnect} = organization;
     return html`<li>
         ${organization_icon(organization)}
         <div class="who">
@@ -69,13 +69,8 @@ function organization_item(organization: OrganizationSnapshot): TemplateResult {
             ><small>${display_url(url)}</small>${problem(organization)}
         </div>
         ${
-            is_preset
-                ? html`<span class="lock"
-                      >${settings_icon("lock")}${$t({
-                          defaultMessage: "Added by your administrator",
-                      })}</span
-                  >`
-                : html`<button
+            can_disconnect
+                ? html`<button
                       type="button"
                       class="button"
                       aria-label=${$t({defaultMessage: "Disconnect {name}"}, {name})}
@@ -85,6 +80,11 @@ function organization_item(organization: OrganizationSnapshot): TemplateResult {
                   >
                       ${$t({defaultMessage: "Disconnect"})}
                   </button>`
+                : html`<span class="lock"
+                      >${settings_icon("lock")}${$t({
+                          defaultMessage: "Added by your administrator",
+                      })}</span
+                  >`
         }
     </li>`;
 }

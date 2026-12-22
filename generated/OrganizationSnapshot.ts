@@ -11,8 +11,4 @@ is_loading: boolean, can_go_back: boolean,
 /**
  * The version of the server, if that is too old for this app.
  */
-outdated_version: string | null, 
-/**
- * Whether an administrator added it, so that the user can't remove it.
- */
-is_preset: boolean, };
+outdated_version: string | null, can_disconnect: boolean, };

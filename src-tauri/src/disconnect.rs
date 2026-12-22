@@ -15,11 +15,14 @@ use crate::{
 pub(crate) fn ask(app: &AppHandle, organization_id: OrganizationId) {
     let organization = app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
-        Some((organization.name.clone(), state.is_preset(organization)))
+        Some((
+            organization.name.clone(),
+            state.can_disconnect(organization),
+        ))
     });
     match organization {
-        Some((name, false)) => confirm(app, organization_id, &name),
-        Some((name, true)) => refuse(app, &name),
+        Some((name, true)) => confirm(app, organization_id, &name),
+        Some((name, false)) => refuse(app, &name),
         None => {}
     }
 }

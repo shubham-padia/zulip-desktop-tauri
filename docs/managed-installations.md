@@ -21,7 +21,8 @@ For example:
 The app reads the file when it starts.
 
 - **`presetOrganizations`**: The app adds these organizations for each user.
-  Users can add others, but can't remove these. An organization that you take
+  Users can add others, but can't remove these. If a user has several accounts
+  on one of these servers, the last one has to stay. An organization that you take
   out of the file stays in the app until the user removes it. If a server moves,
   the app follows it to the new address, and still knows it by the one in the
   file. For an address without `https`, anybody in the same network can claim

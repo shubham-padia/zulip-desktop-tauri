@@ -14,7 +14,7 @@ export function example_organization(name: string): OrganizationSnapshot {
         is_loading: false,
         can_go_back: false,
         outdated_version: null,
-        is_preset: false,
+        can_disconnect: true,
     };
 }
 
