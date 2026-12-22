@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use tauri_build::{AppManifest, Attributes};
 
 /// The commands that only the app's own page may use.
@@ -11,8 +13,19 @@ const SHELL_COMMANDS: &[&str] = &[
     "subscribe",
 ];
 
+/// The commands that the page of an organization may use.
+const BRIDGE_COMMANDS: &[&str] = &["report_page_event"];
+
+const BRIDGE_SCRIPT: &str = "../dist/bridge/bridge.js";
+
 fn main() {
-    let attributes = Attributes::new().app_manifest(AppManifest::new().commands(SHELL_COMMANDS));
+    println!("cargo::rerun-if-changed={BRIDGE_SCRIPT}");
+    if !Path::new(BRIDGE_SCRIPT).exists() {
+        println!("cargo::error=Run `pnpm build:bridge` first, to build {BRIDGE_SCRIPT}.");
+    }
+
+    let commands = [SHELL_COMMANDS, BRIDGE_COMMANDS].concat().leak();
+    let attributes = Attributes::new().app_manifest(AppManifest::new().commands(commands));
     if let Err(error) = tauri_build::try_build(attributes) {
         println!("cargo::error={error:#}");
     }

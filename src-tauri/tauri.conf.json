@@ -3,8 +3,8 @@
     "productName": "Zulip Tauri",
     "identifier": "org.zulip.desktop.tauri",
     "build": {
-        "beforeDevCommand": "pnpm dev:ui",
-        "beforeBuildCommand": "pnpm build:ui",
+        "beforeDevCommand": "pnpm build:bridge && pnpm dev:ui",
+        "beforeBuildCommand": "pnpm build:bridge && pnpm build:ui",
         "devUrl": "http://localhost:1420",
         "frontendDist": "../dist/ui"
     },

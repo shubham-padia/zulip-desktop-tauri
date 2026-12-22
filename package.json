@@ -11,6 +11,7 @@
         "node": ">=22.12"
     },
     "scripts": {
+        "build:bridge": "vite build --config bridge/vite.config.ts",
         "build:ui": "vite build",
         "check": "tsc",
         "dev:ui": "vite",
