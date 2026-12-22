@@ -1,4 +1,4 @@
-use std::{fmt, mem};
+use std::{fmt, iter, mem};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -70,6 +70,15 @@ impl Organization {
     #[must_use]
     pub fn is_known_as(&self, url: &ServerUrl) -> bool {
         self.url == *url || self.earlier_urls.contains(url)
+    }
+
+    /// Whether both are accounts on the same server, because they have an address
+    /// in common, now or before.
+    #[must_use]
+    pub fn has_same_server(&self, other: &Self) -> bool {
+        iter::once(&self.url)
+            .chain(&self.earlier_urls)
+            .any(|url| other.is_known_as(url))
     }
 
     /// Whether the server is known to be too old for this app.
