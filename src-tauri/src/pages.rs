@@ -191,7 +191,12 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
         .state::<AppState>()
         .read(|state| state.page(organization_id).connection());
     match connection {
-        Connection::Connected | Connection::LoggedOut => load_again(app, organization_id),
+        Connection::Connected | Connection::LoggedOut => {
+            // The other systems do this by themselves.
+            #[cfg(target_os = "macos")]
+            save_draft(app, organization_id);
+            load_again(app, organization_id);
+        }
         // There may be nothing to reload yet.
         Connection::Loading => load(app, organization_id),
         // The page loads when the server answers.
@@ -231,22 +236,27 @@ pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
     }
 }
 
-/// Tells every page that the app ends. The web app saves a draft only once in a
-/// while, but also before the user leaves it.
-///
-/// macOS doesn't send this event by itself, not even if the page is left,
-/// because the app has no dialog that asks whether to leave.
+/// Tells every page that the app ends.
 pub(crate) fn save_drafts(app: &AppHandle) {
-    const SCRIPT: &str = "window.dispatchEvent(new Event(\"beforeunload\"))";
     let organization_ids = app
         .state::<AppState>()
         .read(|state| state.organizations().ids());
     for organization_id in organization_ids {
-        if let Some(webview) = app.get_webview(&label(organization_id))
-            && let Err(error) = webview.eval(SCRIPT)
-        {
-            log::error!("Could not save the draft of an organization: {error}");
-        }
+        save_draft(app, organization_id);
+    }
+}
+
+/// Tells a page that the user leaves it. The web app saves a draft only once in
+/// a while, but also at this event.
+///
+/// macOS doesn't send it by itself, not even if the page loads again, because
+/// the app has no dialog that asks whether to leave.
+fn save_draft(app: &AppHandle, organization_id: OrganizationId) {
+    const SCRIPT: &str = "window.dispatchEvent(new Event(\"beforeunload\"))";
+    if let Some(webview) = app.get_webview(&label(organization_id))
+        && let Err(error) = webview.eval(SCRIPT)
+    {
+        log::error!("Could not save the draft of an organization: {error}");
     }
 }
 
@@ -256,6 +266,9 @@ pub(crate) fn load(app: &AppHandle, organization_id: OrganizationId) {
         let organization = state.organizations().get(organization_id)?;
         Some(organization.url.as_url().clone())
     });
+    // The other systems do this by themselves.
+    #[cfg(target_os = "macos")]
+    save_draft(app, organization_id);
     let webview = app.get_webview(&label(organization_id));
     if let (Some(webview), Some(url)) = (webview, url)
         && let Err(error) = webview.navigate(url)
