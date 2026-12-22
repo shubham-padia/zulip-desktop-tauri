@@ -12,6 +12,7 @@ import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 import {redraw} from "../redraw.ts";
 
+import {files_section} from "./files.ts";
 import {general_section} from "./general.ts";
 import {settings_icon} from "./icons.ts";
 import {notifications_section} from "./notifications.ts";
@@ -25,6 +26,7 @@ function all_sections(snapshot: Snapshot): Section[] {
         general_section(settings),
         notifications_section(settings),
         organizations_section(snapshot),
+        files_section(settings),
     ];
 }
 

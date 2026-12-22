@@ -68,6 +68,7 @@ const checkboxes: [SectionId, keyof Settings, Labels][] = [
         },
     ],
     ["notifications", "flash_taskbar", {windows: "Flash the taskbar for new messages"}],
+    ["files", "ask_where_to_save", on_every_system("Ask where to save each file")],
 ];
 
 describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {

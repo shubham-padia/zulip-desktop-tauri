@@ -1,6 +1,6 @@
 // Where the user is in the settings. It stays the same until the app quits.
 
-export type SectionId = "general" | "notifications" | "organizations";
+export type SectionId = "general" | "notifications" | "organizations" | "files";
 
 export const settings_state: {section_id: SectionId; query: string} = {
     section_id: "general",
