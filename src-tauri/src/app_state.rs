@@ -3,12 +3,18 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
-use zulip_desktop_core::{Folders, Snapshot, State};
+use zulip_desktop_core::{Folders, Snapshot, State, last_used_folder};
 
 use crate::{badge, i18n, menu, pages, platform, shell, sounds, tray};
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
 const ELECTRON_FOLDER: &str = "Zulip";
+/// The system's folder for settings, as the snap and the Flatpak of
+/// zulip-desktop see it, in the home folder.
+const SANDBOXED_CONFIG_FOLDERS: [&str; 2] = [
+    "snap/zulip/current/.config",
+    ".var/app/org.zulip.Zulip/config",
+];
 
 pub(crate) struct AppState {
     state: Mutex<State>,
@@ -134,7 +140,17 @@ pub(crate) fn folders(app: &impl Manager<Wry>, has_own_profile: bool) -> tauri::
     let electron_data = if has_own_profile {
         None
     } else {
-        Some(app.path().config_dir()?.join(ELECTRON_FOLDER))
+        let mut config_folders = vec![app.path().config_dir()?];
+        if cfg!(target_os = "linux") {
+            let home = app.path().home_dir()?;
+            config_folders.extend(SANDBOXED_CONFIG_FOLDERS.map(|folder| home.join(folder)));
+        }
+        last_used_folder(
+            config_folders
+                .iter()
+                .map(|folder| folder.join(ELECTRON_FOLDER))
+                .collect(),
+        )
     };
     Ok(Folders {
         config: app.path().app_config_dir()?,

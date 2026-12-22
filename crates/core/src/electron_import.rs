@@ -2,7 +2,12 @@
 //!
 //! Its files are only read, so that a user can go back to it.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -193,6 +198,41 @@ impl ElectronImport {
     }
 }
 
+/// Chooses which data folder of zulip-desktop to import, if the user has had it
+/// from more than one source. This is the one that it used last. But one without
+/// organizations only counts if they all are, because zulip-desktop also writes
+/// files there if somebody just looks at it.
+#[must_use]
+pub fn last_used_folder(folders: Vec<PathBuf>) -> Option<PathBuf> {
+    let mut best = None;
+    for folder in folders {
+        let rank = (has_organizations(&folder), last_change(&folder));
+        // The first of two equal ones stays.
+        if best.as_ref().is_none_or(|(best_rank, _)| rank > *best_rank) {
+            best = Some((rank, folder));
+        }
+    }
+    best.map(|(_, folder)| folder)
+}
+
+fn has_organizations(folder: &Path) -> bool {
+    ElectronImport::from_data_folder(folder)
+        .and_then(|import| import.organizations)
+        .is_some_and(|saved| !saved.organizations.is_empty())
+}
+
+fn last_change(folder: &Path) -> Option<SystemTime> {
+    [
+        "config/domain.json",
+        "config/settings.json",
+        "domain.json",
+        "settings.json",
+    ]
+    .iter()
+    .filter_map(|name| fs::metadata(folder.join(name)).ok()?.modified().ok())
+    .max()
+}
+
 fn read_file(folder: &Path, name: &str) -> Result<Option<Value>, JsonFileError> {
     // Old versions kept these files directly in the data folder.
     match JsonFile::new(folder.join("config").join(name)).read()? {
@@ -224,7 +264,7 @@ fn read_domain(json: &Value) -> Option<ServerInfo> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{fs::File, time::Duration};
 
     use serde_json::json;
     use tempfile::TempDir;
@@ -338,6 +378,28 @@ mod tests {
         assert_eq!(names(&import), ["A", "B"]);
         assert_eq!(active_name(&import), Some("A"));
         assert_eq!(import.problems, ["organization 0 is not valid"]);
+    }
+
+    #[test]
+    fn it_reads_the_folder_that_was_used_last() {
+        let root = TempDir::new().unwrap();
+        let [unused, old, new] = ["unused", "old", "new"].map(|name| root.path().join(name));
+        let folders = || vec![unused.clone(), new.clone(), old.clone()];
+        assert_eq!(last_used_folder(folders()), Some(unused.clone()));
+
+        for (folder, seconds) in [(&old, 1000), (&new, 2000)] {
+            fs::create_dir_all(folder.join("config")).unwrap();
+            let file = File::create(folder.join("config/domain.json")).unwrap();
+            file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+                .unwrap();
+        }
+        assert_eq!(last_used_folder(folders()), Some(new.clone()));
+
+        // Somebody only looked at the newer one.
+        let domains = json!({"domains": [{"url": "https://a.test", "alias": "A"}]});
+        fs::write(old.join("config/domain.json"), domains.to_string()).unwrap();
+        fs::write(new.join("config/domain.json"), r#"{"domains": []}"#).unwrap();
+        assert_eq!(last_used_folder(folders()), Some(old.clone()));
     }
 
     #[test]
