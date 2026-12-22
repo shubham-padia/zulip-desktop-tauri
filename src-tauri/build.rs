@@ -15,7 +15,13 @@ const SHELL_COMMANDS: &[&str] = &[
 ];
 
 /// The commands that the page of an organization may use.
-const BRIDGE_COMMANDS: &[&str] = &["connect_page", "report_page_event", "wait_for_login_token"];
+const BRIDGE_COMMANDS: &[&str] = &[
+    "close_notification",
+    "connect_page",
+    "report_page_event",
+    "show_notification",
+    "wait_for_login_token",
+];
 
 const BRIDGE_SCRIPT: &str = "../dist/bridge/bridge.js";
 

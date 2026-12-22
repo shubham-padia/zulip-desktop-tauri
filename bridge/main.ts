@@ -3,10 +3,22 @@ import {create_electron_bridge} from "./electron_bridge.ts";
 // src-tauri/src/bridge.rs declares this around the script.
 declare const page_origin: string;
 
+const granted = Promise.resolve("granted");
+
 // Another site can be in a frame, or in place of the web app during a login.
 // The app refuses its commands, so it doesn't need this either.
 if (window.top === window && window.location.origin === page_origin) {
-    Object.defineProperty(window, "electron_bridge", {
-        value: Object.freeze(create_electron_bridge()),
+    Object.defineProperties(window, {
+        electron_bridge: {
+            value: Object.freeze(create_electron_bridge()),
+        },
+        // The web app asks this whether it may notify the user. Here, the app
+        // and the system decide that, so the web app may always try.
+        Notification: {
+            value: Object.freeze({
+                permission: "granted",
+                requestPermission: async () => await granted,
+            }),
+        },
     });
 }

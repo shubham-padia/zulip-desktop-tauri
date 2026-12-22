@@ -4,6 +4,7 @@
 
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
+import {type NotificationData, PageNotifications} from "./notifications.ts";
 
 type Listener = () => void;
 
@@ -11,6 +12,11 @@ export type ElectronBridge = {
     send_event: (event_name: string, ...args: unknown[]) => boolean;
     // The web app listens as soon as it starts.
     on_event: (event_name: string, listener: Listener) => void;
+    new_notification: (
+        title: string,
+        options: NotificationOptions,
+        dispatch: (type: string, event_init: EventInit) => boolean,
+    ) => NotificationData;
     // For a login in the user's browser: a key to encrypt the login token with,
     // and the token once the user has copied it.
     decrypt_clipboard: (version: number) => {
@@ -25,6 +31,7 @@ export type ElectronBridge = {
 export function create_electron_bridge(): ElectronBridge {
     let is_idle: boolean | undefined;
     const listeners: {event_name: string; listener: Listener}[] = [];
+    const notifications = new PageNotifications();
 
     const connected = commands.connect_page((message) => {
         switch (message.type) {
@@ -37,6 +44,12 @@ export function create_electron_bridge(): ElectronBridge {
                         listener();
                     }
                 }
+                break;
+            case "notification_clicked":
+                notifications.clicked(message.number);
+                break;
+            case "notification_closed":
+                notifications.closed(message.number);
                 break;
         }
     });
@@ -54,6 +67,9 @@ export function create_electron_bridge(): ElectronBridge {
             const value = is_idle;
             return value === undefined ? undefined : () => value;
         },
+
+        new_notification: (title, options, dispatch) =>
+            notifications.show(title, options, dispatch),
 
         on_event(event_name, listener) {
             listeners.push({event_name, listener});
