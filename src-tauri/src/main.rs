@@ -29,12 +29,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     config.identifier = arguments.identifier(&config.identifier);
 
     #[cfg(target_os = "macos")]
-    let is_hidden = arguments.is_hidden;
+    let takes_focus = arguments.takes_focus();
 
     let builder = tauri::Builder::default()
         // This has to come first, so that a second copy stops before it does
         // anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            if !Arguments::parse(arguments).is_ok_and(|arguments| arguments.takes_focus()) {
+                return;
+            }
             if let Err(error) = shell::show(app) {
                 log::error!("Could not show the window: {error}");
             }
@@ -49,7 +52,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ])
         .setup(move |app| set_up(app, &arguments));
     #[cfg(target_os = "macos")]
-    let builder = builder.activate_ignoring_other_apps(!is_hidden);
+    let builder = builder.activate_ignoring_other_apps(takes_focus);
     builder.run(context)?;
     Ok(())
 }
@@ -65,7 +68,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     };
     app.manage(AppState::new(state));
     app.manage(PageLayout::default());
-    shell::open(app.handle(), !arguments.is_hidden)?;
+    shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
     Ok(())
 }
