@@ -56,6 +56,17 @@ pub(crate) async fn find_organization(
     zulip_desktop_core::find_organization(&client, &address).await
 }
 
+/// Adds the server of an organization once more, for another login.
+#[tauri::command]
+pub(crate) async fn add_account(
+    app: AppHandle,
+    organization_id: OrganizationId,
+) -> Result<(), StateError> {
+    let account_id = app_state::change(&app, |state| state.add_account(organization_id))?;
+    pages::open(&app, account_id);
+    Ok(())
+}
+
 /// Adds an organization that `find_organization` found, and shows it.
 #[tauri::command]
 pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result<(), StateError> {

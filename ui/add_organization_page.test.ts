@@ -303,7 +303,10 @@ test.each<[FindOrganizationError, string]>([
 });
 
 test.each<[StateError, string]>([
-    [{already_added: a.organization_id}, "You're already connected to a. Open it"],
+    [
+        {already_added: a.organization_id},
+        "You're already connected to a. Open it Add another account",
+    ],
     [
         {not_saved: {not_allowed: "/config"}},
         "Zulip couldn't save your last change, because it isn't allowed to write to /config.",
@@ -337,4 +340,24 @@ test("an organization that is already there can be opened", async () => {
     button("Open it").click();
 
     expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith(a.organization_id);
+});
+
+test("another account can be added to an organization that is already there", async () => {
+    vi.mocked(commands.find_organization).mockResolvedValue(found);
+    vi.mocked(commands.add_organization).mockRejectedValue({already_added: a.organization_id});
+    vi.mocked(commands.add_account).mockRejectedValue({not_saved: "failed"});
+    type_into(FIELD, "b.test");
+    await submit();
+
+    const add = button("Add another account");
+    add.click();
+    expect(add.isConnected).toBe(false);
+    expect(commands.add_account).toHaveBeenCalledExactlyOnceWith(a.organization_id);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(".field-error")).toContain("Zulip couldn't save your last change.");
+    // The user can try again.
+    await submit();
+    button("Add another account").click();
+    expect(commands.add_account).toHaveBeenCalledTimes(2);
 });

@@ -25,6 +25,10 @@ export async function find_organization(address: string): Promise<ServerInfo> {
     return invoke("find_organization", {address});
 }
 
+export async function add_account(organization_id: string): Promise<void> {
+    await invoke("add_account", {organizationId: organization_id});
+}
+
 export async function add_organization(info: ServerInfo): Promise<void> {
     await invoke("add_organization", {info});
 }

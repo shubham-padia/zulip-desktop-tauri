@@ -182,6 +182,15 @@ function problem_description(
                               }}
                           >
                               ${$t({defaultMessage: "Open it"})}
+                          </button>
+                          <button
+                              type="button"
+                              class="link"
+                              @click=${() => {
+                                  void add_account(existing.organization_id);
+                              }}
+                          >
+                              ${$t({defaultMessage: "Add another account"})}
                           </button>`
             }</span
         >
@@ -266,6 +275,19 @@ async function submit(event: Event): Promise<void> {
         if (question === last_question) {
             await commands.add_organization(info);
         }
+    } catch (error) {
+        if (question === last_question) {
+            stop_connecting({type: "failed", problem: explain(error)});
+        }
+    }
+}
+
+async function add_account(organization_id: string): Promise<void> {
+    // This also takes the button away, so that a double click adds only one.
+    const question = set_status({type: "connecting", found: undefined});
+    redraw();
+    try {
+        await commands.add_account(organization_id);
     } catch (error) {
         if (question === last_question) {
             stop_connecting({type: "failed", problem: explain(error)});
