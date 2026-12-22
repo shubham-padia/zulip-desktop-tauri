@@ -24,7 +24,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    attention, idle, login,
+    attention, idle, login, menu,
     notifications::{self, Notification, PageNotifications},
     pages, sounds,
 };
@@ -56,6 +56,20 @@ pub(crate) enum WebAppEvent {
     ShowNotificationSettings,
 }
 
+/// What the user asked for with a key or the mouse in the page.
+#[derive(Clone, Copy, Debug, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum PageShortcut {
+    Back,
+    Forward,
+    ReloadAll,
+    ResetZoom,
+    ShowMenuBar,
+    ZoomIn,
+    ZoomOut,
+}
+
 #[derive(Debug, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
@@ -64,6 +78,7 @@ pub(crate) enum PageEvent {
     Name { name: String },
     IconUrl { url: String },
     History { can_go_back: bool },
+    Shortcut { shortcut: PageShortcut },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, TS)]
@@ -206,6 +221,10 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
         PageEvent::Name { name } => report.name = Some(name),
         PageEvent::History { can_go_back } => report.can_go_back = Some(can_go_back),
         PageEvent::IconUrl { url } => report.icon_url = organization.url.icon_url(&url),
+        PageEvent::Shortcut { shortcut } => {
+            menu::follow_shortcut(app, organization_id, shortcut);
+            return Ok(());
+        }
     }
     let ready = lock(&app.state::<WaitingReports>().0).add(organization_id, report);
     if let Some(report) = ready {

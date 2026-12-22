@@ -1,6 +1,7 @@
 import {create_electron_bridge} from "./electron_bridge.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
+import {listen_for_shortcuts} from "./shortcuts.ts";
 import {watch_sounds} from "./sounds.ts";
 
 // src-tauri/src/bridge.rs declares this around the script.
@@ -27,4 +28,5 @@ if (window.top === window && window.location.origin === page_origin) {
     watch_history();
     hide_website_navigation();
     watch_sounds();
+    listen_for_shortcuts(navigator.userAgent.includes("Macintosh"));
 }

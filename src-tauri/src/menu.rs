@@ -21,7 +21,7 @@ use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settin
 
 use crate::{
     app_state::{self, AppState, Shown},
-    bridge::{PageConnections, PageMessage, WebAppEvent},
+    bridge::{PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{tr, tr_with},
     pages, shell, unsaved,
@@ -604,6 +604,34 @@ pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
     }
 }
 
+/// Does what the user asked for in the page of an organization, with a shortcut
+/// that the menu can't have.
+pub(crate) fn follow_shortcut(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    shortcut: PageShortcut,
+) {
+    // The user can't press a key in a page that is not on the screen.
+    let is_on_screen = app
+        .state::<AppState>()
+        .read(|state| state.is_on_screen(organization_id));
+    if !is_on_screen {
+        return;
+    }
+    let result = match shortcut {
+        PageShortcut::Back => run(app, Command::Back),
+        PageShortcut::Forward => run(app, Command::Forward),
+        PageShortcut::ReloadAll => run(app, Command::ReloadAll),
+        PageShortcut::ResetZoom => run(app, Command::ResetZoom),
+        PageShortcut::ShowMenuBar => show_hidden_bar(app).map_err(Into::into),
+        PageShortcut::ZoomIn => run(app, Command::ZoomIn),
+        PageShortcut::ZoomOut => run(app, Command::ZoomOut),
+    };
+    if let Err(error) = result {
+        log::error!("The shortcut {shortcut:?} failed: {error}");
+    }
+}
+
 /// GTK never follows a menu's shortcut with the Tab key, so the window does it.
 #[cfg(target_os = "linux")]
 pub(crate) fn listen_for_tab(app: &AppHandle, window: &Window) -> tauri::Result<()> {
@@ -637,6 +665,18 @@ fn command_for_tab(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> O
         Some(Command::SwitchToPrevious)
     } else {
         None
+    }
+}
+
+/// Shows a menu bar that the user has hidden, until the next time.
+fn show_hidden_bar(app: &AppHandle) -> tauri::Result<()> {
+    let is_hidden = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings.hide_menu_bar);
+    match shell::window(app) {
+        Some(window) if is_hidden && window.is_menu_visible()? => window.hide_menu(),
+        Some(window) if is_hidden => window.show_menu(),
+        _ => Ok(()),
     }
 }
 
