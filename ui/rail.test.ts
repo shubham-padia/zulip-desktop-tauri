@@ -337,3 +337,14 @@ test("a second click on the button to add an organization keeps the focus in the
     expect(document.activeElement?.id).toBe("organization-url");
     expect(commands.show_view).not.toHaveBeenCalled();
 });
+
+test("the user can hide the list", () => {
+    const rail = document.querySelector<HTMLElement>(".rail")!;
+    expect(rail.hidden).toBe(false);
+
+    const snapshot = example_snapshot(a, b);
+    snapshot.settings.settings.show_sidebar = false;
+    shell.show(snapshot);
+
+    expect(rail.hidden).toBe(true);
+});
