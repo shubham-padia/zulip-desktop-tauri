@@ -7,6 +7,7 @@ mod app_state;
 mod arguments;
 mod bridge;
 mod commands;
+mod connections;
 mod idle;
 #[cfg(target_os = "macos")]
 mod keep_awake;
@@ -26,8 +27,8 @@ use tauri_plugin_log::RotationStrategy;
 use zulip_desktop_core::{JsonFileError, ServerClient, State};
 
 use crate::{
-    app_state::AppState, arguments::Arguments, bridge::PageConnections, links::RecentLinks,
-    login::Logins, notifications::PageNotifications, pages::PageLayout,
+    app_state::AppState, arguments::Arguments, bridge::PageConnections, connections::Connections,
+    links::RecentLinks, login::Logins, notifications::PageNotifications, pages::PageLayout,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -66,6 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::disconnect_organization,
             commands::find_organization,
             commands::place_page,
+            commands::retry_connection,
             commands::send_web_app_event,
             commands::subscribe,
         ])
@@ -91,6 +93,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
         }
     };
     app.manage(AppState::new(state));
+    app.manage(Connections::default());
     app.manage(RecentLinks::default());
     app.manage(Logins::default());
     app.manage(PageConnections::default());
@@ -100,6 +103,7 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     shell::open(app.handle(), arguments)?;
     pages::open_all(app.handle());
     pages::delete_removed_profiles(app.handle());
+    connections::watch_for_wake(app.handle());
     idle::watch(app.handle());
     #[cfg(target_os = "macos")]
     keep_awake::start(app.handle());

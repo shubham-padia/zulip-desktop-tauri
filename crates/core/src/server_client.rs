@@ -3,7 +3,7 @@ use std::{error::Error, io, time::Duration};
 use reqwest::{Client, Response};
 use thiserror::Error;
 
-use crate::{ServerInfo, ServerInfoError, ServerUrl};
+use crate::{CertificateProblem, ConnectionProblem, ServerInfo, ServerInfoError, ServerUrl};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Far more than any server needs, and little enough for any computer.
@@ -13,8 +13,8 @@ const LONGEST_BODY: usize = 1024 * 1024;
 pub enum ServerError {
     #[error("could not reach the server: {0}")]
     Unreachable(reqwest::Error),
-    #[error("the certificate of the server is not valid: {0}")]
-    InvalidCertificate(reqwest::Error),
+    #[error("the certificate of the server is not valid: {1}")]
+    InvalidCertificate(CertificateProblem, reqwest::Error),
     #[error("the server answered with {0}")]
     Failing(reqwest::StatusCode),
     #[error("the response is too long")]
@@ -27,36 +27,60 @@ impl From<reqwest::Error> for ServerError {
     fn from(error: reqwest::Error) -> Self {
         // Errors are logged, and a user can send the log to somebody.
         let error = error.without_url();
-        if has_certificate_error(&error) {
-            Self::InvalidCertificate(error)
-        } else {
-            Self::Unreachable(error)
+        match certificate_problem(&error) {
+            Some(problem) => Self::InvalidCertificate(problem, error),
+            None => Self::Unreachable(error),
         }
     }
 }
 
-fn has_certificate_error(error: &(dyn Error + 'static)) -> bool {
+fn certificate_problem(error: &(dyn Error + 'static)) -> Option<CertificateProblem> {
     if let Some(error) = error.downcast_ref::<rustls::Error>() {
-        return matches!(error, rustls::Error::InvalidCertificate(_));
+        return match error {
+            rustls::Error::InvalidCertificate(error) => Some(error.into()),
+            _ => None,
+        };
     }
     // The source of an `io::Error` is that of the error in it, not that error.
     let inner = error
         .downcast_ref::<io::Error>()
         .and_then(io::Error::get_ref);
     match inner {
-        Some(inner) => has_certificate_error(inner),
-        None => error.source().is_some_and(has_certificate_error),
+        Some(inner) => certificate_problem(inner),
+        None => error.source().and_then(certificate_problem),
+    }
+}
+
+impl From<&rustls::CertificateError> for CertificateProblem {
+    fn from(error: &rustls::CertificateError) -> Self {
+        use rustls::CertificateError as E;
+        match error {
+            E::Expired | E::ExpiredContext { .. } => Self::Expired,
+            E::NotValidYet | E::NotValidYetContext { .. } => Self::NotYetValid,
+            E::NotValidForName | E::NotValidForNameContext { .. } => Self::WrongAddress,
+            E::UnknownIssuer => Self::UnknownIssuer,
+            E::Revoked => Self::Revoked,
+            _ => Self::Other,
+        }
     }
 }
 
 impl ServerError {
-    /// Whether the server is down, rather than answering something unexpected.
+    /// Why no page of the server can load.
     ///
-    /// A page can still work if this app's request doesn't. For example, a
-    /// company's login page can be in front of the server.
+    /// Returns `None` if the server answered something unexpected. A page can
+    /// still work then. For example, a company's login page can be in front of
+    /// the server.
     #[must_use]
-    pub const fn is_outage(&self) -> bool {
-        matches!(self, Self::Unreachable(_) | Self::Failing(_))
+    pub const fn connection_problem(&self) -> Option<ConnectionProblem> {
+        match self {
+            Self::Unreachable(_) => Some(ConnectionProblem::Unreachable),
+            Self::Failing(_) => Some(ConnectionProblem::ServerError),
+            Self::InvalidCertificate(problem, _) => {
+                Some(ConnectionProblem::InvalidCertificate(*problem))
+            }
+            Self::TooLong | Self::Invalid(_) => None,
+        }
     }
 }
 
@@ -119,10 +143,14 @@ mod tests {
         let wrap = |error| io::Error::other(io::Error::other(error));
         let certificate_error = rustls::CertificateError::UnknownIssuer.into();
 
-        assert!(has_certificate_error(&wrap(certificate_error)));
-        assert!(!has_certificate_error(&wrap(
-            rustls::Error::HandshakeNotComplete
-        )));
+        assert_eq!(
+            certificate_problem(&wrap(certificate_error)),
+            Some(CertificateProblem::UnknownIssuer)
+        );
+        assert_eq!(
+            certificate_problem(&wrap(rustls::Error::HandshakeNotComplete)),
+            None
+        );
     }
 
     /// Answers one request, and returns that request.
@@ -189,7 +217,10 @@ mod tests {
         let error = fetch(&url).unwrap_err();
 
         assert!(matches!(error, ServerError::Failing(_)), "{error}");
-        assert!(error.is_outage());
+        assert_eq!(
+            error.connection_problem(),
+            Some(ConnectionProblem::ServerError)
+        );
     }
 
     #[test]
@@ -202,7 +233,10 @@ mod tests {
 
         let error = fetch(&url).unwrap_err();
 
-        assert!(error.is_outage());
+        assert_eq!(
+            error.connection_problem(),
+            Some(ConnectionProblem::Unreachable)
+        );
         assert!(!error.to_string().contains("127.0.0.1"), "{error}");
     }
 
@@ -214,7 +248,7 @@ mod tests {
             let error = fetch(&url).unwrap_err();
 
             assert!(matches!(error, ServerError::Invalid(_)), "{error}");
-            assert!(!error.is_outage());
+            assert_eq!(error.connection_problem(), None);
         }
     }
 

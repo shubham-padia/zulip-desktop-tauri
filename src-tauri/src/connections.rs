@@ -1,0 +1,137 @@
+//! Asks the server of each organization whether it works, and tries again
+//! until it does.
+
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use tauri::{
+    AppHandle, Manager,
+    async_runtime::{self, JoinHandle},
+};
+use tokio::time;
+use zulip_desktop_core::{
+    Backoff, Connection, OrganizationId, OrganizationUpdate, PageState, ServerClient,
+};
+
+use crate::{
+    app_state::{self, AppState, lock},
+    pages,
+};
+
+const WAKE_CHECK_INTERVAL: Duration = Duration::from_secs(10);
+/// A timer can also be late because the computer is busy.
+const SHORTEST_SLEEP: Duration = Duration::from_secs(30);
+
+/// The attempts that are under way or planned.
+#[derive(Default)]
+pub(crate) struct Connections(Mutex<HashMap<OrganizationId, JoinHandle<()>>>);
+
+impl Connections {
+    pub(crate) fn forget(&self, organization_id: OrganizationId) {
+        if let Some(attempts) = lock(&self.0).remove(&organization_id) {
+            attempts.abort();
+        }
+    }
+}
+
+/// Asks the server of an organization now. If it has a problem, tries again
+/// until it answers, and then loads the page.
+pub(crate) fn check(app: &AppHandle, organization_id: OrganizationId) {
+    let attempts = async_runtime::spawn(try_until_it_answers(app.clone(), organization_id));
+    let connections = app.state::<Connections>();
+    let previous = lock(&connections.0).insert(organization_id, attempts);
+    if let Some(previous) = previous {
+        previous.abort();
+    }
+}
+
+/// Checks every organization that has a problem, without waiting any longer.
+pub(crate) fn check_failed(app: &AppHandle) {
+    let organization_ids: Vec<OrganizationId> = app.state::<AppState>().read(|state| {
+        state
+            .organizations()
+            .iter()
+            .map(|organization| organization.organization_id)
+            .filter(|organization_id| {
+                let connection = state.page(*organization_id).connection();
+                matches!(connection, Connection::Failed { .. })
+            })
+            .collect()
+    });
+    for organization_id in organization_ids {
+        check(app, organization_id);
+    }
+}
+
+async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
+    let mut backoff = Backoff::new();
+    loop {
+        update_page(&app, organization_id, PageState::attempt_started);
+        let url = app.state::<AppState>().read(|state| {
+            let organization = state.organizations().get(organization_id)?;
+            Some(organization.url.clone())
+        });
+        let Some(url) = url else { return };
+
+        let problem = match app.state::<ServerClient>().fetch_info(&url).await {
+            Ok(info) => {
+                app_state::change(&app, |state| {
+                    state.update_organization(organization_id, OrganizationUpdate::Info(info));
+                });
+                None
+            }
+            Err(error) => {
+                log::warn!("Organization {organization_id}: {error}");
+                error.connection_problem()
+            }
+        };
+        let Some(problem) = problem else {
+            if update_page(&app, organization_id, PageState::server_answered) == Some(true) {
+                pages::load(&app, organization_id);
+            }
+            return;
+        };
+
+        let delay = backoff.next_delay();
+        update_page(&app, organization_id, |page| {
+            page.attempt_failed(problem, milliseconds_since_1970(SystemTime::now() + delay));
+        });
+        time::sleep(delay).await;
+    }
+}
+
+pub(crate) fn update_page<T>(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    update: impl FnOnce(&mut PageState) -> T,
+) -> Option<T> {
+    app_state::change(app, |state| state.update_page(organization_id, update))
+}
+
+fn milliseconds_since_1970(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| duration.as_millis().try_into().ok())
+        .unwrap_or_default()
+}
+
+/// Checks the organizations that have a problem when the computer wakes.
+///
+/// Timers can stand still while it sleeps, so a long wait would go on.
+pub(crate) fn watch_for_wake(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        loop {
+            let start = SystemTime::now();
+            thread::sleep(WAKE_CHECK_INTERVAL);
+            let passed = start.elapsed().unwrap_or_default();
+            if passed > WAKE_CHECK_INTERVAL + SHORTEST_SLEEP {
+                check_failed(&app);
+            }
+        }
+    });
+}

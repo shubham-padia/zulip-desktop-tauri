@@ -10,6 +10,7 @@
         "allow-disconnect-organization",
         "allow-find-organization",
         "allow-place-page",
+        "allow-retry-connection",
         "allow-send-web-app-event",
         "allow-subscribe"
     ]

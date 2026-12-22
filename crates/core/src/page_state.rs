@@ -1,5 +1,8 @@
 use serde::Serialize;
 use ts_rs::TS;
+use url::Url;
+
+use crate::ServerUrl;
 
 /// Whether the page of an organization works, as far as the app can tell.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, TS)]
@@ -68,6 +71,20 @@ pub struct PageState {
 pub enum PageContent {
     WebApp,
     Login,
+}
+
+impl PageContent {
+    /// What the page at an address in an organization's web view is.
+    ///
+    /// An organization can log in through another site.
+    #[must_use]
+    pub fn at(organization_url: &ServerUrl, url: &Url) -> Self {
+        let is_login = !organization_url.contains(url)
+            || ["/login", "/accounts/"]
+                .iter()
+                .any(|path| url.path().starts_with(path));
+        if is_login { Self::Login } else { Self::WebApp }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -172,6 +189,27 @@ mod tests {
         page.page_loaded(PageContent::WebApp);
 
         assert!(!page.is_usable());
+    }
+
+    #[test]
+    fn a_login_page_is_recognized_by_its_address() {
+        let organization_url = "https://zulip.example.com".parse().unwrap();
+        for (url, content) in [
+            ("https://zulip.example.com/", PageContent::WebApp),
+            (
+                "https://zulip.example.com/#narrow/login",
+                PageContent::WebApp,
+            ),
+            (
+                "https://zulip.example.com/login/?next=/",
+                PageContent::Login,
+            ),
+            ("https://zulip.example.com/accounts/go/", PageContent::Login),
+            ("https://login.example.org/", PageContent::Login),
+        ] {
+            let url = url.parse().unwrap();
+            assert_eq!(PageContent::at(&organization_url, &url), content, "{url}");
+        }
     }
 
     #[test]

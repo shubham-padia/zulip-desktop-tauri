@@ -16,6 +16,7 @@ use zulip_desktop_core::{
 use crate::{
     app_state::{self, AppState},
     bridge::{PageConnections, PageMessage, WebAppEvent},
+    connections,
     pages::{self, PageInsets, PageLayout},
 };
 
@@ -59,6 +60,16 @@ pub(crate) async fn disconnect_organization(
     app_state::change(&app, |state| state.remove_organization(organization_id))?;
     pages::remove(&app, organization_id);
     Ok(())
+}
+
+/// Asks the server of an organization again now, or without an ID, that of
+/// every organization with a problem.
+#[tauri::command]
+pub(crate) fn retry_connection(app: AppHandle, organization_id: Option<OrganizationId>) {
+    match organization_id {
+        Some(organization_id) => connections::check(&app, organization_id),
+        None => connections::check_failed(&app),
+    }
 }
 
 #[tauri::command]
