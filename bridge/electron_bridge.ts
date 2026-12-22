@@ -11,6 +11,13 @@ export type ElectronBridge = {
     send_event: (event_name: string, ...args: unknown[]) => boolean;
     // The web app listens as soon as it starts.
     on_event: (event_name: string, listener: Listener) => void;
+    // For a login in the user's browser: a key to encrypt the login token with,
+    // and the token once the user has copied it.
+    decrypt_clipboard: (version: number) => {
+        version: number;
+        key: Uint8Array;
+        pasted: Promise<string>;
+    };
     // Undefined if the app can't tell. The web app then decides by itself.
     readonly get_idle_on_system: (() => boolean) | undefined;
 };
@@ -24,6 +31,13 @@ export function create_electron_bridge(): ElectronBridge {
     void log_failure(connected);
 
     return {
+        decrypt_clipboard() {
+            // A token works once. With a new key each time, one that is still on
+            // the clipboard is not mistaken for the next.
+            const key = crypto.getRandomValues(new Uint8Array(32));
+            return {version: 1, key, pasted: commands.wait_for_login_token(key)};
+        },
+
         get get_idle_on_system() {
             const value = is_idle;
             return value === undefined ? undefined : () => value;

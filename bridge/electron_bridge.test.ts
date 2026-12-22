@@ -47,3 +47,22 @@ test("the web app decides whether the user is idle until the app can tell", () =
     on_message({type: "activity", is_idle: false});
     expect(electron_bridge.get_idle_on_system!()).toBe(false);
 });
+
+test("a login token comes from the clipboard", async () => {
+    const wait_for_login_token = vi.mocked(commands.wait_for_login_token);
+    wait_for_login_token.mockResolvedValue("a-token");
+    const {decrypt_clipboard} = create_electron_bridge();
+
+    const {version, key, pasted} = decrypt_clipboard(1);
+
+    expect(version).toBe(1);
+    expect(key).toHaveLength(32);
+    expect(wait_for_login_token).toHaveBeenCalledExactlyOnceWith(key);
+    expect(await pasted).toBe("a-token");
+});
+
+test("each login has its own key", () => {
+    const {decrypt_clipboard} = create_electron_bridge();
+
+    expect(decrypt_clipboard(1).key).not.toEqual(decrypt_clipboard(1).key);
+});
