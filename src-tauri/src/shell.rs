@@ -17,6 +17,8 @@ use {std::time::Duration, tauri::async_runtime, tokio::time};
 
 #[cfg(windows)]
 use crate::badge;
+#[cfg(target_os = "linux")]
+use crate::menu;
 use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
@@ -72,6 +74,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     show_colors(app);
     #[cfg(target_os = "linux")]
     {
+        menu::listen_for_tab(app, &window)?;
         follow_size(app)?;
         watch_for_crash(app)?;
     }

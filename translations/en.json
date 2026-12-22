@@ -98,6 +98,8 @@
     "Show organization list": "Show organization list",
     "Show tray icon": "Show tray icon",
     "Something went wrong. Try again.": "Something went wrong. Try again.",
+    "Switch to next organization": "Switch to next organization",
+    "Switch to previous organization": "Switch to previous organization",
     "The certificate doesn't come from a trusted authority.": "The certificate doesn't come from a trusted authority.",
     "The certificate for {address} isn't valid, so Zulip didn't connect.": "The certificate for {address} isn't valid, so Zulip didn't connect.",
     "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.": "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.",

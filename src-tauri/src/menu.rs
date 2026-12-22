@@ -5,6 +5,8 @@ use std::error::Error;
 #[cfg(windows)]
 use enigo::{Direction, Enigo, Key, Keyboard};
 use serde_json::Value;
+#[cfg(target_os = "linux")]
+use tauri::Window;
 #[cfg(target_os = "macos")]
 use tauri::menu::PredefinedMenuItem;
 use tauri::{
@@ -15,7 +17,7 @@ use tauri::{
     },
 };
 use tauri_plugin_opener::open_url;
-use zulip_desktop_core::{EffectiveSettings, Organization, Settings, State, View};
+use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settings, State, View};
 
 use crate::{
     app_state::{self, AppState, Shown},
@@ -29,6 +31,9 @@ const RELEASES_URL: &str = "https://github.com/zulip/zulip-desktop/releases";
 const WEBSITE_URL: &str = "https://zulip.com";
 const HELP_URL: &str = "https://zulip.com/help/";
 const SUPPORT_URL: &str = "https://zulip.com/help/contact-support";
+/// The organizations after these have no shortcut.
+const LAST_DIGIT: usize = 9;
+const SWITCH_PREFIX: &str = "switch-to-";
 
 #[derive(Default)]
 pub(crate) struct AppMenu(Shown<MenuContent>);
@@ -37,6 +42,8 @@ pub(crate) struct AppMenu(Shown<MenuContent>);
 #[derive(Clone, Debug, Default, PartialEq)]
 #[expect(clippy::struct_excessive_bools, reason = "each is a check mark")]
 struct MenuContent {
+    organizations: Vec<(OrganizationId, String)>,
+    active_organization_id: Option<OrganizationId>,
     /// Whether the page of an organization is on the screen, and not the app's
     /// own.
     has_page: bool,
@@ -59,6 +66,12 @@ impl MenuContent {
             ..
         } = settings;
         Self {
+            organizations: state
+                .organizations()
+                .iter()
+                .map(|organization| (organization.organization_id, organization.name.clone()))
+                .collect(),
+            active_organization_id: state.active_organization_id(),
             has_page: state.active_organization_id().is_some()
                 && state.view() == View::Organization,
             is_do_not_disturb: do_not_disturb,
@@ -81,12 +94,16 @@ macro_rules! commands {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         enum Command {
             $($(#[$attribute])* $name,)*
+            SwitchTo(OrganizationId),
         }
 
         impl Command {
             fn id(self) -> MenuId {
                 match self {
                     $($(#[$attribute])* Self::$name => MenuId::new($id),)*
+                    Self::SwitchTo(organization_id) => {
+                        MenuId::new(format!("{SWITCH_PREFIX}{organization_id}"))
+                    }
                 }
             }
 
@@ -94,7 +111,10 @@ macro_rules! commands {
             fn from_id(menu_id: &MenuId) -> Option<Self> {
                 match menu_id.as_ref() {
                     $($(#[$attribute])* $id => Some(Self::$name),)*
-                    _ => None,
+                    id => {
+                        let organization_id = id.strip_prefix(SWITCH_PREFIX)?;
+                        organization_id.parse().ok().map(Self::SwitchTo)
+                    }
                 }
             }
         }
@@ -115,6 +135,8 @@ commands! {
     ReloadAll = "reload-all",
     Back = "back",
     Forward = "forward",
+    SwitchToNext = "switch-to-next",
+    SwitchToPrevious = "switch-to-previous",
     OpenHelpCenter = "open-help-center",
     ContactSupport = "contact-support",
     ShowReleaseNotes = "show-release-notes",
@@ -146,6 +168,7 @@ impl Command {
                 | Self::ToggleTrayIcon
                 | Self::ToggleSidebar
                 | Self::ToggleMenuBar
+                | Self::SwitchTo(_)
         )
     }
 }
@@ -182,7 +205,7 @@ fn build(app: &AppHandle, content: &MenuContent) -> tauri::Result<Menu<Wry>> {
             &edit_menu(app)?,
             &view_menu(app, content)?,
             &history_menu(app, content)?,
-            &window_menu(app)?,
+            &window_menu(app, content)?,
             &tools_menu(app)?,
             &help_menu(app)?,
         ])
@@ -434,9 +457,38 @@ fn history_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu
         .build()
 }
 
-fn window_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+fn window_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
     let menu = SubmenuBuilder::new(app, tr("Window"));
-    let menu = add_window_items(app, menu)?.build()?;
+    let mut menu = add_window_items(app, menu)?.separator();
+    for (index, (organization_id, name)) in content.organizations.iter().enumerate() {
+        let mut item =
+            CheckMenuItemBuilder::with_id(Command::SwitchTo(*organization_id).id(), literal(name))
+                .checked(
+                    content.has_page && content.active_organization_id == Some(*organization_id),
+                );
+        if index < LAST_DIGIT {
+            item = item.accelerator(format!("CmdOrCtrl+{}", index + 1));
+        }
+        menu = menu.item(&item.build(app)?);
+    }
+    let has_several = content.organizations.len() > 1;
+    let menu = menu
+        .separator()
+        .item(&item(
+            app,
+            Command::SwitchToNext,
+            &tr("Switch to next organization"),
+            Some("Ctrl+Tab"),
+            has_several,
+        )?)
+        .item(&item(
+            app,
+            Command::SwitchToPrevious,
+            &tr("Switch to previous organization"),
+            Some("Ctrl+Shift+Tab"),
+            has_several,
+        )?)
+        .build()?;
     #[cfg(target_os = "macos")]
     menu.set_as_windows_menu_for_nsapp()?;
     Ok(menu)
@@ -506,6 +558,11 @@ fn item(
     item.build(app)
 }
 
+/// In the text of a menu item, `&` marks the letter that selects it.
+fn literal(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
 /// Does what an item of the menu says.
 pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
     let Some(command) = Command::from_id(menu_id) else {
@@ -519,6 +576,42 @@ pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
     if command.has_check_mark() {
         app.state::<AppMenu>().0.forget();
         app_state::show_outside_window(app);
+    }
+}
+
+/// GTK never follows a menu's shortcut with the Tab key, so the window does it.
+#[cfg(target_os = "linux")]
+pub(crate) fn listen_for_tab(app: &AppHandle, window: &Window) -> tauri::Result<()> {
+    use gtk::{glib::Propagation, prelude::WidgetExt};
+
+    let app = app.clone();
+    window
+        .gtk_window()?
+        .connect_key_press_event(move |_, event| {
+            let Some(command) = command_for_tab(event.keyval(), event.state()) else {
+                return Propagation::Proceed;
+            };
+            if let Err(error) = run(&app, command) {
+                log::error!("The shortcut for {command:?} failed: {error}");
+            }
+            Propagation::Stop
+        });
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn command_for_tab(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> Option<Command> {
+    use gtk::gdk::{ModifierType, keys::constants};
+
+    let with_shift = ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK;
+    // The rest of the state is about Num Lock and the buttons of the mouse.
+    let modifiers = state & (with_shift | ModifierType::MOD1_MASK | ModifierType::MOD4_MASK);
+    if key == constants::Tab && modifiers == ModifierType::CONTROL_MASK {
+        Some(Command::SwitchToNext)
+    } else if [constants::Tab, constants::ISO_Left_Tab].contains(&key) && modifiers == with_shift {
+        Some(Command::SwitchToPrevious)
+    } else {
+        None
     }
 }
 
@@ -552,6 +645,15 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         Command::ReloadAll => pages::reload_all(app),
         Command::Back => pages::run_script_in_active(app, "history.back()")?,
         Command::Forward => pages::run_script_in_active(app, "history.forward()")?,
+        Command::SwitchTo(organization_id) => switch(app, |_| Some(organization_id))?,
+        Command::SwitchToNext => switch(app, |state| {
+            state.organizations().next(state.active_organization_id())
+        })?,
+        Command::SwitchToPrevious => switch(app, |state| {
+            state
+                .organizations()
+                .previous(state.active_organization_id())
+        })?,
         Command::OpenHelpCenter => open_url(HELP_URL, None::<&str>)?,
         Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
         Command::ShowReleaseNotes => open_url(RELEASES_URL, None::<&str>)?,
@@ -652,6 +754,19 @@ fn toggle(
     Ok(())
 }
 
+/// On macOS, the menu is there even while the window is hidden.
+fn switch(
+    app: &AppHandle,
+    choose: impl FnOnce(&State) -> Option<OrganizationId>,
+) -> Result<(), Box<dyn Error>> {
+    app_state::change(app, |state| match choose(state) {
+        Some(organization_id) => state.activate_organization(organization_id),
+        None => Ok(()),
+    })?;
+    shell::show(app);
+    Ok(())
+}
+
 pub(crate) fn show_view(app: &AppHandle, view: View) {
     app_state::change(app, |state| state.show_view(view));
     shell::show(app);
@@ -670,15 +785,49 @@ mod tests {
 
     #[test]
     fn a_command_is_found_by_its_id() {
-        for command in [Command::Reload, Command::Quit] {
+        let switch_to = Command::SwitchTo(OrganizationId::generate());
+        for command in [Command::Reload, Command::SwitchToNext, switch_to] {
             assert_eq!(Command::from_id(&command.id()), Some(command));
         }
     }
 
     #[test]
     fn the_items_of_other_menus_are_ignored() {
-        for id in ["tray-quit", ""] {
+        for id in ["tray-quit", "switch-to-nothing", ""] {
             assert_eq!(Command::from_id(&MenuId::new(id)), None, "{id}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn tab_switches_only_with_control() {
+        use gtk::gdk::{ModifierType, keys::constants};
+
+        let control = ModifierType::CONTROL_MASK;
+        let shift = ModifierType::SHIFT_MASK;
+        let num_lock = ModifierType::MOD2_MASK;
+        for (key, modifiers, expected) in [
+            (
+                constants::Tab,
+                control | num_lock,
+                Some(Command::SwitchToNext),
+            ),
+            (
+                constants::ISO_Left_Tab,
+                control | shift,
+                Some(Command::SwitchToPrevious),
+            ),
+            (constants::Tab, ModifierType::empty(), None),
+            (constants::ISO_Left_Tab, shift, None),
+            (constants::Tab, control | ModifierType::MOD1_MASK, None),
+            (constants::a, control, None),
+        ] {
+            assert_eq!(command_for_tab(key, modifiers), expected);
+        }
+    }
+
+    #[test]
+    fn the_name_of_an_organization_is_shown_as_it_is() {
+        assert_eq!(literal("R&D"), "R&&D");
     }
 }
