@@ -1,6 +1,6 @@
 use url::Url;
 
-use crate::{Organization, OrganizationId, OrganizationList, ServerUrl};
+use crate::{Organization, OrganizationId, ServerUrl};
 
 /// What to do with a link that asks for a new window.
 ///
@@ -24,11 +24,12 @@ pub enum LinkAction {
 }
 
 impl LinkAction {
-    /// Decides about a link in the page of `organization`.
+    /// Decides about a link in the page of `organization`. If several of
+    /// `organizations` have its address, it opens in the first one.
     #[must_use]
-    pub fn for_new_window(
-        organizations: &OrganizationList,
-        organization: &Organization,
+    pub fn for_new_window<'list>(
+        organizations: impl IntoIterator<Item = &'list Organization>,
+        organization: &'list Organization,
         url: &Url,
     ) -> Self {
         if let Some(target_id) = organization_shown_at(organizations, organization, url) {
@@ -46,9 +47,9 @@ impl LinkAction {
 
 /// Finds the organization that shows an address. This is the one with the link
 /// if possible, because the user can have several accounts on one server.
-fn organization_shown_at(
-    organizations: &OrganizationList,
-    with_link: &Organization,
+fn organization_shown_at<'list>(
+    organizations: impl IntoIterator<Item = &'list Organization>,
+    with_link: &'list Organization,
     url: &Url,
 ) -> Option<OrganizationId> {
     let target = organizations
@@ -105,9 +106,9 @@ pub fn may_navigate(url: &Url) -> bool {
 /// Whether an address belongs in the page of another organization than the one
 /// that goes there.
 #[must_use]
-pub fn is_for_another_page(
-    organizations: &OrganizationList,
-    organization: &Organization,
+pub fn is_for_another_page<'list>(
+    organizations: impl IntoIterator<Item = &'list Organization>,
+    organization: &'list Organization,
     url: &Url,
 ) -> bool {
     organization_shown_at(organizations, organization, url)
@@ -141,7 +142,7 @@ fn escape_html(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ServerInfo;
+    use crate::{OrganizationList, ServerInfo};
 
     fn organizations() -> OrganizationList {
         let mut organizations = OrganizationList::default();

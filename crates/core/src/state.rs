@@ -51,6 +51,9 @@ pub struct State {
     are_settings_damaged: bool,
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
+    /// The organizations that were active since the app started. The last one is
+    /// at the end.
+    used_organization_ids: Vec<OrganizationId>,
     pages: HashMap<OrganizationId, PageState>,
     /// The organizations whose server has moved since the app started.
     relocated: HashSet<OrganizationId>,
@@ -201,6 +204,7 @@ impl State {
             are_settings_damaged,
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
+            used_organization_ids: Vec::new(),
             pages: HashMap::new(),
             relocated: HashSet::new(),
             update: UpdateStatus::default(),
@@ -218,6 +222,7 @@ impl State {
         }
         state.add_preset_organizations();
         state.activate_an_organization();
+        state.remember_use();
         log_error(state.organizations_copy.write(&state.saved));
         state.proxy = state.settings().proxy();
         Ok(state)
@@ -404,6 +409,7 @@ impl State {
         saved.active_organization_id = Some(organization_id);
         self.save_organizations(saved)?;
         self.view = View::Organization;
+        self.remember_use();
         Ok(organization_id)
     }
 
@@ -438,6 +444,7 @@ impl State {
         self.save_organizations(saved)?;
         self.unread_counts.remove(organization_id);
         self.pages.remove(&organization_id);
+        self.remember_use();
         Ok(())
     }
 
@@ -513,7 +520,35 @@ impl State {
         saved.active_organization_id = Some(organization_id);
         self.keep_organizations(saved);
         self.view = View::Organization;
+        self.remember_use();
         Ok(())
+    }
+
+    fn remember_use(&mut self) {
+        self.used_organization_ids
+            .retain(|used_id| self.saved.organizations.get(*used_id).is_some());
+        if let Some(active_id) = self.saved.active_organization_id {
+            self.used_organization_ids
+                .retain(|used_id| *used_id != active_id);
+            self.used_organization_ids.push(active_id);
+        }
+    }
+
+    /// The organizations that the user used last come first. The others follow in
+    /// the order of the list.
+    #[must_use]
+    pub fn organizations_by_use(&self) -> Vec<&Organization> {
+        let used_ids = &self.used_organization_ids;
+        let unused = self
+            .organizations()
+            .iter()
+            .filter(|organization| !used_ids.contains(&organization.organization_id));
+        used_ids
+            .iter()
+            .rev()
+            .filter_map(|used_id| self.organizations().get(*used_id))
+            .chain(unused)
+            .collect()
     }
 
     /// Whether the window covers the whole screen. The system decides that.
@@ -669,6 +704,7 @@ impl State {
         self.keep_organizations(saved);
         self.unread_counts.remove(organization_id);
         self.pages.remove(&organization_id);
+        self.remember_use();
         true
     }
 
@@ -1648,6 +1684,36 @@ mod tests {
 
         state.activate_organization(ids[0]).unwrap();
         assert_eq!(names(&fixture.load()), ["A", "b.test"]);
+    }
+
+    #[test]
+    fn the_app_remembers_which_organization_the_user_used_last() {
+        fn ids_by_use(state: &State) -> Vec<OrganizationId> {
+            state
+                .organizations_by_use()
+                .iter()
+                .map(|organization| organization.organization_id)
+                .collect()
+        }
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let [a, b, c] = add(&mut state, &["a.test", "b.test", "c.test"])[..] else {
+            panic!("there are three organizations");
+        };
+        assert_eq!(ids_by_use(&state), [c, b, a]);
+
+        state.activate_organization(a).unwrap();
+        state.activate_organization(b).unwrap();
+        assert_eq!(ids_by_use(&state), [b, a, c]);
+
+        // Only the active one is known after a start.
+        let mut state = fixture.load();
+        assert_eq!(ids_by_use(&state), [b, a, c]);
+        state.activate_organization(c).unwrap();
+        assert_eq!(ids_by_use(&state), [c, b, a]);
+
+        state.remove_organization(c).unwrap();
+        assert_eq!(ids_by_use(&state), [b, a]);
     }
 
     #[test]
