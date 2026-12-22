@@ -172,6 +172,12 @@ export default defineConfig(
         },
     },
     {
+        files: ["tools/**"],
+        languageOptions: {
+            globals: globals.node,
+        },
+    },
+    {
         files: ["**/*.js"],
         extends: [tseslintConfigs.disableTypeChecked],
         languageOptions: {

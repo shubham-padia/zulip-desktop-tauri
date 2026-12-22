@@ -34,5 +34,5 @@
         /* Language and Environment */
         "target": "ES2022",
     },
-    "exclude": ["dist", "node_modules", "target", "src-tauri"],
+    "exclude": ["dist", "node_modules", "target", "tools", "src-tauri"],
 }
