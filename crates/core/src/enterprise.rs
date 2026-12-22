@@ -1,9 +1,9 @@
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use ts_rs::TS;
 
 use crate::{
-    ServerUrl, Settings,
+    ProxyMode, ServerUrl, Settings,
     settings::{ELECTRON_NAMES, read_electron_settings},
 };
 
@@ -18,7 +18,8 @@ pub struct EnterpriseConfig {
     pub preset_organizations: Vec<ServerUrl>,
     /// Values that replace the user's own, by the name of the setting.
     values: Map<String, Value>,
-    /// Problems to log, since only the administrator can fix them.
+    /// Problems to log, since only the administrator can fix them. They don't
+    /// repeat the values, because the address of a proxy can have a password.
     pub problems: Vec<String>,
 }
 
@@ -53,6 +54,7 @@ impl EnterpriseConfig {
                 config.problems.push(format!("{name} is not supported"));
             }
         }
+        config.complete_proxy();
         config
     }
 
@@ -97,13 +99,31 @@ impl EnterpriseConfig {
         }
     }
 
+    /// Keeps the user's own servers from being mixed with the administrator's.
+    fn complete_proxy(&mut self) {
+        if self.values.get("proxy_mode") != Some(&json!(ProxyMode::Manual)) {
+            return;
+        }
+        for (name, nothing) in [
+            ("proxy_pac_url", Value::Null),
+            ("proxy_rules", Value::Null),
+            ("proxy_bypass", json!("")),
+        ] {
+            self.values.entry(name).or_insert(nothing);
+        }
+    }
+
     fn set(&mut self, name: &'static str, value: &Value) {
         let values = Map::from_iter([(name.to_owned(), value.clone())]);
-        if Settings::default().apply(&values).is_empty() {
-            self.values.extend(values);
-        } else {
+        let is_valid = Settings::default().apply(&values).is_empty();
+        if !is_valid {
             self.problems
-                .push(format!("{value} is not a valid value for {name}"));
+                .push(format!("the value of {name} is not valid"));
+        }
+        // `Settings::apply` makes sure that nothing takes the place of a proxy
+        // that can't be read.
+        if is_valid || ["proxy_mode", "proxy_pac_url", "proxy_rules"].contains(&name) {
+            self.values.extend(values);
         }
     }
 }
@@ -113,6 +133,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::{Proxy, ProxyBypass};
 
     fn url(address: &str) -> ServerUrl {
         ServerUrl::from_user_input(address).unwrap()
@@ -142,6 +163,48 @@ mod tests {
         assert!(effective.settings.mute_sounds);
         assert!(!effective.settings.show_tray_icon);
         assert_eq!(effective.locked, ["mute_sounds", "show_tray_icon"]);
+    }
+
+    #[test]
+    fn an_administrator_can_set_the_proxy() {
+        let config = EnterpriseConfig::from_json(
+            &json!({"useManualProxy": true, "proxyRules": "proxy.test:3128"}),
+        );
+
+        // The user's own PAC file would replace the rules.
+        let users_settings = Settings {
+            proxy_pac_url: Some("https://a.test/proxy.pac".parse().unwrap()),
+            ..Settings::default()
+        };
+        let effective = config.apply(users_settings);
+
+        assert_eq!(
+            effective.locked,
+            ["proxy_mode", "proxy_pac_url", "proxy_rules", "proxy_bypass"]
+        );
+        assert_eq!(
+            effective.settings.proxy(),
+            Proxy::Servers {
+                rules: "proxy.test:3128".parse().unwrap(),
+                bypass: ProxyBypass::default(),
+            }
+        );
+    }
+
+    #[test]
+    fn nothing_replaces_a_proxy_of_the_administrator_that_cannot_be_read() {
+        let config = EnterpriseConfig::from_json(
+            &json!({"useManualProxy": true, "proxyRules": "http://iago:secret@a.test:3128"}),
+        );
+
+        let effective = config.apply(Settings {
+            proxy_rules: Some("users.test:3128".parse().unwrap()),
+            ..Settings::default()
+        });
+
+        // The log doesn't get the password.
+        assert_eq!(config.problems, ["the value of proxy_rules is not valid"]);
+        assert_eq!(effective.settings.proxy(), Proxy::Missing);
     }
 
     #[test]
@@ -192,7 +255,7 @@ mod tests {
         assert_eq!(
             config.problems,
             [
-                "\"no\" is not a valid value for update_automatically",
+                "the value of update_automatically is not valid",
                 "presetOrganizations: item 2: the address must start with http:// or https://",
                 "presetOrganizations: item 3 is not text",
                 "trayColor is not supported",

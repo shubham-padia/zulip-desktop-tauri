@@ -115,12 +115,18 @@ impl ElectronImport {
 
     fn read_settings(&mut self, json: &Value) -> Map<String, Value> {
         let mut saved = json.as_object().cloned().unwrap_or_default();
+        // zulip-desktop can save null for a setting without a value.
+        saved.retain(|_, value| !value.is_null());
         // Do Not Disturb used to change other settings and keep their real
         // values here.
         if saved.get("dnd") == Some(&Value::Bool(true))
             && let Some(Value::Object(previous)) = saved.remove("dndPreviousSettings")
         {
             saved.extend(previous);
+        }
+        // Versions before 2.3.3 had one switch for a proxy.
+        if saved.remove("useProxy") == Some(Value::Bool(true)) {
+            saved.insert("useManualProxy".to_owned(), Value::Bool(true));
         }
         read_electron_settings(&mut saved);
         // This was the default, so it doesn't tell who chose English.
@@ -204,6 +210,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::{Proxy, ProxyBypass, ProxyMode};
 
     /// What the app has after an import.
     #[derive(Debug, Default)]
@@ -336,7 +343,10 @@ mod tests {
             "autoUpdate": false,
             "downloadsPath": "/home/iago/zulip",
             "trayIcon": "no",
-            "proxyRules": "",
+            "useManualProxy": true,
+            "proxyRules": "proxy.test:3128",
+            "proxyPAC": "",
+            "spellcheckerLanguages": ["hr"],
         });
 
         let import = import(&[("config/settings.json", &settings.to_string())]);
@@ -347,13 +357,15 @@ mod tests {
                 mute_sounds: true,
                 update_automatically: false,
                 downloads_folder: Some("/home/iago/zulip".into()),
+                proxy_mode: ProxyMode::Manual,
+                proxy_rules: Some("proxy.test:3128".parse().unwrap()),
                 ..Settings::default()
             }
         );
         assert_eq!(
             import.problems,
             [
-                "proxyRules is not supported, and was not imported",
+                "spellcheckerLanguages is not supported, and was not imported",
                 "show_tray_icon is not valid",
             ]
         );
@@ -373,6 +385,52 @@ mod tests {
 
             assert_eq!(import.settings.language.as_deref(), expected);
         }
+    }
+
+    #[test]
+    fn a_proxy_that_cannot_be_imported_is_never_replaced_by_another() {
+        let settings = json!({"useManualProxy": true, "proxyRules": "iago:secret@proxy.test:3128"});
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        assert_eq!(import.settings.proxy(), Proxy::Missing);
+        assert_eq!(import.problems, ["proxy_rules is not valid"]);
+    }
+
+    #[test]
+    fn it_reads_the_only_switch_for_a_proxy_of_old_versions() {
+        for (is_on, expected) in [
+            (
+                true,
+                Proxy::Servers {
+                    rules: "proxy.test:3128".parse().unwrap(),
+                    bypass: ProxyBypass::default(),
+                },
+            ),
+            (false, Settings::default().proxy()),
+        ] {
+            let settings = json!({"useProxy": is_on, "proxyRules": "proxy.test:3128"});
+
+            let import = import(&[("settings.json", &settings.to_string())]);
+
+            assert_eq!(import.settings.proxy(), expected);
+            assert_eq!(import.problems, [""; 0]);
+        }
+    }
+
+    #[test]
+    fn a_setting_without_a_value_has_the_default() {
+        let settings = json!({
+            "useSystemProxy": null,
+            "useManualProxy": null,
+            "flashTaskbarOnMessage": null,
+            "appLanguage": null,
+        });
+
+        let import = import(&[("config/settings.json", &settings.to_string())]);
+
+        assert_eq!(import.settings, Settings::default());
+        assert_eq!(import.problems, [""; 0]);
     }
 
     #[test]

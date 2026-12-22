@@ -43,7 +43,7 @@ macro_rules! settings {
 
 /// zulip-desktop's names for the settings that it has too, and their names
 /// here.
-pub(crate) const ELECTRON_NAMES: [(&str, &str); 16] = [
+pub(crate) const ELECTRON_NAMES: [(&str, &str); 20] = [
     ("appLanguage", "language"),
     ("autoHideMenubar", "hide_menu_bar"),
     ("autoUpdate", "update_automatically"),
@@ -53,6 +53,10 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 16] = [
     ("downloadsPath", "downloads_folder"),
     ("flashTaskbarOnMessage", "flash_taskbar"),
     ("promptDownload", "ask_where_to_save"),
+    ("proxyBypass", "proxy_bypass"),
+    (ELECTRON_PROXY_MODE, "proxy_mode"),
+    ("proxyPAC", "proxy_pac_url"),
+    ("proxyRules", "proxy_rules"),
     ("quitOnClose", "quit_on_close"),
     ("showNotification", "show_notifications"),
     ("showSidebar", "show_sidebar"),
@@ -62,13 +66,46 @@ pub(crate) const ELECTRON_NAMES: [(&str, &str); 16] = [
     ("trayIcon", "show_tray_icon"),
 ];
 
+/// This one is not a name of zulip-desktop. See `read_electron_proxy`.
+const ELECTRON_PROXY_MODE: &str = "proxyMode";
+
 /// Changes zulip-desktop's settings to fit ours, but keeps its names.
 pub(crate) fn read_electron_settings(values: &mut Map<String, Value>) {
+    read_electron_proxy(values);
     if let Some(Value::String(language)) = values.get_mut("appLanguage") {
         *language = match language.as_str() {
             "no" => "nb".to_owned(),
             other => other.replace('_', "-"),
         };
+    }
+}
+
+/// Turns zulip-desktop's settings for a proxy into ours.
+///
+/// It has two switches in place of our mode, and saves an empty text for what
+/// the user left out. Without a server, it doesn't matter that the second
+/// switch is on.
+fn read_electron_proxy(values: &mut Map<String, Value>) {
+    let [uses_system, is_manual] =
+        ["useSystemProxy", "useManualProxy"].map(|name| values.remove(name));
+    for name in ["proxyPAC", "proxyRules"] {
+        if values.get(name).and_then(Value::as_str) == Some("") {
+            values.insert(name.to_owned(), Value::Null);
+        }
+    }
+    let has_server = ["proxyPAC", "proxyRules"]
+        .iter()
+        .any(|name| values.get(*name).is_some_and(|value| !value.is_null()));
+    if uses_system.is_some() || is_manual.is_some() {
+        let is_on = Some(Value::Bool(true));
+        let mode = if uses_system == is_on {
+            ProxyMode::System
+        } else if has_server && is_manual == is_on {
+            ProxyMode::Manual
+        } else {
+            ProxyMode::default()
+        };
+        values.insert(ELECTRON_PROXY_MODE.to_owned(), json!(mode));
     }
 }
 
@@ -318,6 +355,38 @@ mod tests {
     fn every_setting_of_zulip_desktop_has_a_name_here() {
         for (_, name) in ELECTRON_NAMES {
             assert!(Settings::NAMES.contains(&name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_proxy_settings_of_zulip_desktop_are_understood() {
+        let without_proxy = if cfg!(target_os = "macos") {
+            "system"
+        } else {
+            "direct"
+        };
+        for (values, expected) in [
+            (
+                json!({"useSystemProxy": false, "useManualProxy": true, "proxyRules": "a.test:1", "proxyPAC": ""}),
+                json!({"proxyMode": "manual", "proxyRules": "a.test:1", "proxyPAC": null}),
+            ),
+            (
+                json!({"useSystemProxy": true, "useManualProxy": true, "proxyRules": "a.test:1"}),
+                json!({"proxyMode": "system", "proxyRules": "a.test:1"}),
+            ),
+            (
+                json!({"useManualProxy": true, "proxyRules": ""}),
+                json!({"proxyMode": without_proxy, "proxyRules": null}),
+            ),
+            (
+                json!({"useSystemProxy": false, "useManualProxy": false}),
+                json!({"proxyMode": without_proxy}),
+            ),
+            (json!({"silent": true}), json!({"silent": true})),
+        ] {
+            let mut values = values.as_object().unwrap().clone();
+            read_electron_proxy(&mut values);
+            assert_eq!(Value::Object(values), expected);
         }
     }
 
