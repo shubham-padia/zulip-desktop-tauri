@@ -16,6 +16,8 @@ This app is under development and is not ready for daily use.
 
 [AGENTS.md](AGENTS.md) explains how the code is organized, how to run the app
 and its checks, and what a commit should look like.
+[docs/architecture.md](docs/architecture.md) explains how the parts of the app
+work together.
 [docs/releasing.md](docs/releasing.md) explains how a release is made.
 
 Administrators can choose organizations and settings for everybody who uses a
