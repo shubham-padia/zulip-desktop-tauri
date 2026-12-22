@@ -1,4 +1,4 @@
-//! What the page of an organization can tell the app.
+//! What the page of an organization and the app can tell each other.
 //!
 //! The page is code from a server, so nothing from it is trusted. It can only
 //! use the commands here, and only about its own organization.
@@ -8,20 +8,25 @@
     reason = "Tauri passes every argument by value"
 )]
 
+use std::{collections::HashMap, sync::Mutex};
+
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, Webview, ipc::CapabilityBuilder};
+use tauri::{
+    AppHandle, Manager, Webview,
+    ipc::{CapabilityBuilder, Channel},
+};
 use ts_rs::TS;
-use zulip_desktop_core::{Organization, OrganizationUpdate, ServerUrl};
+use zulip_desktop_core::{Organization, OrganizationId, OrganizationUpdate, ServerUrl};
 
 use crate::{
-    app_state::{self, AppState},
-    pages,
+    app_state::{self, AppState, lock},
+    idle, pages,
 };
 
 /// Defines `electron_bridge` in the page. It is built from `bridge/`.
 const SCRIPT: &str = include_str!("../../dist/bridge/bridge.js");
 
-const PERMISSIONS: &[&str] = &["allow-report-page-event"];
+const PERMISSIONS: &[&str] = &["allow-connect-page", "allow-report-page-event"];
 
 #[derive(Debug, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -30,6 +35,42 @@ pub(crate) enum PageEvent {
     UnreadCount { count: u32 },
     Name { name: String },
     IconUrl { url: String },
+}
+
+#[derive(Clone, Copy, Debug, Serialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum PageMessage {
+    Activity { is_idle: bool },
+}
+
+/// The pages that listen to the app.
+#[derive(Default)]
+pub(crate) struct PageConnections(Mutex<HashMap<OrganizationId, Channel<PageMessage>>>);
+
+impl PageConnections {
+    pub(crate) fn send(
+        &self,
+        app: &AppHandle,
+        organization_id: OrganizationId,
+        message: PageMessage,
+    ) {
+        // Another site can be in the web view by now, during a login.
+        if !pages::is_at_home(app, organization_id) {
+            return;
+        }
+        let channel = lock(&self.0).get(&organization_id).cloned();
+        if let Some(Err(error)) = channel.map(|channel| channel.send(message)) {
+            log::warn!("Could not send a message to a page: {error}");
+        }
+    }
+
+    pub(crate) fn send_to_all(&self, app: &AppHandle, message: PageMessage) {
+        let organization_ids: Vec<OrganizationId> = lock(&self.0).keys().copied().collect();
+        for organization_id in organization_ids {
+            self.send(app, organization_id, message);
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -83,17 +124,37 @@ fn address_pattern(url: &ServerUrl) -> String {
 /// least the page is right.
 fn calling_organization(webview: &Webview) -> Result<Organization, BridgeError> {
     pages::organization_id(webview.label())
+        .filter(|organization_id| pages::is_at_home(webview.app_handle(), *organization_id))
         .and_then(|organization_id| {
             webview
                 .state::<AppState>()
                 .read(|state| state.organizations().get(organization_id).cloned())
         })
-        .filter(|organization| {
-            webview
-                .url()
-                .is_ok_and(|url| organization.url.contains(&url))
-        })
         .ok_or(BridgeError::NotAnOrganization)
+}
+
+/// Sends messages to the page from now on, until another one takes its place.
+#[tauri::command]
+pub(crate) fn connect_page(
+    webview: Webview,
+    channel: Channel<PageMessage>,
+) -> Result<(), BridgeError> {
+    let organization_id = calling_organization(&webview)?.organization_id;
+    // The page has just loaded. Without a user, such as after logging out, it
+    // never reports a count.
+    app_state::change(webview.app_handle(), |state| {
+        state.set_unread_count(organization_id, 0);
+    });
+    let connections = webview.state::<PageConnections>();
+    lock(&connections.0).insert(organization_id, channel);
+    if let Some(is_idle) = idle::is_idle() {
+        connections.send(
+            webview.app_handle(),
+            organization_id,
+            PageMessage::Activity { is_idle },
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]

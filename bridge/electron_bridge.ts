@@ -11,10 +11,24 @@ export type ElectronBridge = {
     send_event: (event_name: string, ...args: unknown[]) => boolean;
     // The web app listens as soon as it starts.
     on_event: (event_name: string, listener: Listener) => void;
+    // Undefined if the app can't tell. The web app then decides by itself.
+    readonly get_idle_on_system: (() => boolean) | undefined;
 };
 
 export function create_electron_bridge(): ElectronBridge {
+    let is_idle: boolean | undefined;
+
+    const connected = commands.connect_page((message) => {
+        is_idle = message.is_idle;
+    });
+    void log_failure(connected);
+
     return {
+        get get_idle_on_system() {
+            const value = is_idle;
+            return value === undefined ? undefined : () => value;
+        },
+
         on_event() {
             // This app sends no events yet.
         },
