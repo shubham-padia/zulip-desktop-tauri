@@ -46,6 +46,7 @@ rfd = { version = "0.18.0", default-features = false, features = ["common-contro
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.7", default-features = false, features = ["fs", "std"] }
+tokio = { version = "1.55.0", features = ["signal"] }
 
 [target.'cfg(windows)'.dependencies]
 enigo = { version = "0.6.1", default-features = false }

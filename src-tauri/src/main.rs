@@ -269,6 +269,8 @@ fn set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     idle::watch(app.handle());
     #[cfg(target_os = "macos")]
     keep_awake::start(app.handle());
+    #[cfg(unix)]
+    restart::watch_for_termination(app.handle());
     updates::start(app.handle());
     Ok(())
 }

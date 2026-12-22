@@ -64,6 +64,8 @@ pub(crate) struct Updates {
     has_agreed: AtomicBool,
     /// Whether the app quits because someone asked it to.
     is_exit_requested: AtomicBool,
+    /// Whether an update has to wait for the next time that the app runs.
+    is_install_skipped: AtomicBool,
     /// Whether the app starts again after it quits.
     is_restarting: AtomicBool,
 }
@@ -401,7 +403,11 @@ pub(crate) fn install(app: &AppHandle) {
     let Some(Download { update, .. }) = lock(&updates.downloaded).take() else {
         return;
     };
-    // Windows would stop the installer halfway.
+    if updates.is_install_skipped.load(Ordering::Relaxed) {
+        return;
+    }
+    // Windows would stop the installer halfway. On macOS, a logout also ends the
+    // app like this, but the updater replaces the app in one step.
     if cfg!(windows) && !updates.is_exit_requested.load(Ordering::Relaxed) {
         return;
     }
@@ -423,6 +429,15 @@ pub(crate) fn install(app: &AppHandle) {
         .install(package);
     if let Err(error) = result {
         log::error!("Could not install the update: {error}");
+    }
+}
+
+/// Leaves the update for the next time that the app runs, even if its download
+/// ends while the app quits.
+#[cfg(unix)]
+pub(crate) fn skip_install(app: &AppHandle) {
+    if let Some(updates) = app.try_state::<Updates>() {
+        updates.is_install_skipped.store(true, Ordering::Relaxed);
     }
 }
 
