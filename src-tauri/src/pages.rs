@@ -929,11 +929,10 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
     {
         log::error!("Could not end the full screen of a page: {error}");
     }
-    let has_video = layout.has_video(active, is_window_full_screen);
-    if let Err(error) = menu::make_room_for_video(app, has_video) {
+    if let Err(error) = menu::follow_full_screen(app, is_window_full_screen) {
         log::error!("Could not show or hide the menu bar: {error}");
     }
-    let insets = if has_video {
+    let insets = if layout.has_video(active, is_window_full_screen) {
         Some(PageInsets::NONE)
     } else {
         *lock(&layout.insets)

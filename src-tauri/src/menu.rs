@@ -43,8 +43,8 @@ const SWITCH_PREFIX: &str = "switch-to-";
 #[derive(Default)]
 pub(crate) struct AppMenu {
     content: Shown<MenuContent>,
-    /// Whether a video in full screen takes the place of the menu bar.
-    has_video: AtomicBool,
+    /// Whether the window covers the screen, for example for a video.
+    is_full_screen: AtomicBool,
 }
 
 /// What can change in the menu.
@@ -221,11 +221,11 @@ fn show(app: &AppHandle, content: &MenuContent) -> tauri::Result<()> {
     show_bar(app, content.is_bar_hidden)
 }
 
-/// Hides the menu bar while a page shows a video in full screen. Afterwards,
-/// the menu bar is as the settings say.
-pub(crate) fn make_room_for_video(app: &AppHandle, has_video: bool) -> tauri::Result<()> {
+/// Hides the menu bar while the window is in full screen. Afterwards, it is as
+/// the settings say.
+pub(crate) fn follow_full_screen(app: &AppHandle, is_full_screen: bool) -> tauri::Result<()> {
     let menu = app.state::<AppMenu>();
-    if menu.has_video.swap(has_video, Ordering::Relaxed) == has_video {
+    if menu.is_full_screen.swap(is_full_screen, Ordering::Relaxed) == is_full_screen {
         return Ok(());
     }
     let is_hidden = app
@@ -236,7 +236,12 @@ pub(crate) fn make_room_for_video(app: &AppHandle, has_video: bool) -> tauri::Re
 
 /// On macOS, the menu bar belongs to the system, and this does nothing.
 fn show_bar(app: &AppHandle, is_hidden: bool) -> tauri::Result<()> {
-    if is_hidden || app.state::<AppMenu>().has_video.load(Ordering::Relaxed) {
+    if is_hidden
+        || app
+            .state::<AppMenu>()
+            .is_full_screen
+            .load(Ordering::Relaxed)
+    {
         app.hide_menu()
     } else {
         app.show_menu()
