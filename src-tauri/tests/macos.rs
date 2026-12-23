@@ -71,6 +71,48 @@ fn a_hidden_page_does_not_take_the_keyboard() {
     type_until(&mut user, &events, "/key/q/0");
 }
 
+/// Tells when it gets another width, and when it loses the keyboard.
+const TOOLS_PAGE: &str = r#"<!DOCTYPE html>
+<title>Zulip</title>
+<script>
+    let width;
+    addEventListener("keydown", ({key}) => {
+        width ??= innerWidth;
+        fetch(`/key/${key}`);
+    });
+    addEventListener("resize", () => {
+        if (width !== undefined && innerWidth !== width) fetch("/size/other");
+    });
+    addEventListener("blur", () => fetch("/blur"));
+</script>
+"#;
+
+/// The developer tools must not cover the list of organizations.
+#[test]
+#[ignore = "it opens the app, and takes the focus"]
+fn a_page_keeps_its_place_with_developer_tools() {
+    let (_data, _app, events) = start(|| TOOLS_PAGE.to_owned()).unwrap();
+    let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
+
+    type_until(&mut user, &events, "/key/q");
+    toggle_developer_tools(&mut user).unwrap();
+    loop {
+        let event = events.recv_timeout(TIMEOUT).unwrap();
+        assert_ne!(event, "/size/other");
+        if event == "/blur" {
+            break;
+        }
+    }
+    toggle_developer_tools(&mut user).unwrap();
+    type_until(&mut user, &events, "/key/q");
+}
+
+fn toggle_developer_tools(user: &mut Enigo) -> InputResult<()> {
+    user.key(Key::Alt, Direction::Press)?;
+    press_with_command(user, 'u')?;
+    user.key(Key::Alt, Direction::Release)
+}
+
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
 fn typing_and_closing_work_after_the_full_screen() {
@@ -119,7 +161,7 @@ fn start(
         _ if path.starts_with("/key/")
             || matches!(
                 path,
-                "/field_used" | "/hidden" | "/visible" | "/size/window"
+                "/blur" | "/field_used" | "/hidden" | "/visible" | "/size/window" | "/size/other"
             ) =>
         {
             // The test stops listening when it has its result.
