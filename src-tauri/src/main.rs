@@ -204,7 +204,7 @@ fn handle_event(app: &AppHandle, event: &RunEvent) {
         }
         // The user clicked the icon in the Dock.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => shell::show(app),
+        RunEvent::Reopen { .. } => restart::reopen(app),
         _ => {}
     }
 }
