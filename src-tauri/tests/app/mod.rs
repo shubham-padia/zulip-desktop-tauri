@@ -44,12 +44,13 @@ impl Data {
         Ok(Self { profile, folders })
     }
 
-    pub(crate) fn start_app(&self, options: &[&str]) -> io::Result<App> {
-        let process = Command::new(env!("CARGO_BIN_EXE_zulip-desktop"))
+    /// The command that starts the app with this data.
+    pub(crate) fn command(&self, options: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_zulip-desktop"));
+        command
             .arg(format!("--profile={}", self.profile))
-            .args(options)
-            .spawn()?;
-        Ok(App { process })
+            .args(options);
+        command
     }
 }
 
@@ -65,6 +66,13 @@ impl Drop for Data {
 
 pub(crate) struct App {
     pub(crate) process: Child,
+}
+
+impl App {
+    pub(crate) fn start(mut command: Command) -> io::Result<Self> {
+        let process = command.spawn()?;
+        Ok(Self { process })
+    }
 }
 
 impl Drop for App {

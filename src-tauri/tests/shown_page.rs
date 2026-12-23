@@ -16,7 +16,7 @@ use std::{
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// The first reports can be from before the app has shown its window.
@@ -42,10 +42,10 @@ fn a_second_start_shows_only_the_open_page() {
     for option in ["--unfocused", "--hidden"] {
         let (address, reports) = serve().unwrap();
         let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-        let _app = data.start_app(&[option]).unwrap();
+        let _app = App::start(data.command(&[option])).unwrap();
         collect(&reports, |_| true).unwrap();
 
-        let mut second = data.start_app(&[]).unwrap();
+        let mut second = App::start(data.command(&[])).unwrap();
         assert!(second.process.wait().unwrap().success());
 
         let was_visible = |reports: &Vec<bool>| reports.contains(&true);

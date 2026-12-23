@@ -17,7 +17,7 @@ use std::{
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -47,7 +47,7 @@ struct Report {
 fn accounts_on_one_server_do_not_share_logins() {
     let (address, reports) = serve().unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = data.start_app(&["--hidden"]).unwrap();
+    let _app = App::start(data.command(&["--hidden"])).unwrap();
 
     // Once both pages have stored their marks, look at what each sees next.
     let mut pages = HashMap::new();

@@ -7,7 +7,7 @@ use std::{fs, sync::mpsc, time::Duration};
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -30,7 +30,7 @@ fn the_app_starts_without_a_log_file() {
         data.folders[1].join("logs")
     };
     fs::write(logs, "").unwrap();
-    let _app = data.start_app(&["--hidden"]).unwrap();
+    let _app = App::start(data.command(&["--hidden"])).unwrap();
 
     while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
 }

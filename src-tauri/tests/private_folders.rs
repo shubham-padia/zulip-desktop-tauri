@@ -7,7 +7,7 @@ use std::{fs, os::unix::fs::PermissionsExt, sync::mpsc, time::Duration};
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -22,7 +22,7 @@ fn the_folders_of_the_app_are_private() {
     })
     .unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = data.start_app(&["--hidden"]).unwrap();
+    let _app = App::start(data.command(&["--hidden"])).unwrap();
     while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
 
     // On macOS, the rest is in the system's own place for web views.
