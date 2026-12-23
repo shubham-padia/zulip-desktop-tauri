@@ -92,6 +92,13 @@ test("the user of zulip-desktop learns once that they have to log in again", () 
 
     shell.show({...example_snapshot(a), ...imported});
     expect(document.querySelector(".notice")).toBeNull();
+    // The user added this one later.
+    shell.show({...snapshot, imported_organization_ids: ["id-of-b"]});
+    expect(document.querySelector(".notice")).toBeNull();
+
+    // An old server can wait until the user has logged in.
+    shell.show({...example_snapshot({...logged_out, outdated_version: "3.4"}), ...imported});
+    expect(text(".notice p")).toContain("This is the new Zulip desktop app.");
 
     shell.show(snapshot);
     button("Close").click();
