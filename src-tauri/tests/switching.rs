@@ -1,5 +1,6 @@
 //! Checks that the page gets the keyboard when the user switches the
-//! organization or closes its menu, and that it stays in its place.
+//! organization, closes its menu or opens the minimized window, and that it stays
+//! in its place.
 //!
 //! This clicks on the organizations in turn, so it takes the mouse. It starts
 //! while the pages load, when Tauri lost track of the focus the most.
@@ -15,12 +16,12 @@ mod web_app;
 mod window;
 
 use std::{
-    sync::mpsc,
+    sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
 };
 
-use enigo::{Button, Direction, Enigo, Key, Keyboard};
-use winsafe::POINT;
+use enigo::{Button, Direction, Enigo, InputResult, Key, Keyboard};
+use winsafe::{POINT, co};
 use zulip_desktop_core::ServerUrl;
 
 use crate::app::{App, Data};
@@ -50,7 +51,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 
 #[test]
 #[ignore = "it opens the app, and takes the focus and the mouse"]
-fn a_click_in_the_list_gives_the_page_the_keyboard_and_does_not_move_it() {
+fn the_page_gets_the_keyboard_back_and_does_not_move() {
     let (sender, events) = mpsc::channel();
     let (keyboard_sender, keyboard_events) = mpsc::channel();
     let (load_sender, loads) = mpsc::channel();
@@ -117,21 +118,37 @@ fn a_click_in_the_list_gives_the_page_the_keyboard_and_does_not_move_it() {
         keyboard_events.recv_timeout(TIMEOUT).unwrap(),
         "/keyboard/lost"
     );
-    let start = Instant::now();
     // The menu can open after the first press of a key.
+    wait_for_keyboard(&mut user, &keyboard_events, &[Key::Escape]).unwrap();
+
+    let window = window::find(&app).unwrap().unwrap();
+    window.ShowWindow(co::SW::MINIMIZE);
+    while keyboard_events.recv_timeout(TIMEOUT).unwrap() != "/keyboard/lost" {}
+    // Like the taskbar, this doesn't wait until the window is open before it
+    // brings it to the front.
+    window.ShowWindowAsync(co::SW::RESTORE).unwrap();
+    window.SetForegroundWindow();
+    wait_for_keyboard(&mut user, &keyboard_events, &[]).unwrap();
+}
+
+/// Presses `keys` and then another key, until the page gets that one.
+fn wait_for_keyboard(user: &mut Enigo, events: &Receiver<String>, keys: &[Key]) -> InputResult<()> {
+    let start = Instant::now();
     loop {
         assert!(
             start.elapsed() < TIMEOUT,
-            "the page did not get the keyboard when the menu closed"
+            "the page did not get the keyboard back"
         );
-        user.key(Key::Escape, Direction::Click).unwrap();
+        for key in keys {
+            user.key(*key, Direction::Click)?;
+        }
         // No program does anything with this key.
-        user.key(Key::F24, Direction::Click).unwrap();
-        if keyboard_events
+        user.key(Key::F24, Direction::Click)?;
+        if events
             .recv_timeout(INTERVAL)
             .is_ok_and(|event| event == "/keyboard/F24")
         {
-            break;
+            return Ok(());
         }
     }
 }

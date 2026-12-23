@@ -7,17 +7,16 @@ use std::{
 
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Theme, Url, WebviewUrl, Window, WindowEvent,
-    is_dev,
+    async_runtime, is_dev,
     utils::config::{BackgroundThrottlingPolicy, Color},
     webview::{NewWindowResponse, WebviewBuilder},
     window::WindowBuilder,
 };
+use tokio::time;
 use zulip_desktop_core::{self as core, State, WindowContent};
 
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
-#[cfg(not(windows))]
-use {tauri::async_runtime, tokio::time};
 
 #[cfg(windows)]
 use winsafe::HWND;
@@ -51,6 +50,9 @@ const FRAME_COLORS: [Color; 2] = [Color(0x2a, 0x26, 0x4a, 0xff), Color(0x38, 0x3
 const PAGE_COLORS: [Color; 2] = [Color(0xf0, 0xf0, 0xf0, 0xff), Color(0x1c, 0x1c, 0x1c, 0xff)];
 
 const FOCUS_INTERVAL: Duration = Duration::from_secs(1);
+/// The keyboard moves to another web view in less than this.
+#[cfg(windows)]
+const FOCUS_MOVE: Duration = Duration::from_millis(100);
 
 /// Whether the window has the colors of the dark theme, once it has any.
 #[derive(Default)]
@@ -138,6 +140,8 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
             #[cfg(windows)]
             badge::show_again(&app);
         }
+        #[cfg(windows)]
+        WindowEvent::Focused(false) => take_keyboard_from_frame(&app),
         WindowEvent::ThemeChanged(_) => show_colors(&app),
         _ => {}
     });
@@ -377,6 +381,33 @@ pub(crate) fn has_focus(app: &AppHandle) -> bool {
 #[cfg(not(windows))]
 pub(crate) fn has_focus(app: &AppHandle) -> bool {
     window(app).is_some_and(|window| window.is_focused().unwrap_or_default())
+}
+
+/// Gives the keyboard to the page if the frame of the window has it, where every
+/// key gets lost.
+///
+/// When the user opens the minimized window with the taskbar, Windows gives it to
+/// the frame after the page got it. Tauri then says that the window lost the
+/// focus, although it is in front.
+#[cfg(windows)]
+fn take_keyboard_from_frame(app: &AppHandle) {
+    let app = app.clone();
+    async_runtime::spawn(async move {
+        // The frame also has it for a moment while it moves to another page.
+        time::sleep(FOCUS_MOVE).await;
+        let handle = app.clone();
+        let result = app.run_on_main_thread(move || {
+            let window = window(&handle).and_then(|window| window.hwnd().ok());
+            let focused = HWND::GetFocus();
+            if matches!((window, focused), (Some(window), Some(focused)) if window.0 == focused.ptr())
+            {
+                pages::focus(&handle);
+            }
+        });
+        if let Err(error) = result {
+            log::error!("Could not see what has the keyboard: {error}");
+        }
+    });
 }
 
 /// Whether the window is open. Others can still cover it.

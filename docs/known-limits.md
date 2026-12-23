@@ -29,8 +29,6 @@ view of the system, and most limits come from there.
 
 ## Windows
 
-- **Minimized window**: When it comes back, it doesn't have the keyboard until the
-  user clicks into the page.
 - **Shortcuts**: Most shortcuts of the menu, such as `Ctrl+1`, do nothing, because
   the web view keeps the keys. Use the menu.
 - **Logging in through another site**: If that site has a bad certificate, the app
