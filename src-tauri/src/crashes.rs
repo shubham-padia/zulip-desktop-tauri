@@ -11,7 +11,10 @@ use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageState};
 
 #[cfg(not(windows))]
 use crate::pages;
-use crate::{app_state::lock, connections};
+use crate::{
+    app_state::{self, lock},
+    connections,
+};
 
 /// A page that fails later than this worked, so the next failure is a new
 /// problem.
@@ -55,7 +58,7 @@ impl Crashes {
 #[cfg(not(windows))]
 pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
     log::error!("The page of an organization crashed");
-    connections::update_page(app, organization_id, PageState::crashed);
+    app_state::update_page(app, organization_id, PageState::crashed);
     let delay = app.state::<Crashes>().add(organization_id, Instant::now());
     match delay {
         None => {
@@ -77,7 +80,7 @@ pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
 pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId) {
     log::warn!("The page of organization {organization_id} could not load");
     // Otherwise the app already asks the server until it answers.
-    if connections::update_page(app, organization_id, PageState::load_failed) != Some(true) {
+    if app_state::update_page(app, organization_id, PageState::load_failed) != Some(true) {
         return;
     }
     let delay = app.state::<Crashes>().add(organization_id, Instant::now());
