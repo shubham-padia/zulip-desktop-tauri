@@ -37,7 +37,10 @@ check_rust() {
 }
 
 check_scripts() {
-    local bash_scripts=(tools/check tools/check-commits tools/commit-msg tools/setup-git-repo)
+    local bash_scripts=(
+        tools/check tools/check-commits tools/check-linux-package tools/commit-msg
+        tools/setup-git-repo
+    )
     local python_scripts=(tools/lib/gitlint_rules.py .claude/skills/read-czo/czo)
     uvx --quiet --from shellcheck-py==0.11.0.1 shellcheck "${bash_scripts[@]}"
     # The same line length as zulip/zulip.

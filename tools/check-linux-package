@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+
+# Install a .deb or .rpm in the distribution that it is for, start the app, and
+# check that the page of an organization can't see the user's files.
+#
+#   tools/check-linux-package PACKAGE IMAGE
+#
+# This needs Docker. Everything happens in a container, which is then deleted.
+
+set -euo pipefail
+
+if [ "${1-}" != --inside ]; then
+    package="$(realpath "$1")"
+    # The app isolates pages in the same way that a container is isolated, which
+    # Docker allows only in a privileged one.
+    exec docker run --rm --init --privileged --network host \
+        --volume "$package:/app.${package##*.}:ro" --volume "$(realpath "$0"):/check:ro" \
+        "$2" bash /check --inside
+fi
+
+# Leave out what is only recommended, to see whether the app starts without it.
+if [ -e /app.rpm ]; then
+    dnf install --assumeyes --quiet --setopt=install_weak_deps=False \
+        /app.rpm dbus-daemon procps-ng python3 xorg-x11-server-Xvfb
+else
+    apt-get update --quiet=2
+    DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet=2 --no-install-recommends \
+        /app.deb dbus-daemon procps python3 xvfb
+fi
+
+if ldd /usr/bin/zulip-desktop | grep --fixed-strings 'not found'; then
+    echo "The package doesn't name every library that the app needs." >&2
+    exit 1
+fi
+
+mkdir /tmp/server
+echo '<!DOCTYPE html><p>Hello' >/tmp/server/index.html
+python3 -m http.server --directory /tmp/server 9991 2>/tmp/requests &
+
+data=~/.config/org.zulip.desktop.tauri.package
+mkdir -p "$data"
+cat >"$data/organizations.json" <<'EOF'
+{
+    "organizations": [
+        {
+            "organization_id": "00000000-0000-4000-8000-000000000001",
+            "url": "http://localhost:9991",
+            "name": "Example",
+            "icon_url": null,
+            "zulip_version": null,
+            "zulip_feature_level": 450
+        }
+    ],
+    "active_organization_id": null,
+    "removed_organization_ids": []
+}
+EOF
+touch ~/secret
+
+Xvfb :9 -screen 0 1280x800x24 &
+export DISPLAY=:9
+dbus-run-session /usr/bin/zulip-desktop --profile=package 2>&1 | tee /tmp/log &
+
+isolated=0
+for _ in $(seq 60); do
+    sleep 1
+    # Wait until the page has loaded.
+    grep --quiet 'GET / ' /tmp/requests || continue
+    for process in $(pgrep WebKitWebProces); do
+        if [ -e "/proc/$process/root$HOME/secret" ]; then
+            echo "A page can see the user's files." >&2
+            exit 1
+        fi
+        isolated=$((isolated + 1))
+    done
+    break
+done
+if [ "$isolated" -lt 2 ]; then
+    echo "Expected the app and the page of an organization, not $isolated." >&2
+    exit 1
+fi
+echo "$isolated processes can't see the user's files."

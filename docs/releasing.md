@@ -38,6 +38,7 @@ updates itself.
 | macOS 14 or later, Intel         | `.dmg`               | Yes                                          |
 | Windows, x64                     | `-setup.exe`, `.msi` | Yes                                          |
 | Debian 12, Ubuntu 22.04 or later | `.deb`               | No, it only says that there is a new version |
+| Fedora 44 or later               | `.rpm`               | No, it only says that there is a new version |
 
 A release also has `.app.tar.gz` and `.sig` files and `updates.json`, which
 are for the updater.

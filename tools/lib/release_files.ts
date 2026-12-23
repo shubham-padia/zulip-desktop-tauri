@@ -3,8 +3,9 @@ import * as fs from "node:fs";
 // The updater looks for these names. They come from the operating system, the
 // processor and, for the second kind of installer on Windows, the installer.
 //
-// The app never installs the package for Linux. It only tells the user that there
-// is a new version, but the updater needs a file to find that out.
+// The app never installs a package for Linux. It only tells the user that there is
+// a new version, but the updater needs a file to find that out. The app from the
+// .rpm also finds the .deb here.
 const UPDATE_FILES = {
     "darwin-aarch64": /_aarch64\.app\.tar\.gz$/,
     "darwin-x86_64": /_x64\.app\.tar\.gz$/,
@@ -77,7 +78,7 @@ export function bundle_file_name(
     version: string,
     architecture: string,
 ): string | undefined {
-    if (!/\.(?:app\.tar\.gz|deb|dmg|exe|msi)$/.test(name)) {
+    if (!/\.(?:app\.tar\.gz|deb|dmg|exe|msi|rpm)$/.test(name)) {
         return undefined;
     }
     return name

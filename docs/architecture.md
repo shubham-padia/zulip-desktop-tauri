@@ -101,6 +101,9 @@ on. First it tries whether the system permits it, because no page would open
 otherwise. Some systems, such as Ubuntu 24.04, can refuse it, and then the app
 goes on without it. So does the AppImage, whose folder the pages could not read.
 
+Pages can still use the fonts in the user's font folders. But a font there that
+is a link to another folder in the home folder is missing.
+
 ## Tests
 
 - `cargo test -p zulip-desktop-core` has most tests. They need no window, so keep
