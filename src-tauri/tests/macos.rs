@@ -11,8 +11,11 @@ mod app;
 mod web_app;
 
 use std::{
+    env,
     error::Error,
+    fs,
     num::TryFromIntError,
+    path::{Path, PathBuf},
     process::Command,
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -168,6 +171,61 @@ fn macos_adds_its_items_to_the_window_menu() {
         assert!(start.elapsed() < TIMEOUT, "{output:?}");
         thread::sleep(INTERVAL);
     }
+}
+
+/// macOS can block http in an app with an `Info.plist`. The bare program has none,
+/// so this packages it.
+#[test]
+#[ignore = "it opens the app, and takes the focus"]
+fn the_packaged_app_opens_an_organization_with_http() {
+    let (listener, address) = app::listen().unwrap();
+    // macOS never blocks "localhost" itself.
+    let address = address.replace("localhost", "zulip.localhost");
+    let settings = web_app::server_settings(&address);
+    let (sender, requests) = mpsc::channel();
+    app::serve(listener, move |path| match path {
+        "/" => {
+            let _ = sender.send(());
+            Some(PAGE.to_owned())
+        }
+        "/api/v1/server_settings" => Some(settings.clone()),
+        _ => None,
+    });
+    let mut data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let program = package(&mut data).unwrap();
+    let mut command = Command::new(program);
+    command.args(data.command(&[]).get_args());
+    let _app = App::start(command).unwrap();
+
+    requests.recv_timeout(TIMEOUT).unwrap();
+}
+
+/// Makes an app like the bundler of Tauri, and returns its program.
+fn package(data: &mut Data) -> Result<PathBuf, Box<dyn Error>> {
+    let identifier = format!("org.zulip.desktop.tauri.{}", data.profile);
+    let app = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{identifier}.app"));
+    let program = app.join("Contents/MacOS/zulip-desktop");
+    fs::create_dir_all(app.join("Contents/MacOS"))?;
+    fs::copy(env!("CARGO_BIN_EXE_zulip-desktop"), &program)?;
+    let information = include_str!("../Info.plist").replacen(
+        "<dict>",
+        &format!(
+            "<dict>
+                <key>CFBundleIdentifier</key>
+                <string>{identifier}</string>
+                <key>CFBundleExecutable</key>
+                <string>zulip-desktop</string>"
+        ),
+        1,
+    );
+    fs::write(app.join("Contents/Info.plist"), information)?;
+    let home = PathBuf::from(env::var("HOME")?);
+    data.folders.extend([
+        app,
+        home.join("Library/WebKit").join(&identifier),
+        home.join("Library/Caches").join(&identifier),
+    ]);
+    Ok(program)
 }
 
 /// The page that loads first gets the number 0.

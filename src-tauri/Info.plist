@@ -6,5 +6,12 @@
         notifications arrive late. -->
         <key>LSAppNapIsDisabled</key>
         <true />
+        <!-- Otherwise macOS blocks the pages of organizations with an http
+        address, and the app doesn't learn about it. -->
+        <key>NSAppTransportSecurity</key>
+        <dict>
+            <key>NSAllowsArbitraryLoadsInWebContent</key>
+            <true />
+        </dict>
     </dict>
 </plist>
