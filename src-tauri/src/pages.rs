@@ -3,6 +3,9 @@
 //! All of them stay loaded, so that each can notify the user. Only the active
 //! one is visible.
 
+#[cfg(target_os = "linux")]
+mod linux;
+
 use std::{
     collections::HashMap,
     mem,
@@ -28,15 +31,15 @@ use tauri::{
 use tokio::sync::mpsc;
 use tokio::time;
 use ts_rs::TS;
-#[cfg(target_os = "linux")]
-use webkit2gtk::{NetworkError, PolicyError, SettingsExt, WebViewExt};
 use zulip_desktop_core::{
     Connection, ConnectionProblem, Organization, OrganizationId, PageContent, PageState,
     ServerInfo, ServerUrl, State, StateError,
 };
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 use crate::crashes;
+#[cfg(target_os = "linux")]
+use crate::memory;
 use crate::{
     app_state::{self, AppState, StateChanged, lock},
     bridge::{self, PageConnections},
@@ -51,8 +54,6 @@ use crate::{
     platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
 };
-#[cfg(target_os = "linux")]
-use crate::{drops, memory, pasted_picture};
 
 /// How long to wait before the app tries again to open a page.
 const OPENING_INTERVAL: Duration = Duration::from_mins(1);
@@ -350,7 +351,7 @@ fn leave_finished_sign_up(app: &AppHandle, organization_id: OrganizationId) -> b
 fn stop(app: &AppHandle, organization_id: OrganizationId) {
     #[cfg(target_os = "linux")]
     if let Some(webview) = app.get_webview(&label(organization_id))
-        && let Err(error) = webview.with_webview(|webview| webview.inner().terminate_web_process())
+        && let Err(error) = linux::stop(&webview)
     {
         log::error!("Could not stop the page of an organization: {error}");
     }
@@ -740,78 +741,10 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(0, 0),
     )?;
-    // The login page opens the browser by itself. By default, WebKitGTK blocks
-    // that without a click.
     #[cfg(target_os = "linux")]
-    webview.with_webview(|webview| {
-        if let Some(settings) = webview.inner().settings() {
-            settings.set_javascript_can_open_windows_automatically(true);
-        }
-    })?;
-    #[cfg(target_os = "linux")]
-    watch_for_crash(&webview, organization_id)?;
-    #[cfg(target_os = "linux")]
-    watch_for_hang(&webview, organization_id)?;
-    #[cfg(target_os = "linux")]
-    watch_for_failed_load(&webview, organization_id)?;
-    #[cfg(target_os = "linux")]
-    drops::watch(&webview, organization_id)?;
-    #[cfg(target_os = "linux")]
-    pasted_picture::watch_context_menu(&webview, organization_id)?;
-    #[cfg(target_os = "linux")]
-    spelling::choose_languages(&webview)?;
+    linux::prepare(&webview, organization_id)?;
     zoom::apply(&webview, organization_id)?;
     webview.hide()
-}
-
-/// Tauri only does this on macOS. On Windows, WebView2 shows a page with a
-/// button to load the crashed one again.
-#[cfg(target_os = "linux")]
-fn watch_for_crash(webview: &tauri::Webview, organization_id: OrganizationId) -> tauri::Result<()> {
-    let app = webview.app_handle().clone();
-    webview.with_webview(move |webview| {
-        webview.inner().connect_web_process_terminated(move |_, _| {
-            crashes::recover(&app, organization_id);
-        });
-    })
-}
-
-/// Only WebKitGTK tells an app that a page doesn't respond, unless the app uses
-/// unsafe code.
-#[cfg(target_os = "linux")]
-fn watch_for_hang(webview: &tauri::Webview, organization_id: OrganizationId) -> tauri::Result<()> {
-    let app = webview.app_handle().clone();
-    webview.with_webview(move |webview| {
-        webview
-            .inner()
-            .connect_is_web_process_responsive_notify(move |webview| {
-                let is_responsive = webview.is_web_process_responsive();
-                app_state::update_page(&app, organization_id, |page| {
-                    page.responsiveness_changed(is_responsive);
-                });
-            });
-    })
-}
-
-/// WebKitGTK would show its own error, which nothing replaces when the server
-/// works again.
-#[cfg(target_os = "linux")]
-fn watch_for_failed_load(
-    webview: &tauri::Webview,
-    organization_id: OrganizationId,
-) -> tauri::Result<()> {
-    let app = webview.app_handle().clone();
-    webview.with_webview(move |webview| {
-        webview.inner().connect_load_failed(move |_, _, _, error| {
-            // Another page loads instead, or the link was a download.
-            if error.matches(NetworkError::Cancelled) || error.kind::<PolicyError>().is_some() {
-                return false;
-            }
-            log::warn!("The page of {organization_id} could not load: {error}");
-            crashes::recover_load(&app, organization_id);
-            true
-        });
-    })
 }
 
 /// WebView2 says of its own page for an error that it has loaded, and gives it the
