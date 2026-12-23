@@ -97,7 +97,7 @@
         padding-inline: 10px 12px;
         font-size: var(--t-header);
         font-weight: 650;
-        white-space: nowrap;
+        line-height: 20px;
     }
 
     & .header-back .settings-icon {
