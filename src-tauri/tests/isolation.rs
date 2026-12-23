@@ -47,7 +47,7 @@ struct Report {
 fn accounts_on_one_server_do_not_share_logins() {
     let (address, reports) = serve().unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = data.start_app().unwrap();
+    let _app = data.start_app(&["--hidden"]).unwrap();
 
     // Once both pages have stored their marks, look at what each sees next.
     let mut pages = HashMap::new();

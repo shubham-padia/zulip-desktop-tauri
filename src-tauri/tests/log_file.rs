@@ -30,7 +30,7 @@ fn the_app_starts_without_a_log_file() {
         data.folders[1].join("logs")
     };
     fs::write(logs, "").unwrap();
-    let _app = data.start_app().unwrap();
+    let _app = data.start_app(&["--hidden"]).unwrap();
 
     while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
 }

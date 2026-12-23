@@ -84,6 +84,11 @@ jobs:
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'
         run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored
+      - name: Check that the keyboard reaches the page
+        if: runner.os == 'Windows'
+        run: |
+          pnpm --silent build:ui
+          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test keyboard -- --ignored
 
   windows-installers:
     runs-on: windows-latest

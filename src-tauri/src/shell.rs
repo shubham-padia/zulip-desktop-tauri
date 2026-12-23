@@ -1,6 +1,9 @@
 //! The app's window, and the page in it that shows the app's own controls.
 
-use std::{sync::Mutex, time::Instant};
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Theme, Url, WebviewUrl, Window, WindowEvent,
@@ -14,7 +17,7 @@ use zulip_desktop_core::{self as core, State, WindowContent};
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
 #[cfg(not(windows))]
-use {std::time::Duration, tauri::async_runtime, tokio::time};
+use {tauri::async_runtime, tokio::time};
 
 #[cfg(windows)]
 use crate::badge;
@@ -38,6 +41,8 @@ const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
 /// They are `--c-bg` and `--web-bg` in `ui/design/tokens.css`.
 const FRAME_COLORS: [Color; 2] = [Color(0x2a, 0x26, 0x4a, 0xff), Color(0x38, 0x32, 0x67, 0xff)];
 const PAGE_COLORS: [Color; 2] = [Color(0xf0, 0xf0, 0xf0, 0xff), Color(0x1c, 0x1c, 0x1c, 0xff)];
+
+const FOCUS_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Whether the window has the colors of the dark theme, once it has any.
 #[derive(Default)]
@@ -96,6 +101,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         hide(app)?;
     }
     let app = app.clone();
+    let focus_events = FocusEvents::default();
     window.on_window_event(move |event| match event {
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             pages::lay_out(&app);
@@ -107,7 +113,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
             api.prevent_close();
             close(&app);
         }
-        WindowEvent::Focused(true) => {
+        WindowEvent::Focused(true) if focus_events.is_new(Instant::now()) => {
             pages::focus(&app);
             custom_css::window_focused(&app);
             app.state::<PrintLimit>()
@@ -119,6 +125,26 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         _ => {}
     });
     Ok(())
+}
+
+/// When the window last got the focus.
+///
+/// If the app gives the focus to a web view that has it already, WebView2 takes
+/// it away for a moment. Tauri then says that the window got the focus. If the
+/// app followed that, it would never end, and the user could not type.
+#[derive(Default)]
+struct FocusEvents(Mutex<Option<Instant>>);
+
+impl FocusEvents {
+    fn is_new(&self, now: Instant) -> bool {
+        let mut last = lock(&self.0);
+        let is_new =
+            !cfg!(windows) || last.is_none_or(|last| now.duration_since(last) >= FOCUS_INTERVAL);
+        if is_new {
+            *last = Some(now);
+        }
+        is_new
+    }
 }
 
 /// Whether the shell may go to an address. Another site in its place would look
@@ -361,6 +387,17 @@ fn try_show(app: &AppHandle) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn the_focus_that_the_app_moves_itself_is_not_news() {
+        let events = FocusEvents::default();
+        let start = Instant::now();
+
+        assert!(events.is_new(start));
+        assert!(!events.is_new(start + Duration::from_millis(10)));
+        assert!(events.is_new(start + FOCUS_INTERVAL));
+    }
 
     #[test]
     fn only_the_pages_of_the_app_open_in_the_shell() {
