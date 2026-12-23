@@ -15,6 +15,9 @@ paths:
 - Share setup between the success and failure cases, so that a failure
   test can't pass for the wrong reason.
 - Check that each new test fails when the change is reverted.
+- A TypeScript test fails if the code logs an error, uses the internet, or
+  never uses a replacement for `console`. A test that expects an error replaces
+  `console.error()`. See `tools/strict-tests.ts`.
 - Tests never touch the internet. Run a fake Zulip server on localhost.
 - Tests never use the developer's profile, keychain or running app.
 - Never wait for a fixed time. Wait for a condition, or use a fake clock.
