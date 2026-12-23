@@ -85,6 +85,11 @@
     background: var(--c-bg);
     color: var(--c-ink);
     user-select: none;
+
+    /* The color of the pages is too dark here. */
+    & :focus-visible {
+        outline-color: var(--c-mark);
+    }
 }
 
 .org-list {
