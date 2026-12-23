@@ -21,7 +21,7 @@ const NEW_ORGANIZATION_URL = "https://zulip.com/new/";
 // How long the user has to stop typing before the app asks the server.
 const LOOKUP_DELAY_MS = 500;
 
-type Problem = {text: string; organization_id?: string};
+type Problem = {text: string | TemplateResult; organization_id?: string};
 
 type Status =
     | {type: "typing"}
@@ -402,5 +402,19 @@ function explain(error: unknown): Problem {
                   }),
         };
     }
+    if (looks_like_email(address)) {
+        const text = $t_html(
+            {
+                defaultMessage:
+                    "This looks like an email address. Enter the address of your organization, or <accounts>find your accounts by email</accounts>.",
+            },
+            {accounts: (content) => external_link(accounts_url(), content)},
+        );
+        return {text: html`${text}`};
+    }
     return {text: $t({defaultMessage: "Enter an address such as your-org.zulipchat.com."})};
+}
+
+function looks_like_email(input: string): boolean {
+    return /^[^\s/:@]+@[^\s/:@]+$/.test(input.trim());
 }
