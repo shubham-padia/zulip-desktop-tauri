@@ -909,6 +909,16 @@ pub(crate) fn has_video(app: &AppHandle, is_window_full_screen: bool) -> bool {
         .has_video(active, is_window_full_screen)
 }
 
+/// Whether the user is in this page.
+///
+/// A page can ask for something at any time, and web views don't say whether
+/// the user clicked. A page that the user doesn't see must not interrupt them.
+pub(crate) fn is_user_in(app: &AppHandle, organization_id: OrganizationId) -> bool {
+    app.state::<AppState>()
+        .read(|state| state.is_on_screen(organization_id))
+        && shell::has_focus(app)
+}
+
 /// The active organization, if its page can be used.
 fn usable_page(app: &AppHandle) -> Option<OrganizationId> {
     app.state::<AppState>().read(|state| {
