@@ -29,8 +29,9 @@ export async function add_account(organization_id: string): Promise<void> {
     await invoke("add_account", {organizationId: organization_id});
 }
 
-export async function add_organization(info: ServerInfo): Promise<void> {
-    await invoke("add_organization", {info});
+// The address is what the user typed. If it is an invitation, this opens it.
+export async function add_organization(info: ServerInfo, address: string): Promise<void> {
+    await invoke("add_organization", {info, address});
 }
 
 // A click gives this page the keyboard by itself.

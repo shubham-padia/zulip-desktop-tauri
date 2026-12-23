@@ -285,7 +285,7 @@ async function submit(event: Event): Promise<void> {
         const info = found ?? (await commands.find_organization(address));
         // The user can stop until here.
         if (question === last_question) {
-            await commands.add_organization(info);
+            await commands.add_organization(info, address);
         }
     } catch (error) {
         if (question === last_question) {

@@ -88,7 +88,7 @@ test("the app goes on connecting during a look at the settings", async () => {
     shell.show({...example_snapshot(a), view: "settings"});
     await vi.runAllTimersAsync();
 
-    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found);
+    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found, "b.test");
 });
 
 test("the app stops connecting when the user opens an organization from the settings", async () => {
@@ -155,7 +155,7 @@ test("the organization is added", async () => {
     await submit();
 
     expect(commands.find_organization).toHaveBeenCalledExactlyOnceWith("b.test");
-    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found);
+    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found, "b.test");
 });
 
 test("a screen reader says that the app connects", async () => {
@@ -217,7 +217,7 @@ test("the server isn't asked twice", async () => {
     await submit();
 
     expect(commands.find_organization).toHaveBeenCalledOnce();
-    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found);
+    expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found, "b.test");
 });
 
 test("the user can stop while the app connects", async () => {

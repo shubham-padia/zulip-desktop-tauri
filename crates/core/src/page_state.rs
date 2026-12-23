@@ -101,6 +101,8 @@ pub struct PageState {
     /// Where the login goes on in the browser, if the page wanted to open that
     /// while the user wasn't there.
     waiting_login_link: Option<(Url, SystemTime)>,
+    /// What the user pasted to add the organization, until a page has loaded.
+    invitation: Option<Url>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -184,6 +186,16 @@ impl PageState {
         was_usable
     }
 
+    /// Opens an invitation in place of the front page, once.
+    pub fn invite(&mut self, invitation: Url) {
+        self.invitation = Some(invitation);
+    }
+
+    #[must_use]
+    pub const fn invitation(&self) -> Option<&Url> {
+        self.invitation.as_ref()
+    }
+
     pub fn page_loaded(&mut self, content: PageContent) {
         // WebKitGTK also says this after a failure.
         if self.has_load_failed {
@@ -191,6 +203,9 @@ impl PageState {
         }
         self.content = Some(content);
         self.is_loading = false;
+        if self.is_usable() {
+            self.invitation = None;
+        }
         match content {
             PageContent::WebApp => self.waiting_login_link = None,
             // Another user can log in.
@@ -285,13 +300,15 @@ impl PageState {
     }
 
     /// Returns whether the page has to load again.
-    pub const fn server_answered(&mut self) -> bool {
+    pub fn server_answered(&mut self) -> bool {
         self.is_server_up = true;
         let has_failed = self.failure.is_some() || self.has_load_failed;
         if has_failed {
             self.failure = None;
             self.content = None;
             self.has_started = false;
+        } else if self.content.is_some() {
+            self.invitation = None;
         }
         has_failed
     }
@@ -424,6 +441,31 @@ mod tests {
         assert!(!page.is_unfinished());
         page.server_answered();
         assert!(page.is_unfinished() && !page.has_started());
+    }
+
+    #[test]
+    fn an_invitation_is_opened_until_it_has_loaded() {
+        let invitation: Url = "https://zulip.example.com/join/key/".parse().unwrap();
+        let mut page = PageState::default();
+        page.invite(invitation.clone());
+
+        // The page has loaded, but it can be the error page of the server.
+        page.page_loaded(PageContent::WebApp);
+        assert_eq!(page.invitation(), Some(&invitation));
+        page.attempt_failed(DOWN, 5);
+        page.page_loaded(PageContent::WebApp);
+        assert!(page.server_answered());
+        assert_eq!(page.invitation(), Some(&invitation));
+
+        page.page_loaded(PageContent::WebApp);
+        assert_eq!(page.invitation(), None);
+
+        // The page can also load before the server has answered the app.
+        let mut page = PageState::default();
+        page.invite(invitation);
+        page.page_loaded(PageContent::WebApp);
+        assert!(!page.server_answered());
+        assert_eq!(page.invitation(), None);
     }
 
     #[test]

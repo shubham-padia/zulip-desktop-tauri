@@ -42,12 +42,7 @@ impl ServerUrl {
     ///
     /// Returns an error if the text can't be the address of a server.
     pub fn from_user_input(input: &str) -> Result<Self, ServerUrlError> {
-        let input = input.trim();
-        if is_subdomain(input) && !is_localhost(input) {
-            format!("https://{input}.{ZULIP_CLOUD_DOMAIN}").parse()
-        } else {
-            Self::from_address(input)
-        }
+        complete_input(input).parse()
     }
 
     /// Reads an address where only the scheme is optional. A name such as
@@ -57,16 +52,21 @@ impl ServerUrl {
     ///
     /// Returns an error if the text can't be the address of a server.
     pub fn from_address(address: &str) -> Result<Self, ServerUrlError> {
-        let address = address.trim();
-        if let Some((scheme, rest)) = split_mistyped_scheme(address) {
-            format!("{scheme}://{rest}").parse()
-        } else if address.contains("://") {
-            address.parse()
-        } else if is_localhost(address) {
-            format!("http://{address}").parse()
-        } else {
-            format!("https://{address}").parse()
+        complete_address(address).parse()
+    }
+
+    /// Reads the invitation to this organization in an address that a person
+    /// typed, without anything else that a link can have.
+    #[must_use]
+    pub fn invitation(&self, input: &str) -> Option<Url> {
+        let input = complete_input(input);
+        let typed = Url::parse(&input).ok()?;
+        if input.parse() != Ok(self.clone()) || !is_invitation_path(typed.path()) {
+            return None;
         }
+        let mut invitation = self.0.clone();
+        invitation.set_path(typed.path());
+        Some(invitation)
     }
 
     #[must_use]
@@ -95,6 +95,46 @@ impl ServerUrl {
         let url = self.0.join(icon).ok()?;
         matches!(url.scheme(), "http" | "https").then_some(url)
     }
+}
+
+/// Adds what a person can leave out of the address that they type.
+fn complete_input(input: &str) -> String {
+    let input = input.trim();
+    if is_subdomain(input) && !is_localhost(input) {
+        format!("https://{input}.{ZULIP_CLOUD_DOMAIN}")
+    } else {
+        complete_address(input)
+    }
+}
+
+/// Adds the scheme to an address, if it has none.
+fn complete_address(address: &str) -> String {
+    let address = address.trim();
+    if let Some((scheme, rest)) = split_mistyped_scheme(address) {
+        format!("{scheme}://{rest}")
+    } else if address.contains("://") {
+        address.to_owned()
+    } else if is_localhost(address) {
+        format!("http://{address}")
+    } else {
+        format!("https://{address}")
+    }
+}
+
+/// Whether Zulip uses a path in the invitations that it sends, or in those that
+/// people share. Its keys have 24 characters, and once had 40.
+fn is_invitation_path(path: &str) -> bool {
+    let Some(key) = ["/accounts/do_confirm/", "/join/"]
+        .iter()
+        .find_map(|start| path.strip_prefix(start))
+    else {
+        return false;
+    };
+    let key = key.strip_suffix('/').unwrap_or(key);
+    matches!(key.len(), 24 | 40)
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
 /// Finds an address such as `https//chat.zulip.org`, which would lead to a
@@ -202,6 +242,53 @@ mod tests {
         );
         assert_eq!(typed("HTTP//zulip.example.com"), "http://zulip.example.com");
         assert_eq!(typed("https.example.com"), "https://https.example.com");
+    }
+
+    #[test]
+    fn an_invitation_is_found_in_an_address() {
+        const KEY: &str = "abcdefghijklmnopqrstu234";
+        let url = ServerUrl::from_user_input("example").unwrap();
+        let old_key = "0a".repeat(20);
+        for (input, path) in [
+            (format!("{url}/join/{KEY}/"), format!("/join/{KEY}/")),
+            (
+                format!(" example.zulipchat.com/join/{KEY} "),
+                format!("/join/{KEY}"),
+            ),
+            (
+                format!("{url}/accounts/do_confirm/{KEY}"),
+                format!("/accounts/do_confirm/{KEY}"),
+            ),
+            (
+                format!("{url}/join/{old_key}/"),
+                format!("/join/{old_key}/"),
+            ),
+            (
+                format!("{url}/join/{KEY}/?next=/logout#narrow"),
+                format!("/join/{KEY}/"),
+            ),
+        ] {
+            let invitation = url.invitation(&input).map(String::from);
+            assert_eq!(invitation, Some(format!("{url}{path}")), "{input}");
+        }
+        for input in [
+            String::new(),
+            "example".to_owned(),
+            url.to_string(),
+            format!("{url}/join/"),
+            format!("{url}/join/short/"),
+            format!("{url}/join/{KEY}/more/"),
+            format!("{url}/join/{KEY}/../../logout/"),
+            format!("{url}/join/%61{}/", &KEY[1..]),
+            format!("{url}/other/join/{KEY}/"),
+            format!("{url}/accounts/deactivate/{KEY}"),
+            // Another organization has to answer for its own invitations.
+            format!("https://other.zulipchat.com/join/{KEY}/"),
+            format!("http://example.zulipchat.com/join/{KEY}/"),
+            format!("{url}:8443/join/{KEY}/"),
+        ] {
+            assert_eq!(url.invitation(&input), None, "{input}");
+        }
     }
 
     #[test]
