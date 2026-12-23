@@ -492,6 +492,11 @@
         display: block;
         font-weight: 600;
     }
+
+    /* The box is lighter than the card in the dark theme. */
+    & .soft {
+        color: light-dark(var(--p-soft), hsl(246deg 14% 77%));
+    }
 }
 
 .buttons {
