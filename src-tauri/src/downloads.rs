@@ -32,6 +32,10 @@ use crate::{
 };
 
 const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(3);
+/// How many files a page can save in this time without a question. Otherwise a
+/// server could fill the folder with files, such as programs.
+const MAXIMUM_UNASKED: usize = 10;
+const UNASKED_INTERVAL: Duration = Duration::from_mins(1);
 
 #[derive(Default)]
 pub(crate) struct DownloadsState {
@@ -39,8 +43,31 @@ pub(crate) struct DownloadsState {
     /// An organization that has a dialog open keeps its lock until the user
     /// closes it. So a page can't cover the screen with dialogs.
     dialogs: Mutex<HashMap<OrganizationId, Arc<DialogLock>>>,
+    unasked: UnaskedDownloads,
     /// When the user was last told that a download failed.
     last_notices: Mutex<HashMap<OrganizationId, Instant>>,
+}
+
+/// When pages last saved a file without a question.
+#[derive(Default)]
+struct UnaskedDownloads(Mutex<Vec<(OrganizationId, Instant)>>);
+
+impl UnaskedDownloads {
+    /// Whether a page may save another file without a question. If so, this
+    /// counts it.
+    fn allows(&self, organization_id: OrganizationId, now: Instant) -> bool {
+        let mut downloads = lock(&self.0);
+        downloads.retain(|(_, time)| now.duration_since(*time) < UNASKED_INTERVAL);
+        let count = downloads
+            .iter()
+            .filter(|(id, _)| *id == organization_id)
+            .count();
+        if count >= MAXIMUM_UNASKED {
+            return false;
+        }
+        downloads.push((organization_id, now));
+        true
+    }
 }
 
 type DialogLock = tokio::sync::Mutex<LastRefusal>;
@@ -225,7 +252,13 @@ fn start(app: &AppHandle, source: DownloadSource, file: &mut PathBuf) -> tauri::
         return Ok(false);
     };
     let folder = folder(app, &settings)?;
-    let turn = if asks || !is_usable(&folder) {
+    let asks = asks
+        || !is_usable(&folder)
+        || !app
+            .state::<DownloadsState>()
+            .unasked
+            .allows(organization_id, Instant::now());
+    let turn = if asks {
         let Some(turn) = take_turn(app, organization_id) else {
             log::warn!("Ignored a download, because the page asks for too many");
             return Ok(false);
@@ -516,6 +549,20 @@ mod tests {
         let refusal = LastRefusal(Some(now));
         assert!(!refusal.may_ask(now + Duration::from_secs(1)));
         assert!(refusal.may_ask(now + Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn a_page_saves_only_a_few_files_without_a_question() {
+        let start = Instant::now();
+        let [first, second] = [(); 2].map(|()| OrganizationId::generate());
+        let unasked = UnaskedDownloads::default();
+        for _ in 0..MAXIMUM_UNASKED {
+            assert!(unasked.allows(first, start));
+        }
+
+        assert!(!unasked.allows(first, start));
+        assert!(unasked.allows(second, start));
+        assert!(unasked.allows(first, start + UNASKED_INTERVAL));
     }
 
     #[test]
