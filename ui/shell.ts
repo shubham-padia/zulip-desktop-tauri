@@ -249,7 +249,7 @@ function organization_page(organization: OrganizationSnapshot, snapshot: Snapsho
         if (next_attempt !== null) {
             countdown = setTimeout(draw, 1000);
         }
-        return connection_problem_page(organization, problem, next_attempt);
+        return connection_problem_page(organization, problem, next_attempt, snapshot);
     }
     return html`<div class="web-area"></div>`;
 }
