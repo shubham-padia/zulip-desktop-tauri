@@ -36,6 +36,9 @@ use crate::{
     proxy, restart, window_place,
 };
 
+#[cfg(target_os = "macos")]
+pub(crate) mod full_screen;
+
 const WINDOW_LABEL: &str = "main";
 pub(crate) const WEBVIEW_LABEL: &str = "shell";
 const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
@@ -239,8 +242,10 @@ pub(crate) fn follow_full_screen(app: &AppHandle) {
         app_state::change(app, |state| state.set_full_screen(is_full_screen));
         // At the end of the full screen, Tauri takes the keyboard from the web
         // view that had it.
-        if cfg!(target_os = "macos") && !is_full_screen {
+        #[cfg(target_os = "macos")]
+        if !is_full_screen {
             pages::focus(app);
+            full_screen::finish_close(app);
         }
     }
 }
@@ -329,7 +334,14 @@ fn close(app: &AppHandle) {
     let quits = app.state::<AppState>().settings().quit_on_close;
     if quits {
         restart::quit(app);
-    } else if let Err(error) = hide(app) {
+        return;
+    }
+    // macOS doesn't hide a window that is in full screen.
+    #[cfg(target_os = "macos")]
+    if full_screen::leave_to_close(app) {
+        return;
+    }
+    if let Err(error) = hide(app) {
         log::error!("Could not hide the window: {error}");
     }
 }
@@ -337,7 +349,7 @@ fn close(app: &AppHandle) {
 pub(crate) fn hide(app: &AppHandle) -> tauri::Result<()> {
     // Nobody can tell afterwards.
     window_place::save(app);
-    // This also works in full screen, and gives the focus to another app.
+    // This gives the focus to another app.
     #[cfg(target_os = "macos")]
     app.hide()?;
     #[cfg(not(target_os = "macos"))]
@@ -446,7 +458,10 @@ pub(crate) fn focus_rail(app: &AppHandle) -> tauri::Result<()> {
 
 fn try_show(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
-    app.show()?;
+    {
+        full_screen::forget_close(app);
+        app.show()?;
+    }
     let Some(window) = window(app) else {
         return Ok(());
     };

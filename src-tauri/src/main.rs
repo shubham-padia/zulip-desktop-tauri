@@ -284,6 +284,8 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     #[cfg(target_os = "macos")]
     app.manage(page_dialogs::PageDialogs::default());
     app.manage(shell::ShownColors::default());
+    #[cfg(target_os = "macos")]
+    app.manage(shell::full_screen::WaitingClose::default());
     app.manage(sounds::Sounds::default());
     #[cfg(target_os = "linux")]
     app.manage(pasted_picture::PastedPicture::default());
