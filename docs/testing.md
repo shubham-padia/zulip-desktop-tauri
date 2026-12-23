@@ -16,10 +16,12 @@ to write one.
   `keyboard` checks that a page gets what the user types. It shows the window.
 - `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
   that it starts when it can't write its logs. `hostile_page` does the same for
-  what a page may not do to the rest of the app. On Linux, `silent_desktop` does
-  it for notifications that the desktop never answers, and `notification_text`
-  for texts that D-Bus doesn't take. `outage` checks that pages open when their
-  server is back, and `moved_server` that they follow it to a new address.
+  what a page may not do to the rest of the app. On Linux, `arriving_page` does
+  it for another site that is still there while the organization's page loads,
+  `silent_desktop` for notifications that the desktop never answers, and
+  `notification_text` for texts that D-Bus doesn't take. `outage` checks that
+  pages open when their server is back, and `moved_server` that they follow it to
+  a new address.
 - `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
   checks on Linux that a second start shows only the page of the open
   organization. It needs `pnpm build:ui` first, and shows the window. CI runs it
