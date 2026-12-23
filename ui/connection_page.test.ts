@@ -5,7 +5,7 @@ import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {button, is_turned_off, start_shell, text} from "./test_shell.ts";
+import {announcement, button, is_turned_off, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -135,6 +135,26 @@ test("the user decides whether to reload a page that doesn't respond", () => {
     reload.click();
 
     expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+});
+
+test("a screen reader says that the page has a problem", () => {
+    shell.show(example_snapshot(a));
+    const element = document.querySelector(".pane > [aria-live=polite]");
+    expect(announcement()).toBe("");
+
+    show_problem("unreachable");
+    expect(announcement()).toBe("Can't connect");
+    // It would say nothing about a new element.
+    expect(document.querySelector(".pane > [aria-live=polite]")).toBe(element);
+
+    show_problem("no_certificates", null);
+    expect(announcement()).toBe("Certificate problem");
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    show_problem("unreachable");
+    expect(announcement()).toBe("You're offline");
+
+    shell.show(example_snapshot(a));
+    expect(announcement()).toBe("");
 });
 
 test("the page counts down to the next attempt", () => {

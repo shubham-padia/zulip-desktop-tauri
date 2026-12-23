@@ -11,7 +11,7 @@ import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {open_settings, run} from "./actions.ts";
 import * as commands from "./commands.ts";
-import {certificate_reason} from "./connection.ts";
+import {certificate_reason, connection_mark} from "./connection.ts";
 import {unusable_enterprise_config_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {icon} from "./icons.ts";
@@ -87,6 +87,21 @@ export function loading_page(organization: OrganizationSnapshot): TemplateResult
             }
         </div>
     </main>`;
+}
+
+export function connection_problem_title(organization: OrganizationSnapshot): string {
+    const {connection} = organization;
+    if (connection.type !== "failed") {
+        return "";
+    }
+    switch (connection.problem) {
+        case "no_certificates":
+        case "proxy_unsupported":
+        case "unusable_enterprise_config":
+            return connection_mark(connection)!.title;
+        default:
+            return explain(organization, connection.problem).title;
+    }
 }
 
 export function connection_problem_page(
