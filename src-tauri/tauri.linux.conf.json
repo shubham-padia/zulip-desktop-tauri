@@ -10,7 +10,11 @@
                     "libxss1",
                     "xdg-utils"
                 ],
-                "recommends": ["gstreamer1.0-libav"]
+                "recommends": ["gstreamer1.0-libav"],
+                "desktopTemplate": "linux.desktop"
+            },
+            "rpm": {
+                "desktopTemplate": "linux.desktop"
             }
         }
     }

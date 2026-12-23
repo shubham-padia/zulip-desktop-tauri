@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment={{comment}}
+Icon={{icon}}
+Exec={{exec}}
+StartupWMClass={{exec}}
+Categories={{categories}}
+SingleMainWindow=true
+Terminal=false
