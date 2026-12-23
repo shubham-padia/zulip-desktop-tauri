@@ -65,6 +65,47 @@ pub(crate) fn turn_on_in_system() {
     }
 }
 
+/// Keeps what the user types in the pages.
+///
+/// macOS would correct words and change quotes and dashes, which breaks code in
+/// a message. The user can turn each of these on in the context menu of a text.
+/// The replacements that the user wrote in the system's settings still work.
+#[cfg(target_os = "macos")]
+pub(crate) fn keep_typed_text() {
+    use objc2_foundation::{NSBundle, NSUserDefaults};
+
+    let Some(app_name) = NSBundle::mainBundle().bundleIdentifier() else {
+        return;
+    };
+    let defaults = NSUserDefaults::standardUserDefaults();
+    // The other values are for all apps, so they don't tell what the user chose
+    // in this one.
+    let own_values = defaults.persistentDomainForName(&app_name);
+    let is_chosen = |name: &_| {
+        own_values
+            .as_ref()
+            .is_some_and(|values| values.objectForKey(name).is_some())
+    };
+    for name in substitutions_to_turn_off(is_chosen) {
+        defaults.setBool_forKey(false, name);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn substitutions_to_turn_off(
+    is_chosen: impl Fn(&objc2_foundation::NSString) -> bool,
+) -> Vec<&'static objc2_foundation::NSString> {
+    use objc2_foundation::ns_string;
+
+    let mut names = vec![
+        ns_string!("WebAutomaticSpellingCorrectionEnabled"),
+        ns_string!("WebAutomaticQuoteSubstitutionEnabled"),
+        ns_string!("WebAutomaticDashSubstitutionEnabled"),
+    ];
+    names.retain(|name| !is_chosen(name));
+    names
+}
+
 /// `WebKitGTK` checks nothing until it knows the languages.
 #[cfg(target_os = "linux")]
 pub(crate) fn choose_languages(webview: &Webview) -> tauri::Result<()> {
@@ -143,5 +184,26 @@ impl SpellingLanguages {
     #[cfg(not(target_os = "linux"))]
     pub(crate) fn new(_app: &AppHandle) -> Self {
         Self::default()
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_system_changes_typed_text_only_if_the_user_wants_it() {
+        let quotes = "WebAutomaticQuoteSubstitutionEnabled";
+        let names: Vec<String> = substitutions_to_turn_off(|name| name.to_string() == quotes)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "WebAutomaticSpellingCorrectionEnabled",
+                "WebAutomaticDashSubstitutionEnabled",
+            ]
+        );
     }
 }
