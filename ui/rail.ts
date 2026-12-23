@@ -36,12 +36,15 @@ element.className = "rail";
 // The organizations that are at least half hidden below the list.
 let below: OrganizationId[] = [];
 let shown_organization_id: OrganizationId | null = null;
+// False once the user has scrolled away from the open organization.
+let is_open_organization_in_view = false;
+let rail_height = 0;
 let last_snapshot: Snapshot | undefined;
 // What a screen reader says after an organization has moved.
 let announcement = "";
 
 export function initialize_rail(): HTMLElement {
-    new ResizeObserver(update_below).observe(element);
+    new ResizeObserver(follow_size).observe(element);
     initialize_organization_drag();
     return element;
 }
@@ -65,7 +68,46 @@ export function render_rail(snapshot: Snapshot): void {
         shown_organization_id = current_id;
         // The button for more organizations takes some of the space, so this
         // comes after it.
-        element.querySelector('.org[aria-current="page"]')?.scrollIntoView({block: "nearest"});
+        scroll_to_open_organization();
+        update_below();
+        check_open_organization();
+    }
+}
+
+function open_organization_button(): HTMLElement | null {
+    return element.querySelector<HTMLElement>('.org[aria-current="page"]');
+}
+
+function scroll_to_open_organization(): void {
+    open_organization_button()?.scrollIntoView({block: "nearest"});
+}
+
+function check_open_organization(): void {
+    const button = open_organization_button();
+    const list = element.querySelector(".org-list");
+    // The position of the list can have a fraction, unlike the other numbers.
+    is_open_organization_in_view =
+        button !== null &&
+        list !== null &&
+        button.offsetTop >= list.scrollTop - 1 &&
+        button.offsetTop + button.offsetHeight <= list.scrollTop + list.clientHeight + 1;
+}
+
+function follow_scrolling(): void {
+    update_below();
+    // The web view reports scrolling before a new size. The window, and not
+    // the user, may have hidden the organization then.
+    if (element.clientHeight === rail_height) {
+        check_open_organization();
+    }
+}
+
+// A smaller window would otherwise cut off the open organization.
+function follow_size(): void {
+    rail_height = element.clientHeight;
+    update_below();
+    if (is_open_organization_in_view && !is_dragging()) {
+        scroll_to_open_organization();
         update_below();
     }
 }
@@ -152,7 +194,7 @@ function rail_template(snapshot: Snapshot): TemplateResult {
         view === "add_organization" || (view === "organization" && active === undefined);
 
     const list_class = `org-list ${below.length > 0 ? "has-more" : ""} ${is_dragging() ? "is-reordering" : ""}`;
-    return html`<div class=${list_class} @scroll=${update_below}>
+    return html`<div class=${list_class} @scroll=${follow_scrolling}>
             ${repeat(
                 organizations,
                 ({organization_id}) => organization_id,
