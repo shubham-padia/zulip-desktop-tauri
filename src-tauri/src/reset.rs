@@ -6,9 +6,9 @@ use tauri::{AppHandle, Manager, async_runtime};
 use zulip_desktop_core::{Reset, ResetError, State};
 
 use crate::{
-    app_state::{self, AppState},
+    app_state::AppState,
     confirm::{self, Question},
-    dialogs,
+    dialogs, folders,
     i18n::{tr, tr_with},
     restart, start_at_login,
 };
@@ -80,10 +80,7 @@ fn request(app: &AppHandle) -> Result<(), Box<dyn Error>> {
 pub(crate) fn finish(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let logs = app.path().app_log_dir()?;
     // The app already writes to the log, which can also tell what was wrong.
-    Reset::new(&app.path().app_config_dir()?).finish(
-        &app_state::own_folders(app)?,
-        &logs,
-        || thread::sleep(PAUSE),
-    )?;
+    Reset::new(&app.path().app_config_dir()?)
+        .finish(&folders::own(app)?, &logs, || thread::sleep(PAUSE))?;
     Ok(())
 }
