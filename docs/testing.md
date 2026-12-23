@@ -10,35 +10,64 @@ to write one.
   decisions in the core.
 - `pnpm test run` tests the shell and the bridge in Node.js, with jsdom as the
   page.
-- `cargo test --test isolation -- --ignored` opens the app hidden, with servers
-  of its own, and checks that accounts don't share logins. On Windows,
-  `end_of_session` does the same for drafts when the user logs out. There,
-  `keyboard` checks that a page gets what the user types. It shows the window.
-  So does `background_page`, on Linux and Windows. It crashes a hidden page while
-  the user types somewhere else.
-- `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
-  that it starts when it can't write its logs. `hostile_page` does the same for
-  what a page may not do to the rest of the app. On Linux, `arriving_page` does
-  it for another site that is still there while the organization's page loads,
-  `silent_desktop` for notifications that the desktop never answers, and
-  `notification_text` for what the desktop gets of the others. `custom_css`
-  checks that the user's CSS changes the pages, `electron_bridge` that they and the
-  app talk to each other, `outage` that they open when their server or the site to
-  log in is back, and `moved_server` that they follow a server to a new address.
-- `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
-  checks on Linux that a second start shows only the page of the open
-  organization, and that the user sees the error page of a login site. It needs
-  `pnpm build:ui` first, and shows the window. CI runs it under Wayland, and also
-  `notification_click`, which checks that a click on a notification brings the
-  window to the front. `copied_picture`, `hidden_print`, `links`, `login` and
-  `video_place` do this under X11, for a picture that the user copies, for the print
-  dialog, for links that open in the browser, for a login that comes back from
-  there and for a video in full screen. `downloads` runs on each system, and checks
-  that only the open page saves files. `go_back` checks on Linux that going back
-  from an invitation leads to the login page.
+- The files in `src-tauri/tests/` start the real app, with servers of their own.
+  Use them for what only the system, its web view and the app show together.
 
-`tools/check` runs all that need no window. [AGENTS.md](../AGENTS.md) lists the
-other commands.
+`tools/check` runs all that need no window.
+
+## Tests that start the app
+
+Each one is a file, and the comment at its start says more. These keep the window
+hidden:
+
+```bash
+cargo test --test isolation -- --ignored
+```
+
+| File                | Systems      | Checks that                                          |
+| ------------------- | ------------ | ---------------------------------------------------- |
+| `isolation`         | all          | accounts don't share logins                          |
+| `custom_css`        | all          | the user's CSS changes the pages                     |
+| `electron_bridge`   | all          | the web app and the app talk to each other           |
+| `log_file`          | all          | the app starts when it can't write its logs          |
+| `hostile_page`      | all          | a page can't disturb the rest of the app             |
+| `moved_server`      | all          | pages follow a server to its new address             |
+| `outage`            | all          | pages open when their server or login site is back   |
+| `private_folders`   | Linux, macOS | other users can't read the app's files               |
+| `arriving_page`     | Linux        | another site can't use the bridge while a page loads |
+| `notification_text` | Linux        | the desktop gets the right notifications             |
+| `silent_desktop`    | Linux        | the app works if the desktop never answers           |
+| `end_of_session`    | Windows      | drafts stay when the user logs out                   |
+
+These show the window, and most of them take the focus, the mouse or the clipboard.
+Don't run them while somebody uses the computer. Most need the shell:
+
+```bash
+pnpm build:ui
+cargo test --features tauri/custom-protocol --test background_page -- --ignored
+```
+
+| File                 | Systems        | Checks that                                                      |
+| -------------------- | -------------- | ---------------------------------------------------------------- |
+| `downloads`          | all            | only the open page saves files                                   |
+| `background_page`    | Linux, Windows | a hidden page leaves the keyboard alone                          |
+| `copied_picture`     | Linux          | other programs get a picture that the user copies                |
+| `go_back`            | Linux          | going back from an invitation opens the login page               |
+| `hidden_print`       | Linux          | only the open page can print                                     |
+| `links`              | Linux          | links open in the browser                                        |
+| `login`              | Linux          | a login comes back from the browser                              |
+| `notification_click` | Linux          | a click on a notification shows the window                       |
+| `open_menu`          | Linux          | the app quits while a menu is open                               |
+| `reopen`             | Linux          | the app starts again if it is opened while it quits              |
+| `shown_page`         | Linux          | only the page of the open organization is on screen              |
+| `video_place`        | Linux          | a video doesn't change the next window                           |
+| `first_window`       | Windows        | the first window fits on the screen                              |
+| `keyboard`           | Windows        | a page gets what the user types                                  |
+| `switching`          | Windows        | the page has the keyboard after a switch                         |
+| `macos`              | macOS          | the full screen, the menus and http work; add `--test-threads=1` |
+
+On Linux, some of them need xdotool, a window manager or Wayland.
+[ci.yml](../.github/workflows/ci.yml) shows how to start each one.
 
 ## Run only a part
 

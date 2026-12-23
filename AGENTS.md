@@ -97,33 +97,13 @@ pnpm tauri dev -- -- --profile=test      # run the app with its own data
 tools/check                              # every check; see the top of the file
 cargo test -p zulip-desktop-core links   # the Rust tests that match a name
 pnpm test run ui/shell.test.ts           # one file of TypeScript tests
-cargo test --test isolation -- --ignored # logins stay apart; opens the app hidden
-cargo test --test custom_css -- --ignored # the user's CSS changes the pages; opens the app hidden
-cargo test --test electron_bridge -- --ignored # pages and the app talk to each other; opens the app hidden
-cargo test --test log_file -- --ignored  # the app starts without logs; opens it hidden
-cargo test --test hostile_page -- --ignored # a page keeps to its place; opens the app hidden
-cargo test --test arriving_page -- --ignored # only on Linux: another site can't use the bridge; opens the app hidden
-cargo test --test moved_server -- --ignored # pages follow a server to its new address; opens the app hidden
-cargo test --test outage -- --ignored    # pages open after an outage; opens the app hidden
-cargo test --test private_folders -- --ignored # not on Windows: other users can't read the files; opens the app hidden
-cargo test --test reopen -- --ignored    # only on Linux: starts again after a quit; takes the focus
-cargo test --features tauri/custom-protocol --test downloads -- --ignored # only the open page saves files; opens the app
-cargo test --features tauri/custom-protocol --test background_page -- --ignored # not on macOS: a hidden page leaves the keyboard alone; needs xdotool on Linux; takes the focus
-cargo test --features tauri/custom-protocol --test go_back -- --ignored # only on Linux: goes back from an invitation; needs xdotool; takes the focus
-cargo test --features tauri/custom-protocol --test open_menu -- --ignored # only on Linux: ends with an open menu; needs xdotool; takes the mouse
-cargo test --features tauri/custom-protocol --test copied_picture -- --ignored # only on Linux: other programs get a copied picture; needs xdotool; takes the focus and the clipboard
-cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # only on Linux: only the open page prints; takes the focus
-cargo test --features tauri/custom-protocol --test links -- --ignored # only on Linux: links open in the browser; takes the focus
-cargo test --features tauri/custom-protocol --test login -- --ignored # only on Linux: a login comes back from the browser; takes the focus and the clipboard
-cargo test --features tauri/custom-protocol --test video_place -- --ignored # only on Linux: a video doesn't change the next window; needs xdotool; takes the focus
-cargo test --test end_of_session -- --ignored # only on Windows: a shutdown keeps drafts
-cargo test --features tauri/custom-protocol --test keyboard -- --ignored # only on Windows: typing works; takes the focus
-cargo test --features tauri/custom-protocol --test macos -- --ignored --test-threads=1 # only on macOS: the full screen works; takes the focus
+cargo test --test isolation -- --ignored # one of the tests that open the app
 pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 
-To run one test, or to find out why one fails, read
-[docs/testing.md](docs/testing.md).
+[docs/testing.md](docs/testing.md) lists the tests that open the app, and
+explains why a test fails. Some of them take the focus, the mouse or the
+clipboard, so don't run those on a computer that somebody is using.
 
 You need [uv](https://docs.astral.sh/uv/), Node.js 22.18 or later, pnpm, Rust,
 and [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
