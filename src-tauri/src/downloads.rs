@@ -163,6 +163,12 @@ pub(crate) fn handle(
     }
 }
 
+/// Takes note of how long a file is that a web view started to write.
+#[cfg(target_os = "linux")]
+pub(crate) fn expect_size(app: &AppHandle, file: &Path, size: u64) {
+    lock(&app.state::<DownloadsState>().downloads).expect_size(file, size);
+}
+
 /// Tells the user that a file which they probably clicked doesn't come. The user
 /// can have switched to another organization before the server answered.
 fn explain_refusal(app: &AppHandle, source: &DownloadSource, file_name: &str) {
