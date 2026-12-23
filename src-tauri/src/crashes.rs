@@ -104,7 +104,8 @@ pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId, url
 }
 
 /// Says that another site has a problem. If it doesn't answer, this loads `url`
-/// again after a while. Its server can't tell when the site works again.
+/// again after a while, because the Zulip server can't tell when the site works
+/// again.
 pub(crate) fn login_site_failed(
     app: &AppHandle,
     organization_id: OrganizationId,
