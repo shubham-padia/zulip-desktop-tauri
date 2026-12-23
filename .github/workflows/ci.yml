@@ -77,6 +77,9 @@ jobs:
         run: |
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum dbus-run-session' || '' }} \
             cargo test --locked -p zulip-desktop --test isolation -- --ignored
+      - name: Check that the end of the session keeps drafts
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored
 
   commits:
     if: github.event_name == 'pull_request'

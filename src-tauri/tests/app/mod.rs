@@ -1,0 +1,149 @@
+//! The real app, with data of its own and a server that a test controls. The app
+//! stays hidden.
+
+use std::{
+    env, fs,
+    io::{self, BufRead, BufReader, Write},
+    net::{TcpListener, TcpStream},
+    path::PathBuf,
+    process::{self, Child, Command},
+    sync::Arc,
+    thread,
+};
+
+use zulip_desktop_core::{OrganizationId, SavedOrganizations, ServerInfo, ServerUrl};
+
+/// The data of a copy of the app, with two accounts on one server.
+pub(crate) struct Data {
+    profile: String,
+    folders: Vec<PathBuf>,
+}
+
+impl Data {
+    pub(crate) fn new(url: &ServerUrl) -> io::Result<Self> {
+        let profile = format!("test{}", process::id());
+        let mut folders = folders(&format!("org.zulip.desktop.tauri.{profile}"));
+
+        let mut saved = SavedOrganizations::default();
+        for name in ["First account", "Second account"] {
+            let organization_id = saved.organizations.add(ServerInfo {
+                url: url.clone(),
+                name: name.to_owned(),
+                icon_url: None,
+                zulip_version: None,
+                zulip_feature_level: 450,
+            });
+            folders.extend(web_view_folder(organization_id));
+        }
+        fs::create_dir_all(&folders[0])?;
+        fs::write(
+            folders[0].join("organizations.json"),
+            serde_json::to_vec(&saved)?,
+        )?;
+
+        Ok(Self { profile, folders })
+    }
+
+    pub(crate) fn start_app(&self) -> io::Result<App> {
+        let process = Command::new(env!("CARGO_BIN_EXE_zulip-desktop"))
+            .arg(format!("--profile={}", self.profile))
+            .arg("--hidden")
+            .spawn()?;
+        Ok(App { process })
+    }
+}
+
+impl Drop for Data {
+    fn drop(&mut self) {
+        // The test has its result by now, so there is nothing to do about an
+        // error.
+        for folder in &self.folders {
+            let _ = fs::remove_dir_all(folder);
+        }
+    }
+}
+
+pub(crate) struct App {
+    pub(crate) process: Child,
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        // It may have ended already.
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+/// Where the app keeps its data. The settings are in the first.
+fn folders(identifier: &str) -> Vec<PathBuf> {
+    let parents: &[(&str, &str)] = if cfg!(target_os = "macos") {
+        &[
+            ("HOME", "Library/Application Support"),
+            ("HOME", "Library/Logs"),
+        ]
+    } else if cfg!(windows) {
+        &[("APPDATA", ""), ("LOCALAPPDATA", "")]
+    } else {
+        &[("HOME", ".config"), ("HOME", ".local/share")]
+    };
+    parents
+        .iter()
+        .filter_map(|(variable, folder)| {
+            let parent = PathBuf::from(env::var_os(variable)?);
+            Some(parent.join(folder).join(identifier))
+        })
+        .collect()
+}
+
+/// On macOS, the web view keeps the data of an organization's page in a folder
+/// that is named after the program, not after the identifier.
+fn web_view_folder(organization_id: OrganizationId) -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let home = PathBuf::from(env::var_os("HOME")?);
+    let stores = home.join("Library/WebKit/zulip-desktop/WebsiteDataStore");
+    Some(stores.join(organization_id.to_string()))
+}
+
+/// Starts a server, and returns its address. `answer` gets the path of each
+/// request, and returns a page.
+pub(crate) fn serve(
+    answer: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+) -> io::Result<String> {
+    let listener = TcpListener::bind("localhost:0")?;
+    let address = format!("http://localhost:{}", listener.local_addr()?.port());
+    let answer = Arc::new(answer);
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let answer = answer.clone();
+            // A web view can open a connection and not use it, so each has its
+            // own thread. An error means that the web view closed it.
+            thread::spawn(move || respond(&stream, &*answer));
+        }
+    });
+    Ok(address)
+}
+
+fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> io::Result<()> {
+    let mut lines = BufReader::new(stream).lines();
+    let request = lines.next().transpose()?.unwrap_or_default();
+    // Read the headers too. Closing a connection with unread data resets it.
+    for line in lines {
+        if line?.is_empty() {
+            break;
+        }
+    }
+    let path = request.split(' ').nth(1).unwrap_or_default();
+    let (status, body) = match answer(path) {
+        Some(body) => ("200 OK", body),
+        None => ("404 Not Found", String::new()),
+    };
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    )
+}

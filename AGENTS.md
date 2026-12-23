@@ -98,6 +98,7 @@ tools/check                              # every check; see the top of the file
 cargo test -p zulip-desktop-core links   # the Rust tests that match a name
 pnpm test run ui/shell.test.ts           # one file of TypeScript tests
 cargo test --test isolation -- --ignored # logins stay apart; opens the app hidden
+cargo test --test end_of_session -- --ignored # only on Windows: a shutdown keeps drafts
 pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 

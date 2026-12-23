@@ -7,11 +7,19 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
+#[cfg(windows)]
+use std::{sync::mpsc, thread};
 
 use tauri::{AppHandle, Manager, async_runtime};
 #[cfg(unix)]
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time;
+#[cfg(windows)]
+use winsafe::{
+    co,
+    gui::{WindowMain, WindowMainOpts},
+    prelude::*,
+};
 
 #[cfg(unix)]
 use crate::updates;
@@ -25,6 +33,11 @@ const SAVE_TIME: Duration = Duration::from_secs(1);
 /// How long the app can take to quit when the system ends it.
 #[cfg(unix)]
 const MOST_QUIT_TIME: Duration = Duration::from_secs(10);
+
+/// How long the main thread can take to tell the pages to save. Windows gives an
+/// app five seconds to answer.
+#[cfg(windows)]
+const MOST_ANSWER_TIME: Duration = Duration::from_secs(3);
 
 /// Tells the app that starts that the user was using it. This is not an
 /// argument, because Tauri and installers pass on the old ones.
@@ -102,6 +115,72 @@ pub(crate) fn watch_for_termination(app: &AppHandle) {
         updates::skip_install(&app);
         quit(&app);
     });
+}
+
+/// Lets the pages save when Windows asks whether the session can end, because the
+/// user logs out or shuts it down. An installer that replaces the open app asks
+/// the same.
+///
+/// Tauri can't be used for this. It has no event for the question, and it skips
+/// `RunEvent::Exit` if the end arrives while it handles another event. So a hidden
+/// window on its own thread waits for the question, and the app goes on until
+/// Windows has an answer.
+#[cfg(windows)]
+pub(crate) fn watch_for_end_of_session(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let window = WindowMain::new(WindowMainOpts {
+            style: co::WS::POPUP,
+            ..Default::default()
+        });
+        let app_to_save = app.clone();
+        window.on().wm(co::WM::QUERYENDSESSION, move |_| {
+            log::info!("The session of Windows ends");
+            save_before_end_of_session(&app_to_save);
+            // The session can end.
+            Ok(1)
+        });
+        window.on().wm_end_session(move |end| {
+            if !end.is_session_being_ended {
+                log::info!("The session of Windows goes on");
+                reload_after_canceled_end(&app);
+            }
+            Ok(())
+        });
+        if let Err(error) = window.run_main(Some(co::SW::HIDE)) {
+            log::error!("Could not watch for the end of the session: {error}");
+        }
+    });
+}
+
+/// The user or another app can still stop the end of the session. So this doesn't
+/// count as the time that `save_drafts` saves.
+#[cfg(windows)]
+fn save_before_end_of_session(app: &AppHandle) {
+    let (sender, told) = mpsc::channel();
+    let app_to_save = app.clone();
+    let result = app.run_on_main_thread(move || {
+        pages::save_drafts(&app_to_save);
+        app_to_save.state::<AppState>().save();
+        // Nothing waits anymore if this took too long.
+        let _ = sender.send(());
+    });
+    if result.is_ok() && told.recv_timeout(MOST_ANSWER_TIME).is_ok() {
+        thread::sleep(SAVE_TIME);
+    } else {
+        log::error!("Could not save drafts before the end of the session");
+    }
+}
+
+/// The web app stops its work when it is told to save, because it expects that
+/// its page goes away. Without this, no message would arrive or be sent.
+#[cfg(windows)]
+fn reload_after_canceled_end(app: &AppHandle) {
+    let app_to_reload = app.clone();
+    // The main thread does this after it has told the pages to save.
+    if let Err(error) = app.run_on_main_thread(move || pages::reload_all(&app_to_reload)) {
+        log::error!("Could not load the pages again: {error}");
+    }
 }
 
 fn start_again(app: &AppHandle) {
