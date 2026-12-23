@@ -125,13 +125,22 @@ pub fn is_for_another_page<'list>(
 ///
 /// The browser asks the user first, or shows an error. The link on the page is
 /// for one that does neither.
+///
+/// A browser opens a `file` without a question, because this page is one too. So
+/// the user has to click on such a link.
 #[must_use]
 pub fn link_page(url: &Url) -> String {
+    let is_file = url.scheme() == "file";
     let url = escape_html(url.as_str());
+    let refresh = if is_file {
+        String::new()
+    } else {
+        format!("<meta http-equiv=\"refresh\" content=\"0; url={url}\">\n")
+    };
     format!(
         "<!doctype html>\n\
          <meta charset=\"utf-8\">\n\
-         <meta http-equiv=\"refresh\" content=\"0; url={url}\">\n\
+         {refresh}\
          <title>Zulip</title>\n\
          <p><a href=\"{url}\">{url}</a></p>\n"
     )
@@ -352,5 +361,18 @@ mod tests {
 
         assert!(!page.contains("<script>"));
         assert!(page.contains("&quot;&gt;&lt;script&gt;alert(&#39;a&amp;b&#39;)"));
+    }
+
+    #[test]
+    fn only_the_user_opens_a_file() {
+        let refreshes = |url: &str| {
+            let page = link_page(&url.parse().unwrap());
+            assert!(page.contains(&format!("<a href=\"{url}\">")), "{url}");
+            page.contains("http-equiv=\"refresh\"")
+        };
+
+        assert!(refreshes("zoommtg://join"));
+        assert!(!refreshes("file:///home/iago/notes.txt"));
+        assert!(!refreshes("file://server/share/notes.txt"));
     }
 }
