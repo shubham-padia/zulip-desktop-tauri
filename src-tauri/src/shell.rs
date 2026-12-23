@@ -77,13 +77,14 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     #[cfg(target_os = "linux")]
     gtk::prelude::WidgetExt::show_all(&window.default_vbox()?);
     let size = window.inner_size()?;
+    let frame_color = choose(FRAME_COLORS, is_dark(app, &window));
     proxy::open_webview(
         &window,
         None,
         // Without this, it isn't drawn while another app covers the window.
         WebviewBuilder::new(WEBVIEW_LABEL, WebviewUrl::default())
             .auto_resize()
-            .background_color(choose(FRAME_COLORS, is_dark(app, &window)))
+            .background_color(frame_color)
             .background_throttling(BackgroundThrottlingPolicy::Disabled)
             .on_navigation({
                 let app = app.clone();
@@ -99,6 +100,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     show_colors(app);
     #[cfg(target_os = "linux")]
     {
+        linux::color_first_frame(app, frame_color)?;
         menu::listen_for_keys(app, &window)?;
         linux::follow_size(app)?;
         linux::draw_when_uncovered(&window)?;

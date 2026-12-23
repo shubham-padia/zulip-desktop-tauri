@@ -8,7 +8,7 @@ use gtk::{
     glib::{self, subclass::SignalId},
     prelude::{GtkWindowExt, ObjectExt, StaticType, WidgetExt, WidgetExtManual},
 };
-use tauri::{AppHandle, Manager, Window};
+use tauri::{AppHandle, Manager, Window, window::Color};
 use webkit2gtk::WebViewExt;
 
 use super::{WEBVIEW_LABEL, follow_full_screen, recover, window};
@@ -39,6 +39,26 @@ pub(super) fn follow_size(app: &AppHandle) -> tauri::Result<()> {
             if last_size.replace(size) != size {
                 pages::lay_out(&app);
             }
+        });
+    })
+}
+
+/// Gives the window its color before the shell has drawn anything. Until then,
+/// `WebKitGTK` draws nothing, and the window would have the color of the desktop's
+/// theme, which is often light.
+pub(super) fn color_first_frame(app: &AppHandle, color: Color) -> tauri::Result<()> {
+    let Some(shell) = app.get_webview(WEBVIEW_LABEL) else {
+        return Ok(());
+    };
+    shell.with_webview(move |webview| {
+        webview.inner().connect_draw(move |_, context| {
+            let Color(red, green, blue, _) = color;
+            let [red, green, blue] = [red, green, blue].map(|part| f64::from(part) / 255.0);
+            context.set_source_rgb(red, green, blue);
+            if let Err(error) = context.paint() {
+                log::warn!("Could not color the window: {error}");
+            }
+            glib::Propagation::Proceed
         });
     })
 }
