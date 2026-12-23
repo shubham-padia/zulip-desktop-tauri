@@ -4,10 +4,18 @@ import {type TemplateResult, html} from "lit-html";
 
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ServerUrl} from "../generated/ServerUrl.ts";
+import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {$t} from "./i18n.ts";
 import default_icon_url from "./images/zulip-icon-square.svg";
 import {redraw} from "./redraw.ts";
+
+export function active_organization({
+    organizations,
+    active_organization_id,
+}: Snapshot): OrganizationSnapshot | undefined {
+    return organizations.find((each) => each.organization_id === active_organization_id);
+}
 
 // The name, with the user if they have another account there. `display_name` in
 // `src-tauri/src/i18n.rs` does the same.

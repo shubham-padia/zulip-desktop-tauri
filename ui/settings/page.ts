@@ -10,7 +10,7 @@ import type {Snapshot} from "../../generated/Snapshot.ts";
 import {run} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
-import {display_name} from "../organization.ts";
+import {active_organization, display_name} from "../organization.ts";
 import {redraw} from "../redraw.ts";
 
 import {advanced_section} from "./advanced.ts";
@@ -98,13 +98,6 @@ export function handle_escape(): void {
         settings_state.query = "";
         redraw();
     }
-}
-
-function active_organization({
-    organizations,
-    active_organization_id,
-}: Snapshot): OrganizationSnapshot | undefined {
-    return organizations.find((each) => each.organization_id === active_organization_id);
 }
 
 function navigation(
