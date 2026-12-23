@@ -1,14 +1,15 @@
 //! Ending the app, also to start it again. Everything that does this has to use
 //! `quit` or `restart`.
 
+#[cfg(windows)]
+use std::sync::mpsc;
 use std::{
     fs, io,
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
+    thread,
     time::Duration,
 };
-#[cfg(windows)]
-use std::{sync::mpsc, thread};
 
 use tauri::{AppHandle, Manager, async_runtime};
 #[cfg(unix)]
@@ -115,7 +116,7 @@ fn save_drafts(app: &AppHandle) -> bool {
 #[cfg(target_os = "macos")]
 pub(crate) fn finish_pages(app: &AppHandle) {
     if save_drafts(app) {
-        std::thread::sleep(SAVE_TIME);
+        thread::sleep(SAVE_TIME);
     }
 }
 
@@ -134,9 +135,10 @@ pub(crate) fn watch_for_termination(app: &AppHandle) {
         };
         requests.recv().await;
         log::info!("The system ends the app");
-        // An app that doesn't respond still has to end.
-        async_runtime::spawn(async {
-            time::sleep(MOST_QUIT_TIME).await;
+        // An app that doesn't respond still has to end. This needs its own thread,
+        // because `quit` waits for the main thread, and then a task may not run.
+        thread::spawn(|| {
+            thread::sleep(MOST_QUIT_TIME);
             std::process::exit(1);
         });
         // The system could stop the installer halfway.

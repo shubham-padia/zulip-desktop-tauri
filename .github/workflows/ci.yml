@@ -65,7 +65,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libayatana-appindicator3-dev librsvg2-dev libssl-dev \
-            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev dbus mutter xvfb
+            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev dbus mutter xdotool xvfb
       # The version is in rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -91,6 +91,11 @@ jobs:
           dbus-run-session mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
             cargo test --locked -p zulip-desktop --features tauri/custom-protocol \
             --test notification_click --test shown_page -- --ignored
+      - name: Check that an open menu doesn't stop the end of the app
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test open_menu -- --ignored
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'
         run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored
