@@ -2,7 +2,7 @@
 //! Wayland. The test takes the place of the desktop, and gives the app a token
 //! with the click. Wayland only lets an app with such a token come to the front.
 //!
-//! Run this with a session bus and a Wayland screen of its own.
+//! Run this with a Wayland screen of its own.
 #![cfg(target_os = "linux")]
 #![expect(
     clippy::used_underscore_binding,
@@ -10,6 +10,7 @@
 )]
 
 mod app;
+mod session_bus;
 
 use std::{
     collections::HashMap,
@@ -21,14 +22,16 @@ use std::{
 };
 
 use zbus::{
-    blocking::connection,
     interface,
     object_server::SignalEmitter,
     zvariant::{OwnedValue, Value},
 };
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::{App, Data};
+use crate::{
+    app::{App, Data},
+    session_bus::SessionBus,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 const TOKEN: &str = "token-of-the-click";
@@ -88,19 +91,14 @@ impl Desktop {
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn the_window_comes_to_the_front() {
-    let _desktop = connection::Builder::session()
-        .unwrap()
-        .name("org.freedesktop.Notifications")
-        .unwrap()
-        .serve_at("/org/freedesktop/Notifications", Desktop)
-        .unwrap()
-        .build()
-        .unwrap();
+    let bus = SessionBus::start().unwrap();
+    let _desktop = bus.show_notifications(Desktop).unwrap();
     let (listener, address) = app::listen().unwrap();
     app::serve(listener, |path| (path == "/").then(|| PAGE.to_owned()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     // This writes everything that the app asks from the screen.
     let mut command = data.command(&["--unfocused"]);
+    bus.connect(&mut command);
     command
         .env("WAYLAND_DEBUG", "client")
         .stderr(Stdio::piped());

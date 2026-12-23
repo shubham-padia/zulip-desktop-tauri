@@ -1,6 +1,4 @@
 //! Checks that no text from a page can stop the notifications of the app.
-//!
-//! The test takes the place of the desktop, so it needs a session bus of its own.
 #![cfg(target_os = "linux")]
 #![expect(
     clippy::used_underscore_binding,
@@ -8,6 +6,7 @@
 )]
 
 mod app;
+mod session_bus;
 
 use std::{
     collections::HashMap,
@@ -15,10 +14,13 @@ use std::{
     time::Duration,
 };
 
-use zbus::{blocking::connection, interface, zvariant::OwnedValue};
+use zbus::{interface, zvariant::OwnedValue};
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::{App, Data};
+use crate::{
+    app::{App, Data},
+    session_bus::SessionBus,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -63,18 +65,14 @@ impl Desktop {
 #[ignore = "it opens the app, so it needs a display"]
 fn a_zero_character_is_left_out() {
     let (sender, texts) = mpsc::channel();
-    let _desktop = connection::Builder::session()
-        .unwrap()
-        .name("org.freedesktop.Notifications")
-        .unwrap()
-        .serve_at("/org/freedesktop/Notifications", Desktop { texts: sender })
-        .unwrap()
-        .build()
-        .unwrap();
+    let bus = SessionBus::start().unwrap();
+    let _desktop = bus.show_notifications(Desktop { texts: sender }).unwrap();
     let (listener, address) = app::listen().unwrap();
     app::serve(listener, |path| (path == "/").then(|| PAGE.to_owned()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = App::start(data.command(&["--hidden"])).unwrap();
+    let mut command = data.command(&["--hidden"]);
+    bus.connect(&mut command);
+    let _app = App::start(command).unwrap();
 
     let expected = ("Title".to_owned(), "Text".to_owned());
     assert_eq!(texts.recv_timeout(TIMEOUT).unwrap(), expected);

@@ -1,7 +1,5 @@
 //! Checks that the app gives up on notifications if the desktop never answers.
 //! Otherwise a page could use up the files that the app may open.
-//!
-//! The test takes the place of the desktop, so it needs a session bus of its own.
 #![cfg(target_os = "linux")]
 #![expect(
     clippy::used_underscore_binding,
@@ -9,6 +7,7 @@
 )]
 
 mod app;
+mod session_bus;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -17,10 +16,13 @@ use std::{
     time::Duration,
 };
 
-use zbus::{blocking::connection, interface, message::Header, zvariant::OwnedValue};
+use zbus::{interface, message::Header, zvariant::OwnedValue};
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::{App, Data};
+use crate::{
+    app::{App, Data},
+    session_bus::SessionBus,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// The app shows two pages.
@@ -73,18 +75,11 @@ impl Desktop {
 #[ignore = "it opens the app, so it needs a display"]
 fn notifications_end_without_an_answer() {
     let (sender, connections) = mpsc::channel();
-    let _desktop = connection::Builder::session()
-        .unwrap()
-        .name("org.freedesktop.Notifications")
-        .unwrap()
-        .serve_at(
-            "/org/freedesktop/Notifications",
-            Desktop {
-                connections: sender,
-            },
-        )
-        .unwrap()
-        .build()
+    let bus = SessionBus::start().unwrap();
+    let _desktop = bus
+        .show_notifications(Desktop {
+            connections: sender,
+        })
         .unwrap();
     let (sender, requests) = mpsc::channel();
     let (listener, address) = app::listen().unwrap();
@@ -93,7 +88,9 @@ fn notifications_end_without_an_answer() {
         (path == "/").then(|| PAGE.to_owned())
     });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = App::start(data.command(&["--hidden"])).unwrap();
+    let mut command = data.command(&["--hidden"]);
+    bus.connect(&mut command);
+    let _app = App::start(command).unwrap();
 
     let mut closed = 0;
     while closed < NOTIFICATIONS {
