@@ -1,6 +1,10 @@
 //! The menu, and the keyboard shortcuts in it.
 
-use std::{error::Error, time::Instant};
+use std::{
+    error::Error,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Instant,
+};
 
 #[cfg(windows)]
 use enigo::{Direction, Enigo, Key, Keyboard};
@@ -35,7 +39,11 @@ const LAST_DIGIT: usize = 9;
 const SWITCH_PREFIX: &str = "switch-to-";
 
 #[derive(Default)]
-pub(crate) struct AppMenu(Shown<MenuContent>);
+pub(crate) struct AppMenu {
+    content: Shown<MenuContent>,
+    /// Whether a video in full screen takes the place of the menu bar.
+    has_video: AtomicBool,
+}
 
 /// What can change in the menu.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -195,26 +203,42 @@ impl Command {
 pub(crate) fn update(app: &AppHandle) -> tauri::Result<()> {
     let content = app.state::<AppState>().read(MenuContent::new);
     app.state::<AppMenu>()
-        .0
+        .content
         .update(content, |content| show(app, content))
 }
 
 /// Makes the next update build the menu again, for example in another language.
 pub(crate) fn forget(app: &AppHandle) {
-    app.state::<AppMenu>().0.forget();
+    app.state::<AppMenu>().content.forget();
 }
 
 fn show(app: &AppHandle, content: &MenuContent) -> tauri::Result<()> {
     app.set_menu(build(app, content)?)?;
     #[cfg(target_os = "linux")]
     keep_shortcuts(app)?;
-    #[cfg(not(target_os = "macos"))]
-    if content.is_bar_hidden {
-        app.hide_menu()?;
-    } else {
-        app.show_menu()?;
+    show_bar(app, content.is_bar_hidden)
+}
+
+/// Hides the menu bar while a page shows a video in full screen. Afterwards,
+/// the menu bar is as the settings say.
+pub(crate) fn make_room_for_video(app: &AppHandle, has_video: bool) -> tauri::Result<()> {
+    let menu = app.state::<AppMenu>();
+    if menu.has_video.swap(has_video, Ordering::Relaxed) == has_video {
+        return Ok(());
     }
-    Ok(())
+    let is_hidden = app
+        .state::<AppState>()
+        .read(|state| state.settings().settings.hide_menu_bar);
+    show_bar(app, is_hidden)
+}
+
+/// On macOS, the menu bar belongs to the system, and this does nothing.
+fn show_bar(app: &AppHandle, is_hidden: bool) -> tauri::Result<()> {
+    if is_hidden || app.state::<AppMenu>().has_video.load(Ordering::Relaxed) {
+        app.hide_menu()
+    } else {
+        app.show_menu()
+    }
 }
 
 fn build(app: &AppHandle, content: &MenuContent) -> tauri::Result<Menu<Wry>> {
@@ -650,7 +674,7 @@ pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
     // The system changes the check mark of an item that the user clicks, even
     // if the state stays the same.
     if command.has_check_mark() {
-        app.state::<AppMenu>().0.forget();
+        app.state::<AppMenu>().content.forget();
         app_state::show_outside_window(app);
     }
 }
@@ -803,7 +827,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         }
         Command::ToggleFullScreen => {
             if let Some(window) = shell::window(app) {
-                window.set_fullscreen(!window.is_fullscreen()?)?;
+                window.set_fullscreen(!shell::covers_screen(&window)?)?;
             }
         }
         #[cfg(windows)]

@@ -166,6 +166,10 @@ pub(crate) enum PageEvent {
     History {
         can_go_back: bool,
     },
+    /// Whether the page shows a video or another part in full screen.
+    FullScreen {
+        is_full_screen: bool,
+    },
     Shortcut {
         shortcut: PageShortcut,
     },
@@ -322,6 +326,10 @@ pub(crate) fn report_page_event(webview: Webview, event: PageEvent) -> Result<()
             delivery_email,
             email,
         } => report.user = User::new(&full_name, &[&delivery_email.unwrap_or_default(), &email]),
+        PageEvent::FullScreen { is_full_screen } => {
+            pages::set_full_screen(app, organization_id, is_full_screen);
+            return Ok(());
+        }
         PageEvent::Shortcut { shortcut } => {
             menu::follow_shortcut(app, organization_id, shortcut);
             return Ok(());

@@ -15,6 +15,8 @@ import {platform} from "./platform.ts";
 import {redraw} from "./redraw.ts";
 
 const FULL_SCREEN_NOTICE_MS = 3000;
+// A video first makes the window cover the screen, and then says so.
+const FULL_SCREEN_NOTICE_DELAY_MS = 500;
 
 type StatusNotice = {text: string; close: () => void};
 
@@ -75,11 +77,17 @@ function follow_full_screen({is_full_screen}: Snapshot): void {
         return;
     }
     was_full_screen = is_full_screen;
-    is_full_screen_notice_shown = is_full_screen;
+    is_full_screen_notice_shown = false;
     clearTimeout(full_screen_timer);
     if (is_full_screen) {
-        full_screen_timer = setTimeout(hide_full_screen_notice, FULL_SCREEN_NOTICE_MS);
+        full_screen_timer = setTimeout(show_full_screen_notice, FULL_SCREEN_NOTICE_DELAY_MS);
     }
+}
+
+function show_full_screen_notice(): void {
+    is_full_screen_notice_shown = true;
+    full_screen_timer = setTimeout(hide_full_screen_notice, FULL_SCREEN_NOTICE_MS);
+    redraw();
 }
 
 function hide_full_screen_notice(): void {
