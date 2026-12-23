@@ -6,22 +6,26 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
     path::PathBuf,
-    process::{self, Child, Command},
+    process::{Child, Command},
     sync::Arc,
     thread,
+    time::UNIX_EPOCH,
 };
 
 use zulip_desktop_core::{OrganizationId, SavedOrganizations, ServerInfo, ServerUrl};
 
 /// The data of a copy of the app, with two accounts on one server.
 pub(crate) struct Data {
-    profile: String,
+    pub(crate) profile: String,
     pub(crate) folders: Vec<PathBuf>,
 }
 
 impl Data {
     pub(crate) fn new(url: &ServerUrl) -> io::Result<Self> {
-        let profile = format!("test{}", process::id());
+        // Windows soon uses the ID of a process again, and can leave a folder of
+        // the last test behind.
+        let now = UNIX_EPOCH.elapsed().map_err(io::Error::other)?;
+        let profile = format!("test{}", now.as_micros());
         let mut folders = folders(&format!("org.zulip.desktop.tauri.{profile}"));
 
         let mut saved = SavedOrganizations::default();
