@@ -120,7 +120,7 @@ impl PageContent {
         if !organization_url.contains(url) {
             return Self::LoginElsewhere;
         }
-        let is_login = ["/login", "/accounts/", "/join/"]
+        let is_login = ["/login", "/register/", "/accounts/", "/join/"]
             .iter()
             .any(|path| url.path().starts_with(path));
         if is_login { Self::Login } else { Self::WebApp }
@@ -513,6 +513,7 @@ mod tests {
             ),
             ("https://zulip.example.com/accounts/go/", PageContent::Login),
             ("https://zulip.example.com/join/key/", PageContent::Login),
+            ("https://zulip.example.com/register/", PageContent::Login),
             ("https://login.example.org/", PageContent::LoginElsewhere),
         ] {
             let url = url.parse().unwrap();

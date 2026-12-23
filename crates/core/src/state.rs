@@ -512,7 +512,7 @@ impl State {
             let has_nothing_to_lose = page.connection() == Connection::LoggedOut
                 && !page.is_loading
                 && organization.url.contains(&url)
-                && (url.path() == "/login/"
+                && (matches!(url.path(), "/login/" | "/register/")
                     || organization.url.is_waiting_for_email(&url)
                     // These stay when an invitation has expired.
                     || organization.url.invitation(url.as_str()).is_some());
@@ -1226,6 +1226,7 @@ mod tests {
             "https://a.test/accounts/send_confirm/?email=new@a.test",
             "https://a.test/accounts/do_confirm/abcdefghijklmnopqrstu235",
             "https://a.test/join/abcdefghijklmnopqrstu235/",
+            "https://a.test/register/",
         ] {
             assert!(
                 invited(&state, INVITATION, page_url).is_some(),
