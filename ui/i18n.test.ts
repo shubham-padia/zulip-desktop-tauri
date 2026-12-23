@@ -4,7 +4,7 @@ import {beforeAll, expect, test, vi} from "vitest";
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
 import {$t, name_of_language} from "./i18n.ts";
-import {button, start_shell, text} from "./test_shell.ts";
+import {button, plain, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -97,7 +97,38 @@ test("the app has another direction for some languages", async () => {
     });
 });
 
-test("a language that the web view can't name has its name too", () => {
-    expect(name_of_language("cy")).toBe("Cymraeg");
-    expect(name_of_language("mn")).toBe("Монгол");
+test("a translation that can't be used stays in English", async () => {
+    const log_error = vi.spyOn(console, "error").mockReturnValue();
+    vi.mocked(commands.get_translation).mockResolvedValue({
+        locale: "sv",
+        messages: {"{name}, {count, number} unread": "{name, {count, number} olästa"},
+    });
+    show("sv");
+    await vi.waitFor(() => {
+        expect(document.documentElement.lang).toBe("sv");
+    });
+
+    const message = $t({defaultMessage: "{name}, {count, number} unread"}, {name: "a", count: 3});
+    expect(plain(message)).toBe("a, 3 unread");
+    expect(log_error).toHaveBeenCalled();
+});
+
+test.each([
+    ["be", "Беларуская"],
+    ["bqi", "Bakhtiari"],
+    ["cy", "Cymraeg"],
+    ["eu", "Euskara"],
+    ["gl", "Galego"],
+    ["mn", "Монгол"],
+    ["nn", "Norsk nynorsk"],
+    ["si", "සිංහල"],
+])("the app knows the name of %s, which some web views lack", (locale, name) => {
+    expect(name_of_language(locale)).toBe(name);
+});
+
+test.each([
+    ["en", "English (United States)"],
+    ["pt", "Português (Brasil)"],
+])("%s has the name of its country, because other countries have one too", (locale, name) => {
+    expect(name_of_language(locale)).toBe(name);
 });

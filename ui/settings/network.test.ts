@@ -222,6 +222,18 @@ test("there has to be a server", () => {
     expect(commands.change_settings).not.toHaveBeenCalled();
 });
 
+test.each([
+    ["macos", "Enter a proxy server."],
+    ["linux", "Enter proxy rules."],
+] as const)("on %s, nobody is asked for a PAC script", (system, error) => {
+    vi.mocked(platform).mockReturnValue(system);
+    show({proxy_mode: "manual", proxy_rules: "proxy.test:8080"});
+    type_into(RULES, "");
+    save();
+
+    expect(text(`${RULES}-error`)).toBe(error);
+});
+
 test("a value that the app refuses gets an error, until the user types", async () => {
     vi.mocked(commands.change_settings).mockRejectedValue({invalid_setting: "proxy_rules"});
     choose("manual");

@@ -360,3 +360,20 @@ test("the keyboard stays in the shell if it was there before a drag", () => {
     expect(commands.focus_shell).not.toHaveBeenCalled();
     expect(commands.focus_page).not.toHaveBeenCalled();
 });
+
+test("the list stops scrolling when the drag ends", () => {
+    press_on("a", 30);
+    pointer("pointermove", LIST_HEIGHT - 10);
+    press("Escape");
+    show_frame!(PRESS_TIME + 500);
+
+    expect(list().scrollTop).toBe(0);
+});
+
+test("a press lets the list scroll without moving an organization", () => {
+    press_on("a", 30);
+    list().scrollTop = 20;
+    list().dispatchEvent(new Event("scroll"));
+
+    expect(offsets()).toEqual([0, 0, 0]);
+});

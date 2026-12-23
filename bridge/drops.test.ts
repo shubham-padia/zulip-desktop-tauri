@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {expect, test, vi} from "vitest";
+import {afterEach, expect, test, vi} from "vitest";
 
 import {receive_drop} from "./drops.ts";
 
@@ -22,6 +22,10 @@ class FakeDragEvent extends MouseEvent {
 }
 vi.stubGlobal("DataTransfer", FakeDataTransfer);
 vi.stubGlobal("DragEvent", FakeDragEvent);
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 test("dropped files arrive where the user dropped them", () => {
     const compose_box = document.createElement("textarea");
@@ -52,4 +56,13 @@ test("dropped files arrive where the user dropped them", () => {
         clientY: y,
         dataTransfer: {files: [file]},
     });
+});
+
+test("nothing happens if the user dropped the files outside of the page", () => {
+    document.elementFromPoint = () => null;
+    const click = vi.spyOn(HTMLInputElement.prototype, "click");
+
+    receive_drop("some-key", {x: 1.5, y: 0.25});
+
+    expect(click).not.toHaveBeenCalled();
 });

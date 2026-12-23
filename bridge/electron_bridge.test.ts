@@ -75,6 +75,26 @@ test("the app mutes the sounds of new messages", () => {
     expect(mute_notification_sounds).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+test("the web app hears what the user does with a notification", () => {
+    const {new_notification} = create_electron_bridge();
+    const [on_message] = connect_page.mock.lastCall!;
+    const dispatch = vi.fn(() => true);
+    new_notification("Clicked", {}, dispatch);
+    const [clicked_number] = vi.mocked(commands.show_notification).mock.lastCall!;
+    new_notification("Closed", {}, dispatch);
+    const [closed_number] = vi.mocked(commands.show_notification).mock.lastCall!;
+
+    on_message({type: "notification_clicked", number: clicked_number});
+    expect(dispatch.mock.calls).toEqual([
+        ["click", {}],
+        ["close", {}],
+    ]);
+
+    dispatch.mockClear();
+    on_message({type: "notification_closed", number: closed_number});
+    expect(dispatch.mock.calls).toEqual([["close", {}]]);
+});
+
 test("the page gets the files that the user drops on it", () => {
     create_electron_bridge();
     const [on_message] = connect_page.mock.lastCall!;

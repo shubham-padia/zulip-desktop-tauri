@@ -3,6 +3,7 @@
 import {type TemplateResult, html, nothing} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 import {live} from "lit-html/directives/live.js";
+import assert from "minimalistic-assert";
 
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
@@ -248,9 +249,7 @@ function external_link(url: string, content: unknown): TemplateResult {
 }
 
 function on_input({currentTarget: input}: Event): void {
-    if (!(input instanceof HTMLInputElement)) {
-        return;
-    }
+    assert(input instanceof HTMLInputElement);
     address = input.value;
     set_status({type: "typing"});
     if (address.trim() !== "") {

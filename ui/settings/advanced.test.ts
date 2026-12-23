@@ -114,3 +114,17 @@ test("the user can reset the app", () => {
 
     expect(commands.reset_app).toHaveBeenCalledOnce();
 });
+
+test("the user learns that something went wrong with the logs", async () => {
+    vi.spyOn(console, "error").mockReturnValue();
+    open_settings();
+    vi.mocked(commands.save_logs).mockRejectedValueOnce("failed");
+    button("Save logs").click();
+
+    await vi.waitFor(() => {
+        expect(text("main [role=status]")).toBe(
+            "Couldn't save the logs. Check that your disk isn't full.",
+        );
+    });
+    expect(is_turned_off("Save logs")).toBe(false);
+});
