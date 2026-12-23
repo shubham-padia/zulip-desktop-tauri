@@ -141,6 +141,7 @@ async fn connect() -> zbus::Result<Connection> {
 }
 
 /// What can happen to a notification.
+#[cfg_attr(test, derive(Debug, Eq, PartialEq))]
 enum Event {
     /// This comes before `Clicked`, from desktops that have it.
     Token(String),
@@ -215,6 +216,22 @@ mod tests {
             .await
             .unwrap();
         assert!(!connection.is_closed());
+    }
+
+    #[test]
+    fn only_a_click_on_this_notification_counts() {
+        let parse = |member: &str, body: (u32, &str)| {
+            let message = zbus::Message::signal("/", "org.freedesktop.Notifications", member)
+                .and_then(|signal| signal.build(&body))
+                .unwrap();
+            Event::parse(&message, 1)
+        };
+        assert_eq!(parse("ActionInvoked", (1, CLICK)), Some(Event::Clicked));
+        assert_eq!(parse("ActionInvoked", (2, CLICK)), None);
+        assert_eq!(parse("ActionInvoked", (1, "other")), None);
+        let token = Event::Token("token".to_owned());
+        assert_eq!(parse("ActivationToken", (1, "token")), Some(token));
+        assert_eq!(parse("ActivationToken", (2, "token")), None);
     }
 
     #[test]

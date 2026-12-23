@@ -16,7 +16,10 @@ use std::{
     collections::HashMap,
     io::{BufRead, BufReader},
     process::Stdio,
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
@@ -35,7 +38,8 @@ use crate::{
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 const TOKEN: &str = "token-of-the-click";
-const NOTIFICATION_ID: u32 = 1;
+/// The connection keeps 64 signals that the app hasn't read yet.
+const OTHER_SIGNALS: usize = 100;
 
 const PAGE: &str = r#"<!DOCTYPE html>
 <script>
@@ -44,7 +48,11 @@ const PAGE: &str = r#"<!DOCTYPE html>
 "#;
 
 /// A desktop whose user clicks each notification at once.
-struct Desktop;
+#[derive(Default)]
+struct Desktop {
+    /// Both accounts of the app have a page, and each shows a notification.
+    last_id: AtomicU32,
+}
 
 #[interface(name = "org.freedesktop.Notifications")]
 impl Desktop {
@@ -68,9 +76,14 @@ impl Desktop {
     ) -> zbus::fdo::Result<u32> {
         // The desktop finds the app with the name of its desktop file.
         assert_eq!(*hints["desktop-entry"], Value::from("Zulip Tauri"));
-        Self::activation_token(&emitter, NOTIFICATION_ID, TOKEN).await?;
-        Self::action_invoked(&emitter, NOTIFICATION_ID, "default").await?;
-        Ok(NOTIFICATION_ID)
+        let id = self.last_id.fetch_add(1, Ordering::Relaxed) + 1;
+        Self::activation_token(&emitter, id, TOKEN).await?;
+        Self::action_invoked(&emitter, id, "default").await?;
+        // The app has to read the click before it gets the answer.
+        for _ in 0..OTHER_SIGNALS {
+            Self::action_invoked(&emitter, u32::MAX, "default").await?;
+        }
+        Ok(id)
     }
 
     #[zbus(signal)]
@@ -92,7 +105,7 @@ impl Desktop {
 #[ignore = "it opens the app, so it needs a display"]
 fn the_window_comes_to_the_front() {
     let bus = SessionBus::start().unwrap();
-    let _desktop = bus.show_notifications(Desktop).unwrap();
+    let _desktop = bus.show_notifications(Desktop::default()).unwrap();
     let (listener, address) = app::listen().unwrap();
     app::serve(listener, |path| (path == "/").then(|| PAGE.to_owned()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
