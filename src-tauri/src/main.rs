@@ -12,7 +12,6 @@ mod clipboard;
 mod commands;
 mod confirm;
 mod connections;
-#[cfg(not(windows))]
 mod crashes;
 mod custom_css;
 mod dialogs;
@@ -238,7 +237,6 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(Reopened::default());
     app.manage(SavedDrafts::default());
     app.manage(Connections::default());
-    #[cfg(not(windows))]
     app.manage(crashes::Crashes::default());
     app.manage(RecentLinks::default());
     app.manage(shell::ShownColors::default());

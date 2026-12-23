@@ -85,6 +85,8 @@ pub struct PageState {
     /// Whether the web view could not load the page. It then still shows what it
     /// had before.
     has_load_failed: bool,
+    /// Whether the web view has begun to show the page that it last had to load.
+    has_started: bool,
     failure: Option<Failure>,
     is_unresponsive: bool,
     /// Whether the server has told the page who is logged in, since the page
@@ -172,6 +174,7 @@ impl PageState {
         let was_usable = self.is_usable();
         self.is_loading = true;
         self.has_load_failed = false;
+        self.has_started = true;
         self.has_user = false;
         // The new page reports this if it is the web app.
         self.can_go_back = false;
@@ -191,6 +194,17 @@ impl PageState {
             // Another user can log in.
             PageContent::Login => self.unread_count = 0,
         }
+    }
+
+    /// Whether the user waits for a page, and nothing is known to be wrong.
+    #[must_use]
+    pub const fn is_unfinished(&self) -> bool {
+        self.failure.is_none() && self.content.is_none()
+    }
+
+    #[must_use]
+    pub const fn has_started(&self) -> bool {
+        self.has_started
     }
 
     /// The web view could not load the page. Returns whether nothing else is wrong
@@ -248,6 +262,7 @@ impl PageState {
     pub fn crashed(&mut self) {
         self.content = None;
         self.has_user = false;
+        self.has_started = false;
         self.waiting_login_link = None;
         self.is_unresponsive = false;
         self.is_loading = true;
@@ -268,6 +283,7 @@ impl PageState {
         if has_failed {
             self.failure = None;
             self.content = None;
+            self.has_started = false;
         }
         has_failed
     }
@@ -377,6 +393,29 @@ mod tests {
 
         assert_eq!(page.connection(), Connection::Connected);
         assert!(!page.server_answered());
+    }
+
+    #[test]
+    fn a_page_is_unfinished_until_it_has_loaded() {
+        let mut page = PageState::default();
+        page.server_answered();
+        assert!(page.is_unfinished() && !page.has_started());
+        page.loading_started();
+        assert!(page.is_unfinished() && page.has_started());
+        page.page_loaded(PageContent::WebApp);
+        assert!(!page.is_unfinished());
+
+        // The user could be writing in this one.
+        page.loading_started();
+        assert!(!page.is_unfinished());
+
+        page.crashed();
+        assert!(page.is_unfinished() && !page.has_started());
+
+        page.attempt_failed(ConnectionProblem::Unreachable, 0);
+        assert!(!page.is_unfinished());
+        page.server_answered();
+        assert!(page.is_unfinished() && !page.has_started());
     }
 
     #[test]

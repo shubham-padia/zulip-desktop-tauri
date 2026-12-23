@@ -18,6 +18,8 @@ use zulip_desktop_core::{
     Redirects, ServerClient, ServerUrl,
 };
 
+#[cfg(target_os = "macos")]
+use crate::crashes;
 use crate::{
     app_state::{self, AppState, lock},
     pages,
@@ -26,6 +28,11 @@ use crate::{
 const WAKE_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 /// A timer can also be late because the computer is busy.
 const SHORTEST_SLEEP: Duration = Duration::from_secs(30);
+
+/// macOS doesn't say that a page could not load. A server that answers needs far
+/// less than this to go on with its page.
+#[cfg(target_os = "macos")]
+const LONGEST_PAUSE: Duration = Duration::from_mins(1);
 
 /// The attempts that are under way or planned.
 #[derive(Default)]
@@ -137,6 +144,8 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
             if let Some(url) = canonical_url {
                 follow(&app, organization_id, &url).await;
             }
+            #[cfg(target_os = "macos")]
+            watch_load(&app, organization_id).await;
             return;
         };
 
@@ -145,6 +154,29 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
             return;
         }
         wait(&app, organization_id, problem, backoff.next_delay()).await;
+    }
+}
+
+/// Finds out whether the page could not load, although the server answered. The
+/// user would wait for it without an end.
+#[cfg(target_os = "macos")]
+async fn watch_load(app: &AppHandle, organization_id: OrganizationId) {
+    let mut last_progress = None;
+    loop {
+        time::sleep(LONGEST_PAUSE).await;
+        let page = app
+            .state::<AppState>()
+            .read(|state| state.page(organization_id));
+        if !page.is_unfinished() {
+            return;
+        }
+        // A large page can take longer on a slow network.
+        let progress = pages::load_progress(app, organization_id).await;
+        if !page.has_started() || progress.is_some() && progress == last_progress {
+            crashes::recover_load(app, organization_id);
+            return;
+        }
+        last_progress = progress;
     }
 }
 

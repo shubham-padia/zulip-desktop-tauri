@@ -9,7 +9,9 @@ use std::{
 use tauri::{AppHandle, Manager};
 use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageState};
 
-use crate::{app_state::lock, connections, pages};
+#[cfg(not(windows))]
+use crate::pages;
+use crate::{app_state::lock, connections};
 
 /// A page that fails later than this worked, so the next failure is a new
 /// problem.
@@ -50,6 +52,7 @@ impl Crashes {
     }
 }
 
+#[cfg(not(windows))]
 pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
     log::error!("The page of an organization crashed");
     connections::update_page(app, organization_id, PageState::crashed);
@@ -71,8 +74,8 @@ pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
 
 /// Asks the server what is wrong, and loads the page again once it answers. If
 /// only the page fails, this waits longer each time.
-#[cfg(target_os = "linux")]
 pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId) {
+    log::warn!("The page of organization {organization_id} could not load");
     // Otherwise the app already asks the server until it answers.
     if connections::update_page(app, organization_id, PageState::load_failed) != Some(true) {
         return;
