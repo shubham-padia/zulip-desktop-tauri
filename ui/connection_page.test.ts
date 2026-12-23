@@ -96,6 +96,22 @@ test.each<[ConnectionProblem, string]>([
     expect(text(".page-header b[dir=auto]")).toBe("a");
 });
 
+test("the page doesn't suggest a proxy to a user who has one", () => {
+    show_problem("unreachable");
+    expect(text(".card")).toContain("your network may need a proxy");
+
+    const snapshot = example_snapshot({
+        ...a,
+        connection: {type: "failed", problem: "unreachable", next_attempt: null},
+    });
+    const {settings, locked} = snapshot.settings;
+    shell.show({
+        ...snapshot,
+        settings: {settings: {...settings, proxy_mode: "manual"}, locked},
+    });
+    expect(text(".card")).toContain("your proxy settings may be wrong");
+});
+
 test("the page says what is wrong with a certificate, if the app knows", () => {
     show_problem({invalid_certificate: "expired"});
     expect(text(".card")).toContain("The certificate has expired.");

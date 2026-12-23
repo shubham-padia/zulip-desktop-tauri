@@ -249,6 +249,7 @@
     "The page of {name} stopped working.": "The page of {name} stopped working.",
     "The server answered, but Zulip isn't working there right now.": "The server answered, but Zulip isn't working there right now.",
     "The server may be down for a short time, it may have moved, or your network may need a proxy.": "The server may be down for a short time, it may have moved, or your network may need a proxy.",
+    "The server may be down for a short time, it may have moved, or your proxy settings may be wrong.": "The server may be down for a short time, it may have moved, or your proxy settings may be wrong.",
     "Theme": "Theme",
     "These rules have no proxy server for http addresses. Zulip connects to those without a proxy.": "These rules have no proxy server for http addresses. Zulip connects to those without a proxy.",
     "These rules have no proxy server for https addresses. Zulip can't connect to those.": "These rules have no proxy server for https addresses. Zulip can't connect to those.",
