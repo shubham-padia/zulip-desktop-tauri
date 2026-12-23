@@ -7,10 +7,7 @@
 //! The right place for this is wry, which could show the dialogs of its
 //! `WKUIDelegate`. Once it does, remove this and the scheme.
 
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{sync::Mutex, time::Instant};
 
 use serde::Deserialize;
 use tauri::{
@@ -21,7 +18,7 @@ use tauri::{
     },
 };
 use tauri_plugin_dialog::MessageDialogButtons;
-use zulip_desktop_core::{OrganizationId, isolate};
+use zulip_desktop_core::{OrganizationId, RateLimit, isolate};
 
 use crate::{
     app_state::{AppState, lock},
@@ -35,7 +32,7 @@ pub(crate) const SCHEME: &str = "zulip-dialog";
 /// A dialog covers every organization. Nobody needs this many in this time, but
 /// a page could open another one each time that the user closes it.
 const MAXIMUM_DIALOGS: usize = 5;
-const LIMIT_INTERVAL: Duration = Duration::from_secs(60);
+const LIMIT_SECONDS: u64 = 60;
 /// With more, the buttons would not fit on a screen.
 const LONGEST_TEXT: usize = 1000;
 const MAXIMUM_LINES: usize = 20;
@@ -47,25 +44,17 @@ pub(crate) struct PageDialogs(Mutex<DialogHistory>);
 #[derive(Default)]
 struct DialogHistory {
     is_open: bool,
-    recent: Vec<(OrganizationId, Instant)>,
+    limit: RateLimit<MAXIMUM_DIALOGS, LIMIT_SECONDS>,
 }
 
 impl DialogHistory {
     /// Returns whether a page may open a dialog now. There is only one at a time,
     /// because a page doesn't have to wait for an answer before it asks again.
     fn open(&mut self, organization_id: OrganizationId, now: Instant) -> bool {
-        self.recent
-            .retain(|(_, time)| now.duration_since(*time) < LIMIT_INTERVAL);
-        let count = self
-            .recent
-            .iter()
-            .filter(|(id, _)| *id == organization_id)
-            .count();
-        if self.is_open || count >= MAXIMUM_DIALOGS {
+        if self.is_open || !self.limit.allows(organization_id, now) {
             return false;
         }
         self.is_open = true;
-        self.recent.push((organization_id, now));
         true
     }
 }
@@ -188,22 +177,6 @@ fn response(is_agreed: bool) -> Response<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_page_can_not_open_dialogs_without_an_end() {
-        let mut dialogs = DialogHistory::default();
-        let [id, other_id] = [OrganizationId::generate(), OrganizationId::generate()];
-        let start = Instant::now();
-
-        for _ in 0..MAXIMUM_DIALOGS {
-            assert!(dialogs.open(id, start));
-            dialogs.is_open = false;
-        }
-        assert!(!dialogs.open(id, start));
-        assert!(dialogs.open(other_id, start));
-        dialogs.is_open = false;
-        assert!(dialogs.open(id, start + LIMIT_INTERVAL));
-    }
 
     #[test]
     fn only_one_dialog_is_open_at_a_time() {

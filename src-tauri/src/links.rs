@@ -11,7 +11,8 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, Url, async_runtime};
 use tokio::time;
 use zulip_desktop_core::{
-    LinkAction, OrganizationId, PageContent, StateError, address_in, is_for_another_page, link_page,
+    LinkAction, OrganizationId, PageContent, RateLimit, StateError, address_in,
+    is_for_another_page, link_page,
 };
 
 use crate::{
@@ -21,13 +22,13 @@ use crate::{
 
 /// Nobody clicks this many links in this time, but a script can.
 const MAXIMUM_LINKS: usize = 5;
-const LIMIT_INTERVAL: Duration = Duration::from_secs(10);
+const LIMIT_SECONDS: u64 = 10;
 /// How long a browser can take to start and read a page.
 const BROWSER_START_TIME: Duration = Duration::from_secs(60);
 
 /// When pages opened the last links.
 #[derive(Default)]
-pub(crate) struct RecentLinks(Mutex<Vec<(OrganizationId, Instant)>>);
+pub(crate) struct RecentLinks(Mutex<RateLimit<MAXIMUM_LINKS, LIMIT_SECONDS>>);
 
 /// What to do when a page asks for a link.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,24 +59,19 @@ impl RecentLinks {
         situation: Situation,
     ) -> Answer {
         let mut links = lock(&self.0);
-        links.retain(|(_, time)| now.duration_since(*time) < LIMIT_INTERVAL);
-        let count = links
-            .iter()
-            .filter(|(id, _)| *id == organization_id)
-            .count();
         if !situation.is_in_use {
             // The browser that just opened for this login can have the focus.
-            return if situation.is_login && count == 0 {
+            return if situation.is_login && links.count(organization_id, now) == 0 {
                 Answer::Keep
             } else {
                 Answer::Ignore
             };
         }
-        if count >= MAXIMUM_LINKS {
-            return Answer::Ignore;
+        if links.allows(organization_id, now) {
+            Answer::Follow
+        } else {
+            Answer::Ignore
         }
-        links.push((organization_id, now));
-        Answer::Follow
     }
 }
 
@@ -272,21 +268,6 @@ mod tests {
                 .map(|answer| answer == Answer::Follow),
             [true, true, true, true, true, false, false]
         );
-    }
-
-    #[test]
-    fn the_limit_ends_after_a_moment_and_is_for_one_organization() {
-        let recent_links = RecentLinks::default();
-        let [id, other_id] = [OrganizationId::generate(), OrganizationId::generate()];
-        let start = Instant::now();
-        for _ in 0..MAXIMUM_LINKS {
-            recent_links.answer(start, id, IN_USE);
-        }
-
-        assert_eq!(recent_links.answer(start, id, IN_USE), Answer::Ignore);
-        assert_eq!(recent_links.answer(start, other_id, IN_USE), Answer::Follow);
-        let later = start + LIMIT_INTERVAL;
-        assert_eq!(recent_links.answer(later, id, IN_USE), Answer::Follow);
     }
 
     #[test]
