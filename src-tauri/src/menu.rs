@@ -673,6 +673,7 @@ pub(crate) fn follow_shortcut(
     }
     let result = match shortcut {
         PageShortcut::Back => run(app, Command::Back),
+        PageShortcut::FocusRail => shell::focus_rail(app).map_err(Into::into),
         PageShortcut::Forward => run(app, Command::Forward),
         PageShortcut::Print => print::print(app).map_err(Into::into),
         PageShortcut::ReloadAll => run(app, Command::ReloadAll),

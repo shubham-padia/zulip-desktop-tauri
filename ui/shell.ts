@@ -55,6 +55,11 @@ export async function initialize(): Promise<void> {
     });
     window.addEventListener("offline", draw);
     document.addEventListener("keydown", on_keydown);
+    window.addEventListener("blur", leave_controls);
+    // The user pressed F6 in the page of an organization.
+    window.addEventListener("focus-rail", () => {
+        focus_area(rail_or_notice());
+    });
     document.addEventListener("contextmenu", on_contextmenu);
     await load_translation();
     await commands.subscribe((new_snapshot) => {
@@ -269,6 +274,17 @@ function on_keydown(event: KeyboardEvent): void {
     // for the app. WebKit says that only with this code.
     // eslint-disable-next-line @typescript-eslint/no-deprecated, unicorn/prefer-keyboard-event-key
     const is_composing = event.isComposing || event.keyCode === 229;
+    if (
+        event.key === "F6" &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+    ) {
+        event.preventDefault();
+        switch_area();
+        return;
+    }
     if (event.key !== "Escape" || is_composing) {
         return;
     }
@@ -277,6 +293,40 @@ function on_keydown(event: KeyboardEvent): void {
     } else if (shown_view === "add_organization") {
         close_add_organization_page();
     }
+}
+
+// The page of an organization takes the keyboard. Without this, the outline would
+// stay around a control here, although the keys go to the page.
+function leave_controls(): void {
+    if (web_area !== null && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+    }
+}
+
+// Moves the keyboard between the rail and what is beside it.
+function switch_area(): void {
+    const area = rail_or_notice();
+    if (!area?.contains(document.activeElement)) {
+        focus_area(area);
+        return;
+    }
+    const main = pane.querySelector<HTMLElement>("main");
+    if (main === null) {
+        run(commands.focus_page());
+    } else {
+        main.focus();
+    }
+}
+
+// Without the rail, a notice can still have something to do.
+function rail_or_notice(): Element | null {
+    return document.querySelector(".rail:not([hidden])") ?? pane.querySelector(".notice");
+}
+
+function focus_area(area: Element | null): void {
+    const button =
+        area?.querySelector<HTMLElement>('[aria-current="page"]') ?? area?.querySelector("button");
+    button?.focus({focusVisible: true});
 }
 
 // The menu of the web view has items that make no sense here, such as Reload.

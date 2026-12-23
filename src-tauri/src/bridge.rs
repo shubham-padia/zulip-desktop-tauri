@@ -134,6 +134,7 @@ pub(crate) enum WebAppEvent {
 #[ts(export)]
 pub(crate) enum PageShortcut {
     Back,
+    FocusRail,
     Forward,
     Print,
     ReloadAll,

@@ -82,6 +82,42 @@ test("settings that the menu opens have the focus", () => {
     expect(document.activeElement).toBe(settings_button);
 });
 
+test("F6 moves the keyboard between the rail and the page", () => {
+    // Rust sends this if the page of an organization had the keyboard.
+    window.dispatchEvent(new Event("focus-rail"));
+    expect(document.activeElement).toBe(button("a"));
+    press("F6");
+    expect(commands.focus_page).toHaveBeenCalledOnce();
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    press("F6");
+    expect(document.activeElement).toBe(document.querySelector("main"));
+    press("F6");
+    expect(document.activeElement).toBe(button("Settings"));
+});
+
+test("a control loses the focus when the page takes the keyboard", () => {
+    button("a").focus();
+    window.dispatchEvent(new Event("blur"));
+    expect(document.activeElement).toBe(document.body);
+
+    // Another app has the keyboard only for a while.
+    shell.show({...example_snapshot(a), view: "settings"});
+    button("Settings").focus();
+    window.dispatchEvent(new Event("blur"));
+    expect(document.activeElement).toBe(button("Settings"));
+});
+
+test("without the rail, F6 moves the keyboard to a notice", () => {
+    const snapshot = {...example_snapshot(a), save_error: "failed" as const};
+    snapshot.settings.settings.show_sidebar = false;
+    shell.show(snapshot);
+
+    press("F6");
+
+    expect(document.activeElement).toBe(button("Try again"));
+});
+
 test("Escape does nothing where there is nothing to leave", () => {
     press("Escape");
     shell.show(example_snapshot());
