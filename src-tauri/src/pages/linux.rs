@@ -1,13 +1,16 @@
 //! What `WebKitGTK` leaves to the app in the page of an organization.
 
+use std::path::Path;
+
 use tauri::{AppHandle, Manager, Url, Webview};
 use webkit2gtk::{
-    LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt, gio::TlsCertificateFlags,
+    DownloadExt, LoadEvent, NetworkError, PolicyError, SettingsExt, URIResponse, URIResponseExt,
+    WebContextExt, WebViewExt, gio::TlsCertificateFlags,
 };
 use zulip_desktop_core::{CertificateProblem, OrganizationId, PageContent};
 
 use super::{self as pages, ArrivedPages};
-use crate::{app_state, crashes, drops, pasted_picture, print, spelling};
+use crate::{app_state, crashes, downloads, drops, pasted_picture, print, spelling};
 
 pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let_logins_open_browser(webview)?;
@@ -16,6 +19,7 @@ pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tau
     watch_for_hang(webview, organization_id)?;
     watch_for_failed_load(webview, organization_id)?;
     watch_for_bad_certificate(webview, organization_id)?;
+    watch_for_downloads(webview)?;
     drops::watch(webview, organization_id)?;
     pasted_picture::watch_context_menu(webview, organization_id)?;
     print::watch(webview, organization_id)?;
@@ -110,6 +114,37 @@ fn watch_for_bad_certificate(
                 true
             });
     })
+}
+
+/// If a server hangs up too early, WebKitGTK reports that the download is
+/// complete.
+fn watch_for_downloads(webview: &Webview) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        let Some(context) = webview.inner().web_context() else {
+            return;
+        };
+        context.connect_download_started(move |_, download| {
+            let app = app.clone();
+            download.connect_created_destination(move |download, _| {
+                let size = download.response().as_ref().and_then(file_size);
+                if let (Some(file), Some(size)) = (download.destination(), size) {
+                    downloads::expect_size(&app, Path::new(&file), size);
+                }
+            });
+        });
+    })
+}
+
+/// How long the file in a response is, if the server said so. If the server
+/// compressed the file, it only said how long that is.
+fn file_size(response: &URIResponse) -> Option<u64> {
+    let is_compressed = response
+        .http_headers()
+        .is_some_and(|headers| headers.one("Content-Encoding").is_some());
+    // This is also 0 if the server didn't say it.
+    let size = response.content_length();
+    (size > 0 && !is_compressed).then_some(size)
 }
 
 /// Reads the address of another site to log in.

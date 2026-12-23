@@ -1,5 +1,5 @@
-//! Checks that a file from the page that the user sees goes to the folder for
-//! downloads, and that a hidden page can't save one.
+//! Checks that a complete file from the page that the user sees goes to the
+//! folder for downloads, and nothing else does.
 //!
 //! The web view and the app save a file together, so this starts the real app,
 //! without taking the focus. The shell says which page the user sees, so it has to be
@@ -25,7 +25,7 @@ use std::{
 use serde_json::json;
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::{App, Data};
+use crate::app::{App, Data, Page};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 const PAGE: &str = r#"<!DOCTYPE html>
@@ -48,6 +48,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 /// Each file has its own address as its text. The page that downloads it is a part
 /// of that.
 const HIDDEN_FILE: &str = "/user_uploads/hidden/other.html";
+const CUT_FILE: &str = "/user_uploads/visible/cut.html";
 const VISIBLE_FILE: &str = "/user_uploads/visible/report.html";
 
 struct Server {
@@ -68,19 +69,26 @@ impl Server {
         app::serve(listener, move |path| {
             // The test stops listening when it has its result.
             let _ = sender.send(path.to_owned());
-            match path {
-                "/" => Some(PAGE.to_owned()),
-                "/api/v1/server_settings" => Some(settings.clone()),
-                HIDDEN_FILE | VISIBLE_FILE => Some(path.to_owned()),
+            let text = match path {
+                "/" => PAGE.to_owned(),
+                "/api/v1/server_settings" => settings.clone(),
+                HIDDEN_FILE | CUT_FILE | VISIBLE_FILE => path.to_owned(),
                 _ => {
                     let state = path.strip_prefix("/wanted/")?;
                     let file = next_file
                         .lock()
                         .ok()?
                         .take_if(|file: &mut &str| file.contains(state));
-                    Some(file.unwrap_or_default().to_owned())
+                    file.unwrap_or_default().to_owned()
                 }
+            };
+            let mut page = Page::from(text);
+            match path {
+                CUT_FILE => page.length = 1000,
+                VISIBLE_FILE => page = compress(&page.body)?,
+                _ => {}
             }
+            Some(page)
         });
         Ok(Self {
             address,
@@ -102,6 +110,27 @@ impl Server {
     }
 }
 
+/// Compresses a file, which makes a small one longer. A web view gives the app
+/// the file as it was, so that is shorter than the server said.
+///
+/// This is a block of RFC 1951 that isn't really compressed.
+fn compress(file: &[u8]) -> Option<Page> {
+    const LAST_STORED_BLOCK: u8 = 1;
+    let length = u16::try_from(file.len()).ok()?;
+    let body = [
+        &[LAST_STORED_BLOCK][..],
+        &length.to_le_bytes(),
+        &(!length).to_le_bytes(),
+        file,
+    ]
+    .concat();
+    Some(Page {
+        length: body.len(),
+        body,
+        encoding: Some("deflate"),
+    })
+}
+
 /// The names and the texts of the files in a folder. An empty one is there only
 /// for a moment: the app checks if it can write, or keeps a name for a file.
 fn read_files(folder: &Path) -> io::Result<BTreeMap<String, String>> {
@@ -118,7 +147,7 @@ fn read_files(folder: &Path) -> io::Result<BTreeMap<String, String>> {
 
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
-fn only_the_page_on_the_screen_saves_files() {
+fn only_complete_files_of_the_page_on_the_screen_are_saved() {
     let folder = tempfile::tempdir().unwrap();
     let server = Server::start().unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&server.address).unwrap()).unwrap();
@@ -131,6 +160,11 @@ fn only_the_page_on_the_screen_saves_files() {
     server.wait_for("/wanted/visible").unwrap();
 
     server.download(HIDDEN_FILE).unwrap();
+    // Without a click, WebView2 lets a page download only one file. It notices by
+    // itself when one is cut off.
+    if !cfg!(windows) {
+        server.download(CUT_FILE).unwrap();
+    }
     server.download(VISIBLE_FILE).unwrap();
 
     let start = Instant::now();

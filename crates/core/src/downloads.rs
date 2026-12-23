@@ -1,5 +1,5 @@
 use std::{
-    fs::File,
+    fs::{self, File},
     io,
     path::{Path, PathBuf},
 };
@@ -47,6 +47,8 @@ struct Download {
     /// Where the web view writes. No other download uses this path.
     file: PathBuf,
     destination: Destination,
+    /// How long the complete file is, if the web view doesn't check that.
+    size: Option<u64>,
     /// `None` while the web view still writes to the file.
     is_success: Option<bool>,
 }
@@ -54,6 +56,15 @@ struct Download {
 impl Download {
     const fn is_running(&self) -> bool {
         self.is_success.is_none()
+    }
+
+    fn end(&mut self, is_success: bool) {
+        self.is_success = Some(is_success && !self.is_cut_off());
+    }
+
+    fn is_cut_off(&self) -> bool {
+        self.size
+            .is_some_and(|size| fs::metadata(&self.file).is_ok_and(|file| file.len() < size))
     }
 }
 
@@ -109,8 +120,19 @@ impl Downloads {
             source,
             file,
             destination,
+            size: None,
             is_success: None,
         });
+    }
+
+    /// Records how long `file` has to be. A shorter one counts as failed, even if
+    /// the web view reports a success.
+    pub fn expect_size(&mut self, file: &Path, size: u64) {
+        for download in &mut self.unfinished {
+            if download.file == file {
+                download.size = Some(size);
+            }
+        }
     }
 
     /// Records that the app didn't let the web view start a download.
@@ -160,7 +182,7 @@ impl Downloads {
             .iter_mut()
             .find(|download| download.is_running() && Some(download.file.as_path()) == file);
         if let Some(download) = known {
-            download.is_success = Some(is_success);
+            download.end(is_success);
         } else if let Some(index) = self.refused.iter().position(|refused| refused == source)
             && !is_success
         {
@@ -187,7 +209,7 @@ impl Downloads {
                 .extract_if(.., |end| is_from_source(end))
                 .all(|(_, is_success)| is_success);
             for download in running {
-                download.is_success = Some(are_successes);
+                download.end(are_successes);
             }
         }
         self.take_ready()
@@ -407,7 +429,7 @@ const fn character_length(character: char) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, thread};
+    use std::thread;
 
     use tempfile::TempDir;
 
@@ -562,6 +584,62 @@ mod tests {
             downloads.end(&source, None, true),
             [failed(FILE, FILE), failed(OTHER_FILE, OTHER_FILE)]
         );
+    }
+
+    #[test]
+    fn a_file_that_is_too_short_counts_as_failed() {
+        let folder = TempDir::new().unwrap();
+        let file = folder.path().join("1");
+        fs::write(&file, "half").unwrap();
+        let end = |size: Option<u64>| {
+            let source = source();
+            let mut downloads = Downloads::default();
+            let destination = Destination::Path(FILE.into());
+            downloads.start(source.clone(), file.clone(), destination);
+            if let Some(size) = size {
+                downloads.expect_size(&file, size);
+            }
+            downloads.end(&source, Some(&file), true)
+        };
+        let saved = || EndedDownload::Save {
+            file: file.clone(),
+            destination: FILE.into(),
+        };
+
+        assert_eq!(
+            end(Some(8)),
+            [EndedDownload::Failed {
+                file: file.clone(),
+                destination: FILE.into(),
+            }]
+        );
+        assert_eq!(end(Some(4)), [saved()]);
+        assert_eq!(end(None), [saved()]);
+    }
+
+    #[test]
+    fn a_size_counts_only_for_its_own_file() {
+        let folder = TempDir::new().unwrap();
+        let [file, longer_file] = ["1", "2"].map(|name| folder.path().join(name));
+        fs::write(&file, "half").unwrap();
+        fs::write(&longer_file, "complete").unwrap();
+        let source = source();
+        let mut downloads = Downloads::default();
+        for (file, size) in [(&file, 4), (&longer_file, 8)] {
+            let destination = Destination::Path(FILE.into());
+            downloads.start(source.clone(), file.clone(), destination);
+            downloads.expect_size(file, size);
+        }
+
+        for file in [file, longer_file] {
+            assert_eq!(
+                downloads.end(&source, Some(&file), true),
+                [EndedDownload::Save {
+                    file: file.clone(),
+                    destination: FILE.into(),
+                }]
+            );
+        }
     }
 
     #[test]
