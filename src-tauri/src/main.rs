@@ -285,6 +285,8 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     keep_awake::start(app.handle());
     #[cfg(unix)]
     restart::watch_for_termination(app.handle());
+    #[cfg(windows)]
+    restart::watch_for_end_of_session(app.handle());
     updates::start(app.handle());
     Ok(())
 }

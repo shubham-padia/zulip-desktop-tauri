@@ -100,4 +100,5 @@ have their own file. See [managed installations](managed-installations.md).
 - `pnpm test run` tests the shell and the bridge in Node.js, with jsdom as the
   page.
 - `cargo test --test isolation -- --ignored` opens the app hidden, with servers
-  of its own, and checks that accounts don't share logins.
+  of its own, and checks that accounts don't share logins. On Windows,
+  `end_of_session` does the same for drafts when the user logs out.
