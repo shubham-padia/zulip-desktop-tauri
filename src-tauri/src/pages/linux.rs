@@ -2,8 +2,7 @@
 
 use tauri::{AppHandle, Manager, Url, Webview};
 use webkit2gtk::{
-    LoadEvent, NetworkError, PolicyError, SettingsExt, URIResponseExt, WebResourceExt, WebViewExt,
-    gio::TlsCertificateFlags,
+    LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt, gio::TlsCertificateFlags,
 };
 use zulip_desktop_core::{CertificateProblem, LoginSiteProblem, OrganizationId, PageContent};
 
@@ -17,7 +16,6 @@ pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tau
     watch_for_hang(webview, organization_id)?;
     watch_for_failed_load(webview, organization_id)?;
     watch_for_bad_certificate(webview, organization_id)?;
-    watch_for_login_site_error(webview, organization_id)?;
     drops::watch(webview, organization_id)?;
     pasted_picture::watch_context_menu(webview, organization_id)?;
     print::watch(webview, organization_id)?;
@@ -111,30 +109,6 @@ fn watch_for_bad_certificate(
                 crashes::login_site_failed(&app, organization_id, problem);
                 true
             });
-    })
-}
-
-fn watch_for_login_site_error(
-    webview: &Webview,
-    organization_id: OrganizationId,
-) -> tauri::Result<()> {
-    let app = webview.app_handle().clone();
-    webview.with_webview(move |webview| {
-        webview.inner().connect_load_changed(move |webview, event| {
-            if event != LoadEvent::Committed {
-                return;
-            }
-            let status = webview
-                .main_resource()
-                .and_then(|page| page.response())
-                .map(|response| response.status_code());
-            if status.is_some_and(|status| status >= 500)
-                && let Some(url) = webview.uri()
-                && is_login_site(&app, organization_id, &url)
-            {
-                crashes::login_site_failed(&app, organization_id, LoginSiteProblem::ServerError);
-            }
-        });
     })
 }
 

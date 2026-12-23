@@ -10,7 +10,6 @@
     "{name} can't be disconnected.": "{name} can't be disconnected.",
     "{name} settings": "{name} settings",
     "{name} uses another website to log in, and that website doesn't answer. It may be down for a short time, or it may only work in your organization's network.": "{name} uses another website to log in, and that website doesn't answer. It may be down for a short time, or it may only work in your organization's network.",
-    "{name} uses another website to log in, and that website isn't working right now.": "{name} uses another website to log in, and that website isn't working right now.",
     "{name} uses another website to log in. The certificate of that website isn't valid, so Zulip didn't open it. Ask your organization's administrator to fix this.": "{name} uses another website to log in. The certificate of that website isn't valid, so Zulip didn't open it. Ask your organization's administrator to fix this.",
     "{name} will load when you're back online.": "{name} will load when you're back online.",
     "{name}, {problem}": "{name}, {problem}",

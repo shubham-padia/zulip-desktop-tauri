@@ -4,4 +4,4 @@ import type { CertificateProblem } from "./CertificateProblem.ts";
 /**
  * What is wrong with another site that an organization logs in through.
  */
-export type LoginSiteProblem = "unreachable" | "server_error" | { "invalid_certificate": CertificateProblem };
+export type LoginSiteProblem = "unreachable" | { "invalid_certificate": CertificateProblem };

@@ -153,10 +153,6 @@ test("the page explains the problem of another website that people log in on", (
     expect(button("Network settings")).not.toBeNull();
     expect(document.querySelector(".org")!.ariaLabel).toContain("can't connect");
 
-    show_problem({login_site: "server_error"}, null);
-    expect(text(".card")).toContain("that website isn't working right now");
-    expect(() => button("Network settings")).toThrow();
-
     show_problem({login_site: {invalid_certificate: "expired"}}, null);
     expect(text(".card")).toContain("Ask your organization's administrator");
     expect(text(".card .links")).toBe("The certificate has expired.");

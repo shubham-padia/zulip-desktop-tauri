@@ -32,8 +32,6 @@ use tauri::{
 use tokio::sync::mpsc;
 use tokio::time;
 use ts_rs::TS;
-#[cfg(windows)]
-use zulip_desktop_core::LoginSiteProblem;
 use zulip_desktop_core::{
     Connection, ConnectionProblem, Organization, OrganizationId, PageContent, PageState,
     ServerInfo, ServerUrl, State, StateError,
@@ -792,12 +790,7 @@ fn follow_load(
             let content = PageContent::at(organization_url, payload.url());
             app_state::update_page(app, organization_id, |page| page.page_loaded(content));
             #[cfg(windows)]
-            {
-                find_failed_load(webview, organization_id, payload.url());
-                if content == PageContent::LoginElsewhere {
-                    find_login_site_error(webview, organization_id);
-                }
-            }
+            find_failed_load(webview, organization_id, payload.url());
             custom_css::apply(webview);
             if let Err(error) = spelling::apply(webview) {
                 log::error!("Could not turn spelling on or off: {error}");
@@ -819,27 +812,6 @@ fn find_failed_load(webview: &Webview, organization_id: OrganizationId, url: &Ur
     });
     if let Err(error) = result {
         log::error!("Could not find out whether a page has loaded: {error}");
-    }
-}
-
-/// Finds out whether another site answered that it has a problem. Tauri doesn't
-/// give the app the status of an answer, and `WebKit` doesn't tell the page.
-#[cfg(windows)]
-fn find_login_site_error(webview: &Webview, organization_id: OrganizationId) {
-    const SCRIPT: &str = "performance.getEntriesByType('navigation')[0]?.responseStatus";
-    let app = webview.app_handle().clone();
-    let result = webview.eval_with_callback(SCRIPT, move |status| {
-        let has_error = status.parse::<u16>().is_ok_and(|status| status >= 500);
-        // The user can be back on the organization's own page by now.
-        let is_still_there = app
-            .state::<AppState>()
-            .read(|state| state.page(organization_id).is_at_login_site());
-        if has_error && is_still_there {
-            crashes::login_site_failed(&app, organization_id, LoginSiteProblem::ServerError);
-        }
-    });
-    if let Err(error) = result {
-        log::error!("Could not find out whether a login page has an error: {error}");
     }
 }
 

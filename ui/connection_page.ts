@@ -403,18 +403,6 @@ function explain_login_site(name: string, problem: LoginSiteProblem): Explanatio
                 ),
                 offers_network_settings: true,
             };
-        case "server_error":
-            return {
-                title,
-                text: $t(
-                    {
-                        defaultMessage:
-                            "{name} uses another website to log in, and that website isn't working right now.",
-                    },
-                    {name},
-                ),
-                offers_network_settings: false,
-            };
         default:
             return {
                 title,

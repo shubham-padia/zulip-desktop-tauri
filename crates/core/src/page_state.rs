@@ -62,7 +62,6 @@ pub enum ConnectionProblem {
 #[ts(export)]
 pub enum LoginSiteProblem {
     Unreachable,
-    ServerError,
     InvalidCertificate(CertificateProblem),
 }
 
@@ -277,13 +276,6 @@ impl PageState {
         self.is_loading = false;
         self.can_go_back = false;
         self.failure.is_none()
-    }
-
-    /// Whether the web view has loaded the page of another site to log in, and
-    /// still shows it.
-    #[must_use]
-    pub fn is_at_login_site(&self) -> bool {
-        !self.is_loading && self.content == Some(PageContent::LoginElsewhere)
     }
 
     /// The page of another site to log in can't be used. Returns whether this is
@@ -521,12 +513,7 @@ mod tests {
         let mut page = PageState::default();
         page.server_answered();
         page.page_loaded(PageContent::Login);
-        assert!(!page.is_at_login_site());
         page.loading_started();
-        page.page_loaded(PageContent::LoginElsewhere);
-        assert!(page.is_at_login_site());
-        page.loading_started();
-        assert!(!page.is_at_login_site());
 
         assert!(page.login_site_failed(LoginSiteProblem::Unreachable));
         let failed = Connection::Failed {
