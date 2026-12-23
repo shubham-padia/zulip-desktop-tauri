@@ -766,17 +766,24 @@ pub(crate) fn follow_shortcut(
 ///
 /// On a French or Czech keyboard, for example, a digit needs Shift. There, GTK
 /// only follows a shortcut such as Ctrl+1 if the user also presses Shift.
+///
+/// With a Russian or Arabic layout, GTK finds a shortcut by what the key types in
+/// the user's other layout. But these have a comma too, on another key, and then
+/// GTK only follows Ctrl+comma there.
 #[cfg(target_os = "linux")]
 pub(crate) fn listen_for_keys(app: &AppHandle, window: &Window) -> tauri::Result<()> {
     use gtk::{gdk::EventKey, glib::Propagation, prelude::WidgetExt};
 
     let app = app.clone();
     let command_for_event = move |app: &AppHandle, event: &EventKey| {
-        command_for_key(event.keyval(), event.state()).or_else(|| {
+        let digit_command = || {
             let digit = digit_with_shift(event)?;
             app.state::<AppState>()
                 .read(|state| command_for_digit(digit, &state.organizations().ids()))
-        })
+        };
+        command_for_key(event.keyval(), event.state())
+            .or_else(digit_command)
+            .or_else(|| is_control_comma(event).then_some(Command::ShowSettings))
     };
     window
         .gtk_window()?
@@ -810,6 +817,41 @@ fn digit_with_shift(event: &gtk::gdk::EventKey) -> Option<usize> {
         event.group().into(),
     )?;
     digit(Key::from(key))?.try_into().ok()
+}
+
+#[cfg(target_os = "linux")]
+fn is_control_comma(event: &gtk::gdk::EventKey) -> bool {
+    use gtk::gdk::{Keymap, ModifierType, keys::Key};
+
+    if pressed_modifiers(event.state()) != ModifierType::CONTROL_MASK {
+        return false;
+    }
+    let Some(keymap) = event
+        .window()
+        .and_then(|window| Keymap::for_display(&window.display()))
+    else {
+        return false;
+    };
+    let in_other_layouts: Vec<Key> = keymap
+        .entries_for_keycode(event.hardware_keycode().into())
+        .into_iter()
+        .filter(|(place, _)| place.level() == 0)
+        .map(|(_, key)| Key::from(key))
+        .collect();
+    is_comma_in_latin_layout(event.keyval(), &in_other_layouts)
+}
+
+/// Returns whether a key that types another script is the comma in one of the
+/// layouts. The semicolon of a French layout has a meaning of its own.
+#[cfg(target_os = "linux")]
+fn is_comma_in_latin_layout(
+    typed: gtk::gdk::keys::Key,
+    in_other_layouts: &[gtk::gdk::keys::Key],
+) -> bool {
+    let is_other_script = typed
+        .to_unicode()
+        .is_some_and(|letter| letter.is_alphabetic() && !letter.is_ascii());
+    is_other_script && in_other_layouts.contains(&gtk::gdk::keys::constants::comma)
 }
 
 #[cfg(target_os = "linux")]
@@ -1158,6 +1200,19 @@ mod tests {
         ] {
             assert_eq!(command_for_digit(digit, &organization_ids), expected);
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_key_of_another_script_can_be_the_comma() {
+        use gtk::gdk::keys::constants::{Arabic_waw, Cyrillic_be, comma, semicolon};
+
+        assert!(is_comma_in_latin_layout(Cyrillic_be, &[comma, Cyrillic_be]));
+        assert!(is_comma_in_latin_layout(Arabic_waw, &[Arabic_waw, comma]));
+        assert!(!is_comma_in_latin_layout(Cyrillic_be, &[Cyrillic_be]));
+        assert!(!is_comma_in_latin_layout(semicolon, &[semicolon, comma]));
+        // GTK follows this one.
+        assert!(!is_comma_in_latin_layout(comma, &[comma, Cyrillic_be]));
     }
 
     #[test]
