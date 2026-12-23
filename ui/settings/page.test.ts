@@ -52,6 +52,18 @@ test("a button opens its section", () => {
     expect(button("General").getAttribute("aria-current")).toBeNull();
 });
 
+test("the keyboard can scroll the shortcuts, which have no control", () => {
+    const main = (): HTMLElement => document.querySelector("main")!;
+    expect(main().tabIndex).toBe(-1);
+
+    button("Shortcuts").click();
+    expect(main().tabIndex).toBe(0);
+    expect(main().getAttribute("aria-labelledby")).toBe(document.querySelector("header h2")!.id);
+
+    type_into(SEARCH, "hard reload");
+    expect(main().tabIndex).toBe(0);
+});
+
 test("a section ends the search", () => {
     type_into(SEARCH, "theme");
     button("Organizations").click();
