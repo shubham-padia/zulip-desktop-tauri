@@ -704,7 +704,13 @@ fn item(
 
 /// In the text of a menu item, `&` marks the letter that selects it.
 fn literal(text: &str) -> String {
-    text.replace('&', "&&")
+    let text = text.replace('&', "&&");
+    if cfg!(windows) {
+        // Its menus draw the invisible characters of `isolate` as boxes.
+        text.replace(['\u{2068}', '\u{2069}'], "")
+    } else {
+        text
+    }
 }
 
 /// Does what an item of the menu says.
@@ -1088,6 +1094,8 @@ fn active_organization(app: &AppHandle) -> Option<Organization> {
 
 #[cfg(test)]
 mod tests {
+    use zulip_desktop_core::isolate;
+
     use super::*;
 
     #[test]
@@ -1155,5 +1163,11 @@ mod tests {
     #[test]
     fn the_name_of_an_organization_is_shown_as_it_is() {
         assert_eq!(literal("R&D"), "R&&D");
+        let expected = if cfg!(windows) {
+            "Zulip".to_owned()
+        } else {
+            isolate("Zulip")
+        };
+        assert_eq!(literal(&isolate("Zulip")), expected);
     }
 }
