@@ -91,7 +91,7 @@ impl State {
                         }
                     },
                     is_loading: page.is_loading,
-                    can_go_back: page.can_go_back,
+                    can_go_back: page.can_go_back(),
                     outdated_version: organization.outdated_version().map(str::to_owned),
                     can_disconnect: self.can_disconnect(organization),
                 }

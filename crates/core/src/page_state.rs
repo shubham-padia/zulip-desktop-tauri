@@ -94,7 +94,7 @@ pub struct PageState {
     has_user: bool,
     /// Whether the web view is loading, also if it still shows an old page.
     pub is_loading: bool,
-    pub can_go_back: bool,
+    can_go_back: bool,
     /// The number of unread messages that the page last told. This stays when
     /// the page loads again.
     unread_count: u32,
@@ -109,6 +109,8 @@ pub struct PageState {
 pub enum PageContent {
     WebApp,
     Login,
+    /// An invitation, which can have expired.
+    Invitation,
     /// The page of another site that the organization logs in through.
     LoginElsewhere,
 }
@@ -119,6 +121,9 @@ impl PageContent {
     pub fn at(organization_url: &ServerUrl, url: &Url) -> Self {
         if !organization_url.contains(url) {
             return Self::LoginElsewhere;
+        }
+        if organization_url.is_invitation(url) {
+            return Self::Invitation;
         }
         let is_login = ["/login", "/register/", "/accounts/", "/join/"]
             .iter()
@@ -148,7 +153,9 @@ impl PageState {
             // What has loaded could be the error page of a server that is down.
             (None, Some(content)) if self.is_server_up => match content {
                 PageContent::WebApp => Connection::Connected,
-                PageContent::Login | PageContent::LoginElsewhere => Connection::LoggedOut,
+                PageContent::Login | PageContent::Invitation | PageContent::LoginElsewhere => {
+                    Connection::LoggedOut
+                }
             },
             (None, _) => Connection::Loading,
         }
@@ -161,6 +168,19 @@ impl PageState {
             self.connection(),
             Connection::Connected | Connection::LoggedOut
         )
+    }
+
+    /// From an invitation, this leads to the login page. See
+    /// `ServerUrl::back_target`.
+    #[must_use]
+    pub const fn can_go_back(&self) -> bool {
+        self.can_go_back
+            || (matches!(self.content, Some(PageContent::Invitation)) && !self.is_loading)
+    }
+
+    /// The page has said whether another one is before it.
+    pub const fn history_reported(&mut self, can_go_back: bool) {
+        self.can_go_back = can_go_back;
     }
 
     /// Whether the user can be writing a message in the page.
@@ -214,7 +234,7 @@ impl PageState {
         match content {
             PageContent::WebApp => self.waiting_login_link = None,
             // Another user can log in.
-            PageContent::Login => self.unread_count = 0,
+            PageContent::Login | PageContent::Invitation => self.unread_count = 0,
             // This page can't tell the app about its history, and may have no
             // link back to the organization.
             PageContent::LoginElsewhere => {
@@ -516,11 +536,27 @@ mod tests {
         page.loading_started();
         page.page_loaded(PageContent::LoginElsewhere);
         assert_eq!(page.connection(), Connection::LoggedOut);
-        assert!(page.can_go_back);
+        assert!(page.can_go_back());
 
         page.loading_started();
         page.page_loaded(PageContent::Login);
-        assert!(!page.can_go_back);
+        assert!(!page.can_go_back());
+    }
+
+    #[test]
+    fn the_user_can_go_back_from_an_invitation_that_is_the_first_page() {
+        let mut page = PageState::default();
+        page.server_answered();
+        page.loading_started();
+        page.history_reported(false);
+        page.page_loaded(PageContent::Invitation);
+        assert_eq!(page.connection(), Connection::LoggedOut);
+        assert!(page.can_go_back());
+
+        page.loading_started();
+        assert!(!page.can_go_back());
+        page.page_loaded(PageContent::Login);
+        assert!(!page.can_go_back());
     }
 
     #[test]
@@ -538,6 +574,10 @@ mod tests {
             ),
             ("https://zulip.example.com/accounts/go/", PageContent::Login),
             ("https://zulip.example.com/join/key/", PageContent::Login),
+            (
+                "https://zulip.example.com/join/abcdefghijklmnopqrstu234/",
+                PageContent::Invitation,
+            ),
             ("https://zulip.example.com/register/", PageContent::Login),
             ("https://login.example.org/", PageContent::LoginElsewhere),
         ] {

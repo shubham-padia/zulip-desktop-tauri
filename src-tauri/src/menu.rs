@@ -861,7 +861,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         Command::ZoomIn => zoom::change(app, Zoom::In)?,
         Command::ZoomOut => zoom::change(app, Zoom::Out)?,
         Command::ResetZoom => zoom::change(app, Zoom::Reset)?,
-        Command::Back => pages::run_script_in_active(app, "history.back()")?,
+        Command::Back => pages::go_back_in_active(app),
         Command::Forward => pages::run_script_in_active(app, "history.forward()")?,
         Command::SwitchTo(organization_id) => switch(app, |_| Some(organization_id))?,
         Command::SwitchToNext => switch(app, |state| {

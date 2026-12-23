@@ -99,12 +99,30 @@ impl ServerUrl {
     /// the login page.
     #[must_use]
     pub fn reload_target(&self, page_url: &Url) -> Option<Url> {
-        if !self.is_waiting_for_email(page_url) {
-            return None;
-        }
+        self.is_waiting_for_email(page_url)
+            .then(|| self.login_url())
+    }
+
+    /// Where Go back leads from a page, if not to the page before it.
+    ///
+    /// An invitation can be the first page. If it has expired, it has no link to
+    /// the login page.
+    #[must_use]
+    pub fn back_target(&self, page_url: &Url) -> Option<Url> {
+        self.is_invitation(page_url).then(|| self.login_url())
+    }
+
+    /// Whether a page is an invitation to this organization, also one that has
+    /// expired.
+    #[must_use]
+    pub fn is_invitation(&self, page_url: &Url) -> bool {
+        self.contains(page_url) && is_invitation_path(page_url.path())
+    }
+
+    fn login_url(&self) -> Url {
         let mut login_url = self.0.clone();
         login_url.set_path("/login/");
-        Some(login_url)
+        login_url
     }
 
     /// Reads the address of an icon, which is a path on some servers and a
@@ -282,6 +300,33 @@ mod tests {
             "https://a.test/#accounts/send_confirm/",
             "https://a.test/accounts/register/",
             "https://b.test/accounts/send_confirm/",
+        ] {
+            assert_eq!(target(page_url), None, "{page_url}");
+        }
+    }
+
+    #[test]
+    fn going_back_from_an_invitation_leads_to_the_login_page() {
+        let url: ServerUrl = "https://a.test".parse().unwrap();
+        let target = |page_url: &str| {
+            url.back_target(&page_url.parse().unwrap())
+                .map(String::from)
+        };
+        for page_url in [
+            "https://a.test/join/abcdefghijklmnopqrstu234/",
+            "https://a.test/accounts/do_confirm/abcdefghijklmnopqrstu234",
+        ] {
+            assert_eq!(
+                target(page_url),
+                Some("https://a.test/login/".to_owned()),
+                "{page_url}"
+            );
+        }
+        for page_url in [
+            "https://a.test/",
+            "https://a.test/login/",
+            "https://a.test/accounts/register/",
+            "https://b.test/join/abcdefghijklmnopqrstu234/",
         ] {
             assert_eq!(target(page_url), None, "{page_url}");
         }

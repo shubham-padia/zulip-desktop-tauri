@@ -393,7 +393,9 @@ fn show_report(app: &AppHandle, organization_id: OrganizationId, report: PageRep
             state.update_organization(organization_id, OrganizationUpdate::Name(name));
         }
         if let Some(can_go_back) = report.can_go_back {
-            state.update_page(organization_id, |page| page.can_go_back = can_go_back);
+            state.update_page(organization_id, |page| {
+                page.history_reported(can_go_back);
+            });
         }
         if let Some(url) = report.icon_url {
             state.update_organization(organization_id, OrganizationUpdate::IconUrl(url));

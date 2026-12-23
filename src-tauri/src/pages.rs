@@ -303,7 +303,7 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
             // The other systems do this by themselves.
             #[cfg(target_os = "macos")]
             save_draft(app, organization_id);
-            if !leave_finished_sign_up(app, organization_id) {
+            if !leave_page(app, organization_id, ServerUrl::reload_target) {
                 load_again(app, organization_id);
             }
         }
@@ -324,9 +324,13 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
     connections::check(app, organization_id);
 }
 
-/// Opens the login page in place of one that Reload has to leave. Returns whether
-/// it did.
-fn leave_finished_sign_up(app: &AppHandle, organization_id: OrganizationId) -> bool {
+/// Opens another page in place of the one that an organization shows, if
+/// `find_target` has one for its address. Returns whether it did.
+fn leave_page(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    find_target: impl FnOnce(&ServerUrl, &Url) -> Option<Url>,
+) -> bool {
     let Some(webview) = app.get_webview(&label(organization_id)) else {
         return false;
     };
@@ -336,13 +340,13 @@ fn leave_finished_sign_up(app: &AppHandle, organization_id: OrganizationId) -> b
     };
     let target = app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
-        organization.url.reload_target(&page_url)
+        find_target(&organization.url, &page_url)
     });
     let Some(target) = target else {
         return false;
     };
     if let Err(error) = webview.navigate(target) {
-        log::error!("Could not open the login page of an organization: {error}");
+        log::error!("Could not leave the page of an organization: {error}");
     }
     true
 }
@@ -387,8 +391,18 @@ pub(crate) fn reload_all(app: &AppHandle) {
 }
 
 pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
+    if leave_page(app, organization_id, ServerUrl::back_target) {
+        return;
+    }
     if let Err(error) = run_script(app, organization_id, "history.back()") {
         log::error!("Could not go back: {error}");
+    }
+}
+
+pub(crate) fn go_back_in_active(app: &AppHandle) {
+    let organization_id = app.state::<AppState>().read(State::active_organization_id);
+    if let Some(organization_id) = organization_id {
+        go_back(app, organization_id);
     }
 }
 
