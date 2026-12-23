@@ -38,7 +38,6 @@ const PAGE: &str = r#"<!DOCTYPE html>
 <script>
     const place = () => (innerHeight === screen.height ? "full_screen" : "window");
     addEventListener("keydown", ({key}) => fetch(`/key/${key}/${place()}`));
-    addEventListener("resize", () => fetch(`/size/${place()}`));
     document.addEventListener("visibilitychange", () => fetch(`/${document.visibilityState}`));
 </script>
 "#;
@@ -116,7 +115,7 @@ fn toggle_developer_tools(user: &mut Enigo) -> InputResult<()> {
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
 fn typing_and_closing_work_after_the_full_screen() {
-    let (_data, app, events) = start(|| PAGE.to_owned()).unwrap();
+    let (data, app, events) = start(|| PAGE.to_owned()).unwrap();
     let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
 
     type_until(&mut user, &events, "/key/q/window");
@@ -131,12 +130,14 @@ fn typing_and_closing_work_after_the_full_screen() {
     wait_for_change(&events).unwrap();
     type_until(&mut user, &events, "/key/q/full_screen");
     press_with_command(&mut user, 'w').unwrap();
-    while events.recv_timeout(TIMEOUT).unwrap() != "/size/window" {}
     let start = Instant::now();
     while !is_hidden(&app).unwrap() {
         assert!(start.elapsed() < TIMEOUT, "the window stayed");
         thread::sleep(Duration::from_millis(100));
     }
+    // This shows the window again.
+    let _second_start = App::start(data.command(&[])).unwrap();
+    type_until(&mut user, &events, "/key/q/window");
 }
 
 /// The page that loads first gets the number 0.
@@ -161,7 +162,7 @@ fn start(
         _ if path.starts_with("/key/")
             || matches!(
                 path,
-                "/blur" | "/field_used" | "/hidden" | "/visible" | "/size/window" | "/size/other"
+                "/blur" | "/field_used" | "/hidden" | "/visible" | "/size/other"
             ) =>
         {
             // The test stops listening when it has its result.
