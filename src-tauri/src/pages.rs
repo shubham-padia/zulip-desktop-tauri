@@ -805,8 +805,11 @@ fn follow_load(
 fn find_failed_load(webview: &Webview, organization_id: OrganizationId, url: &Url) {
     let app = webview.app_handle().clone();
     let url = url.clone();
+    let failed_webview = webview.clone();
     let result = webview.eval_with_callback("location.protocol", move |protocol| {
-        if protocol == r#""chrome-error:""# {
+        // The page can have gone on to another one, which then has the error.
+        let is_still_there = || failed_webview.url().is_ok_and(|current| current == url);
+        if protocol == r#""chrome-error:""# && is_still_there() {
             crashes::recover_load(&app, organization_id, Some(&url));
         }
     });
