@@ -17,6 +17,8 @@ mod custom_css;
 mod dialogs;
 mod disconnect;
 mod downloads;
+#[cfg(target_os = "linux")]
+mod drops;
 mod i18n;
 mod idle;
 mod installation;

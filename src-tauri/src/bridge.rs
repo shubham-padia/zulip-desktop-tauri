@@ -175,15 +175,33 @@ pub(crate) enum PageEvent {
     },
 }
 
-#[derive(Clone, Copy, Debug, Serialize, TS)]
+#[derive(Clone, Debug, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
 pub(crate) enum PageMessage {
-    Activity { is_idle: bool },
-    Event { name: WebAppEvent },
-    NotificationClicked { number: u32 },
-    NotificationClosed { number: u32 },
-    Sounds { are_muted: bool },
+    Activity {
+        is_idle: bool,
+    },
+    Event {
+        name: WebAppEvent,
+    },
+    /// The user dropped files on the page. The place is a part of its width and
+    /// height. Only on Linux.
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "see drops.rs"))]
+    FilesDropped {
+        key: String,
+        x: f64,
+        y: f64,
+    },
+    NotificationClicked {
+        number: u32,
+    },
+    NotificationClosed {
+        number: u32,
+    },
+    Sounds {
+        are_muted: bool,
+    },
 }
 
 /// The pages that listen to the app.
@@ -214,7 +232,7 @@ impl PageConnections {
     pub(crate) fn send_to_all(&self, app: &AppHandle, message: PageMessage) {
         let organization_ids: Vec<OrganizationId> = lock(&self.0).keys().copied().collect();
         for organization_id in organization_ids {
-            self.send(app, organization_id, message);
+            self.send(app, organization_id, message.clone());
         }
     }
 }
