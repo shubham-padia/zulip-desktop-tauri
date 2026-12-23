@@ -111,6 +111,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored 
 cargo test --features tauri/custom-protocol --test open_menu -- --ignored # only on Linux: ends with an open menu; needs xdotool; takes the mouse
 cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # only on Linux: only the open page prints; takes the focus
 cargo test --features tauri/custom-protocol --test links -- --ignored # only on Linux: links open in the browser; takes the focus
+cargo test --features tauri/custom-protocol --test login -- --ignored # only on Linux: a login comes back from the browser; takes the focus and the clipboard
 cargo test --features tauri/custom-protocol --test video_place -- --ignored # only on Linux: a video doesn't change the next window; needs xdotool; takes the focus
 cargo test --test end_of_session -- --ignored # only on Windows: a shutdown keeps drafts
 cargo test --features tauri/custom-protocol --test keyboard -- --ignored # only on Windows: typing works; takes the focus
