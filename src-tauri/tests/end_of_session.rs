@@ -36,16 +36,18 @@ const PAGE: &str = r#"<!DOCTYPE html>
 #[ignore = "it opens the app, so it needs a display"]
 fn the_end_of_the_session_keeps_drafts() {
     let (sender, drafts) = mpsc::channel();
-    let address = app::serve(move |path| match path.split('/').collect::<Vec<_>>()[..] {
-        ["", ""] => Some(PAGE.to_owned()),
-        ["", "draft", draft] => {
-            // The test stops listening when it has its result.
-            let _ = sender.send(draft.to_owned());
-            Some(String::new())
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
+        match path.split('/').collect::<Vec<_>>()[..] {
+            ["", ""] => Some(PAGE.to_owned()),
+            ["", "draft", draft] => {
+                // The test stops listening when it has its result.
+                let _ = sender.send(draft.to_owned());
+                Some(String::new())
+            }
+            _ => None,
         }
-        _ => None,
-    })
-    .unwrap();
+    });
     // Each account has its own draft.
     let assert_drafts = |expected: &str| {
         for _ in 0..2 {

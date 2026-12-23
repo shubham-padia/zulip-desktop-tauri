@@ -20,12 +20,12 @@ const SHADOW: i32 = 8;
 #[ignore = "it opens the app, so it needs a display"]
 fn the_first_window_is_not_behind_the_taskbar() {
     let (sender, requests) = mpsc::channel();
-    let address = app::serve(move |path| {
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
         // The test stops listening when it has its result.
         let _ = sender.send(path.to_owned());
         (path == "/").then(String::new)
-    })
-    .unwrap();
+    });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let app = App::start(data.command(&["--unfocused"])).unwrap();
     while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}

@@ -81,20 +81,23 @@ fn collect(
 fn serve() -> io::Result<(String, Receiver<Report>)> {
     let (sender, reports) = mpsc::channel();
     let page_count = AtomicU32::new(0);
-    let address = app::serve(move |path| match path.split('/').collect::<Vec<_>>()[..] {
-        ["", ""] => {
-            let name = page_count.fetch_add(1, Ordering::Relaxed).to_string();
-            Some(PAGE.replace("NAME", &name))
+    let (listener, address) = app::listen()?;
+    app::serve(listener, move |path| {
+        match path.split('/').collect::<Vec<_>>()[..] {
+            ["", ""] => {
+                let name = page_count.fetch_add(1, Ordering::Relaxed).to_string();
+                Some(PAGE.replace("NAME", &name))
+            }
+            ["", "page", page, visibility] => {
+                // The test stops listening when it has its result.
+                let _ = sender.send(Report {
+                    page: page.to_owned(),
+                    is_visible: visibility == "visible",
+                });
+                Some(String::new())
+            }
+            _ => None,
         }
-        ["", "page", page, visibility] => {
-            // The test stops listening when it has its result.
-            let _ = sender.send(Report {
-                page: page.to_owned(),
-                is_visible: visibility == "visible",
-            });
-            Some(String::new())
-        }
-        _ => None,
-    })?;
+    });
     Ok((address, reports))
 }

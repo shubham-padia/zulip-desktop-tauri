@@ -71,7 +71,8 @@ fn a_zero_character_is_left_out() {
         .unwrap()
         .build()
         .unwrap();
-    let address = app::serve(|path| (path == "/").then(|| PAGE.to_owned())).unwrap();
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, |path| (path == "/").then(|| PAGE.to_owned()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let _app = App::start(data.command(&["--hidden"])).unwrap();
 

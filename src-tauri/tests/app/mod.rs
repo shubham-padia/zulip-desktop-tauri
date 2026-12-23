@@ -119,13 +119,18 @@ fn web_view_folder(organization_id: OrganizationId) -> Option<PathBuf> {
     Some(stores.join(organization_id.to_string()))
 }
 
-/// Starts a server, and returns its address. `answer` gets the path of each
-/// request, and returns a page.
-pub(crate) fn serve(
-    answer: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
-) -> io::Result<String> {
+/// Takes an address for a server. Until `serve`, a request there waits.
+pub(crate) fn listen() -> io::Result<(TcpListener, String)> {
     let listener = TcpListener::bind("localhost:0")?;
     let address = format!("http://localhost:{}", listener.local_addr()?.port());
+    Ok((listener, address))
+}
+
+/// Starts a server. `answer` gets the path of each request, and returns a page.
+pub(crate) fn serve(
+    listener: TcpListener,
+    answer: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+) {
     let answer = Arc::new(answer);
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -135,7 +140,6 @@ pub(crate) fn serve(
             thread::spawn(move || respond(&stream, &*answer));
         }
     });
-    Ok(address)
 }
 
 fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> io::Result<()> {

@@ -87,11 +87,11 @@ fn notifications_end_without_an_answer() {
         .build()
         .unwrap();
     let (sender, requests) = mpsc::channel();
-    let address = app::serve(move |path| {
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
         let _ = sender.send(path.to_owned());
         (path == "/").then(|| PAGE.to_owned())
-    })
-    .unwrap();
+    });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let _app = App::start(data.command(&["--hidden"])).unwrap();
 

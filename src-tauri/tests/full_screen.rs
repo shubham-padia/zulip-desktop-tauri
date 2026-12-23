@@ -13,10 +13,7 @@ mod web_app;
 
 use std::{
     num::TryFromIntError,
-    sync::{
-        Arc, OnceLock,
-        mpsc::{self, Receiver, RecvTimeoutError},
-    },
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
 };
@@ -47,22 +44,18 @@ const PAGE: &str = r#"<!DOCTYPE html>
 #[ignore = "it opens the app, and takes the focus"]
 fn typing_and_closing_work_after_the_full_screen() {
     let (sender, events) = mpsc::channel();
-    let own_address = Arc::new(OnceLock::new());
-    let address_for_answers = own_address.clone();
-    let address = app::serve(move |path| match path {
+    let (listener, address) = app::listen().unwrap();
+    let settings = web_app::server_settings(&address);
+    app::serve(listener, move |path| match path {
         "/" => Some(PAGE.to_owned()),
-        "/api/v1/server_settings" => address_for_answers
-            .get()
-            .map(|address: &String| web_app::server_settings(address)),
+        "/api/v1/server_settings" => Some(settings.clone()),
         "/hidden" | "/visible" | "/size/window" | "/key/q/full_screen" | "/key/q/window" => {
             // The test stops listening when it has its result.
             let _ = sender.send(path.to_owned());
             Some(String::new())
         }
         _ => None,
-    })
-    .unwrap();
-    own_address.set(address.clone()).unwrap();
+    });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let app = App::start(data.command(&[])).unwrap();
     let mut user = Enigo::new(&enigo::Settings::default()).unwrap();

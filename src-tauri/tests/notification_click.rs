@@ -96,7 +96,8 @@ fn the_window_comes_to_the_front() {
         .unwrap()
         .build()
         .unwrap();
-    let address = app::serve(|path| (path == "/").then(|| PAGE.to_owned())).unwrap();
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, |path| (path == "/").then(|| PAGE.to_owned()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     // This writes everything that the app asks from the screen.
     let mut command = data.command(&["--unfocused"]);

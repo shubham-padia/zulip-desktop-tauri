@@ -15,12 +15,12 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 #[ignore = "it opens the app, so it needs a display"]
 fn the_folders_of_the_app_are_private() {
     let (sender, requests) = mpsc::channel();
-    let address = app::serve(move |path| {
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
         // The test stops listening when it has its result.
         let _ = sender.send(path.to_owned());
         (path == "/").then(String::new)
-    })
-    .unwrap();
+    });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let _app = App::start(data.command(&["--hidden"])).unwrap();
     while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}

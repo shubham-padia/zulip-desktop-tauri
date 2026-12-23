@@ -71,21 +71,24 @@ fn accounts_on_one_server_do_not_share_logins() {
 fn serve() -> io::Result<(String, Receiver<Report>)> {
     let (sender, reports) = mpsc::channel();
     let page_count = AtomicU32::new(0);
-    let address = app::serve(move |path| match path.split('/').collect::<Vec<_>>()[..] {
-        ["", ""] => {
-            let mark = format!("page{}", page_count.fetch_add(1, Ordering::Relaxed));
-            Some(PAGE.replace("MARK", &mark))
+    let (listener, address) = app::listen()?;
+    app::serve(listener, move |path| {
+        match path.split('/').collect::<Vec<_>>()[..] {
+            ["", ""] => {
+                let mark = format!("page{}", page_count.fetch_add(1, Ordering::Relaxed));
+                Some(PAGE.replace("MARK", &mark))
+            }
+            ["", "seen", mark, cookies, local_storage] => {
+                // The test stops listening when it has its result.
+                let _ = sender.send(Report {
+                    mark: mark.to_owned(),
+                    cookies: cookies.to_owned(),
+                    local_storage: local_storage.to_owned(),
+                });
+                Some(String::new())
+            }
+            _ => None,
         }
-        ["", "seen", mark, cookies, local_storage] => {
-            // The test stops listening when it has its result.
-            let _ = sender.send(Report {
-                mark: mark.to_owned(),
-                cookies: cookies.to_owned(),
-                local_storage: local_storage.to_owned(),
-            });
-            Some(String::new())
-        }
-        _ => None,
-    })?;
+    });
     Ok((address, reports))
 }
