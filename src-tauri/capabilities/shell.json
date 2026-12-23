@@ -20,6 +20,7 @@
         "allow-find-organization",
         "allow-focus-page",
         "allow-focus-shell",
+        "allow-follow-menu-keys",
         "allow-get-translation",
         "allow-go-back",
         "allow-is-custom-css-file-missing",

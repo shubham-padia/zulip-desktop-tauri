@@ -1,4 +1,6 @@
+import {log_failure} from "./background.ts";
 import {keep_open} from "./close.ts";
+import * as commands from "./commands.ts";
 import {replace_dialogs} from "./dialogs.ts";
 import {watch_picture_drags} from "./dragged_picture.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
@@ -6,6 +8,7 @@ import {keep_clipboard} from "./empty_copy.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
+import {listen_for_menu_keys} from "./menu_keys.ts";
 import {watch_new_window_clicks} from "./new_window.ts";
 import {watch_pastes} from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
@@ -50,8 +53,12 @@ if (window.top === window && window.location.origin === page_origin) {
     sounds.watch_sounds();
     watch_user();
     listen_for_shortcuts(is_macos);
-    // WebView2 does these by itself.
-    if (!navigator.userAgent.includes("Windows")) {
+    if (navigator.userAgent.includes("Windows")) {
+        listen_for_menu_keys(() => {
+            void log_failure(commands.report_page_event({type: "shortcut", shortcut: "menu_keys"}));
+        });
+    } else {
+        // WebView2 does these by itself.
         replace_print();
         watch_new_window_clicks(is_macos);
     }

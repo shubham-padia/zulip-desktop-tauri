@@ -20,6 +20,8 @@ use tauri::{
         MenuItemBuilder, Submenu, SubmenuBuilder,
     },
 };
+#[cfg(windows)]
+use winsafe::co::VK;
 use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settings, State, View};
 
 #[cfg(target_os = "linux")]
@@ -773,6 +775,10 @@ pub(crate) fn follow_shortcut(
         PageShortcut::Back => run(app, Command::Back),
         PageShortcut::FocusRail => shell::focus_rail(app).map_err(Into::into),
         PageShortcut::Forward => run(app, Command::Forward),
+        PageShortcut::MenuKeys => {
+            follow_pressed_keys(app);
+            Ok(())
+        }
         PageShortcut::Print => print::print(app).map_err(Into::into),
         PageShortcut::ReloadAll => run(app, Command::ReloadAll),
         PageShortcut::ResetZoom => run(app, Command::ResetZoom),
@@ -783,6 +789,95 @@ pub(crate) fn follow_shortcut(
     if let Err(error) = result {
         log::error!("The shortcut {shortcut:?} failed: {error}");
     }
+}
+
+/// Runs the command in the menu whose keys the user holds down. A web view on
+/// Windows doesn't pass on the shortcuts of the menu.
+///
+/// The app looks at the keyboard itself, because a page could say anything.
+pub(crate) fn follow_pressed_keys(app: &AppHandle) {
+    let Some(command) = pressed_command(app) else {
+        return;
+    };
+    if let Err(error) = run(app, command) {
+        log::error!("The shortcut for {command:?} failed: {error}");
+    }
+}
+
+#[cfg(windows)]
+fn pressed_command(app: &AppHandle) -> Option<Command> {
+    // This is first, because the user can release the keys at any time.
+    let command = app.state::<AppState>().read(|state| {
+        let command = command_for_keys(winsafe::GetAsyncKeyState, &state.organizations().ids())?;
+        MenuContent::new(state).allows(command).then_some(command)
+    })?;
+    // The keys could be for another app.
+    shell::has_focus(app).then_some(command)
+}
+
+/// The menu gets its own shortcuts on the other systems.
+#[cfg(not(windows))]
+fn pressed_command(_app: &AppHandle) -> Option<Command> {
+    None
+}
+
+/// Returns the command whose keys are down, without any other modifier. A page
+/// can't quit the app or open the developer tools, so those are not here. The
+/// web view has the shortcuts of the Edit menu.
+#[cfg(windows)]
+fn command_for_keys(
+    is_down: impl Fn(VK) -> bool,
+    organization_ids: &[OrganizationId],
+) -> Option<Command> {
+    if is_down(VK::LWIN) || is_down(VK::RWIN) {
+        return None;
+    }
+    let commands: &[(VK, Command)] = match [VK::CONTROL, VK::SHIFT, VK::MENU].map(&is_down) {
+        [false, false, false] => &[(VK::F11, Command::ToggleFullScreen)],
+        [true, false, false] => &[
+            (VK::OEM_COMMA, Command::ShowSettings),
+            (VK::CHAR_M, Command::Minimize),
+            (VK::CHAR_W, Command::Close),
+            (VK::CHAR_R, Command::Reload),
+            (VK::OEM_PLUS, Command::ZoomIn),
+            (VK::OEM_MINUS, Command::ZoomOut),
+            (VK::CHAR_0, Command::ResetZoom),
+            (VK::TAB, Command::SwitchToNext),
+        ],
+        [true, true, false] => &[
+            (VK::CHAR_N, Command::AddOrganization),
+            (VK::CHAR_M, Command::ToggleDoNotDisturb),
+            (VK::CHAR_K, Command::ShowKeyboardShortcuts),
+            (VK::CHAR_C, Command::CopyAddress),
+            (VK::CHAR_R, Command::ReloadAll),
+            (VK::CHAR_S, Command::ToggleSidebar),
+            (VK::TAB, Command::SwitchToPrevious),
+        ],
+        [false, false, true] => &[(VK::LEFT, Command::Back), (VK::RIGHT, Command::Forward)],
+        _ => &[],
+    };
+    let digits = [
+        VK::CHAR_1,
+        VK::CHAR_2,
+        VK::CHAR_3,
+        VK::CHAR_4,
+        VK::CHAR_5,
+        VK::CHAR_6,
+        VK::CHAR_7,
+        VK::CHAR_8,
+        VK::CHAR_9,
+    ];
+    let is_only_control = is_down(VK::CONTROL) && !is_down(VK::SHIFT) && !is_down(VK::MENU);
+    commands
+        .iter()
+        .find_map(|(key, command)| is_down(*key).then_some(*command))
+        .or_else(|| {
+            digits
+                .into_iter()
+                .zip(organization_ids)
+                .find(|(key, _)| is_only_control && is_down(*key))
+                .map(|(_, organization_id)| Command::SwitchTo(*organization_id))
+        })
 }
 
 /// Runs the commands of the shortcuts that GTK doesn't follow. It never does
@@ -1222,6 +1317,40 @@ mod tests {
     fn the_items_of_other_menus_are_ignored() {
         for id in ["tray-quit", "switch-to-nothing", ""] {
             assert_eq!(Command::from_id(&MenuId::new(id)), None, "{id}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_shortcut_needs_exactly_its_keys() {
+        let organization_ids = [OrganizationId::generate(), OrganizationId::generate()];
+        let command = |down: &[VK]| command_for_keys(|key| down.contains(&key), &organization_ids);
+
+        assert_eq!(command(&[VK::F11]), Some(Command::ToggleFullScreen));
+        assert_eq!(
+            command(&[VK::CONTROL, VK::CHAR_2]),
+            Some(Command::SwitchTo(organization_ids[1]))
+        );
+        assert_eq!(
+            command(&[VK::CONTROL, VK::SHIFT, VK::CHAR_M]),
+            Some(Command::ToggleDoNotDisturb)
+        );
+        assert_eq!(command(&[VK::MENU, VK::LEFT]), Some(Command::Back));
+        for keys in [
+            &[][..],
+            &[VK::CONTROL],
+            &[VK::CHAR_2],
+            &[VK::CONTROL, VK::CHAR_3],
+            &[VK::CONTROL, VK::SHIFT, VK::CHAR_2],
+            &[VK::CONTROL, VK::MENU, VK::CHAR_M],
+            &[VK::LWIN, VK::CONTROL, VK::CHAR_2],
+            &[VK::CONTROL, VK::F11],
+            // Only the menu has these.
+            &[VK::CONTROL, VK::CHAR_Q],
+            &[VK::CONTROL, VK::SHIFT, VK::CHAR_I],
+            &[VK::CONTROL, VK::SHIFT, VK::CHAR_U],
+        ] {
+            assert_eq!(command(keys), None, "{keys:?}");
         }
     }
 

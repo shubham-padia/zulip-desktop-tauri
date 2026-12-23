@@ -49,6 +49,12 @@ export async function focus_page(): Promise<void> {
     await invoke("focus_page");
 }
 
+// The user pressed a shortcut of the menu in the shell. The app itself looks
+// which.
+export async function follow_menu_keys(): Promise<void> {
+    await invoke("follow_menu_keys");
+}
+
 // Shows the menu bar if the user has hidden it, or hides it again.
 export async function show_menu_bar(): Promise<void> {
     await invoke("show_menu_bar");

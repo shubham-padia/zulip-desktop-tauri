@@ -23,6 +23,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "find_organization",
     "focus_page",
     "focus_shell",
+    "follow_menu_keys",
     "get_translation",
     "go_back",
     "is_custom_css_file_missing",

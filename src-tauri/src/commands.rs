@@ -112,6 +112,12 @@ pub(crate) fn focus_page(app: AppHandle) {
     pages::focus(&app);
 }
 
+/// The user pressed a shortcut of the menu in the shell.
+#[tauri::command]
+pub(crate) fn follow_menu_keys(app: AppHandle) {
+    menu::follow_pressed_keys(&app);
+}
+
 #[tauri::command]
 pub(crate) fn show_menu_bar(app: AppHandle) -> tauri::Result<()> {
     menu::show_hidden_bar(&app)

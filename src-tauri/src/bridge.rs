@@ -141,6 +141,8 @@ pub(crate) enum PageShortcut {
     Back,
     FocusRail,
     Forward,
+    /// The keys of an item in the menu. The page doesn't say which.
+    MenuKeys,
     Print,
     ReloadAll,
     ResetZoom,

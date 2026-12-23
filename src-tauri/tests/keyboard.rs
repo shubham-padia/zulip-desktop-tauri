@@ -15,6 +15,7 @@ mod window;
 
 use std::{
     sync::mpsc,
+    thread,
     time::{Duration, Instant},
 };
 
@@ -26,12 +27,15 @@ use crate::app::{App, Data};
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Between two presses of the key.
 const INTERVAL: Duration = Duration::from_secs(1);
+/// How long a person holds a key down.
+const PRESS_TIME: Duration = Duration::from_millis(100);
 /// The page gets the focus a few times while the app starts.
 const MOST_FOCUS_EVENTS: usize = 20;
 
 const PAGE: &str = r#"<!DOCTYPE html>
 <script>
     addEventListener("focus", () => fetch("/focus"));
+    addEventListener("blur", () => fetch("/blur"));
     addEventListener("keydown", ({key}) => fetch(`/key/${key}`));
 </script>
 "#;
@@ -49,7 +53,7 @@ fn the_page_keeps_the_keyboard() {
             let _ = load_sender.send(());
             Some(PAGE.to_owned())
         }
-        "/focus" | "/key/F24" => {
+        "/focus" | "/blur" | "/key/F24" => {
             let _ = sender.send(path.to_owned());
             Some(String::new())
         }
@@ -76,10 +80,10 @@ fn the_page_keeps_the_keyboard() {
         while let Ok(event) =
             events.recv_timeout(next_press.saturating_duration_since(Instant::now()))
         {
-            if event == "/focus" {
-                focus_events += 1;
-            } else {
-                has_key = true;
+            match event.as_str() {
+                "/focus" => focus_events += 1,
+                "/key/F24" => has_key = true,
+                _ => {}
             }
         }
     }
@@ -87,4 +91,34 @@ fn the_page_keeps_the_keyboard() {
         focus_events < MOST_FOCUS_EVENTS,
         "the page got the focus {focus_events} times"
     );
+
+    // The settings take the keyboard, and give it back.
+    let mut press_until = |event: &str, keys: &[&[Key]]| {
+        // These are from before.
+        while events.try_recv().is_ok() {}
+        let start = Instant::now();
+        loop {
+            assert!(start.elapsed() < TIMEOUT, "there was no {event}");
+            for shortcut in keys {
+                for key in *shortcut {
+                    user.key(*key, Direction::Press).unwrap();
+                }
+                // The app looks at the keys after the page has seen them.
+                thread::sleep(PRESS_TIME);
+                for key in shortcut.iter().rev() {
+                    user.key(*key, Direction::Release).unwrap();
+                }
+            }
+            let next_press = Instant::now() + INTERVAL;
+            while let Ok(next) =
+                events.recv_timeout(next_press.saturating_duration_since(Instant::now()))
+            {
+                if next == event {
+                    return;
+                }
+            }
+        }
+    };
+    press_until("/blur", &[&[Key::Control, Key::OEMComma]]);
+    press_until("/key/F24", &[&[Key::Escape], &[Key::F24]]);
 }

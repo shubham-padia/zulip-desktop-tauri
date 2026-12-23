@@ -147,6 +147,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::find_organization,
             commands::focus_page,
             commands::focus_shell,
+            commands::follow_menu_keys,
             commands::get_translation,
             commands::go_back,
             commands::is_custom_css_file_missing,

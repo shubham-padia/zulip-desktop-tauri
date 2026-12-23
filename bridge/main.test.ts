@@ -1,12 +1,14 @@
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 import {keep_open} from "./close.ts";
+import * as commands from "./commands.ts";
 import {replace_dialogs} from "./dialogs.ts";
 import {watch_picture_drags} from "./dragged_picture.ts";
 import {keep_clipboard} from "./empty_copy.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
+import {listen_for_menu_keys} from "./menu_keys.ts";
 import {watch_new_window_clicks} from "./new_window.ts";
 import {watch_pastes} from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
@@ -22,6 +24,7 @@ vi.mock("./empty_copy.ts");
 vi.mock("./full_screen.ts");
 vi.mock("./history.ts");
 vi.mock("./login_page.ts");
+vi.mock("./menu_keys.ts");
 vi.mock("./new_window.ts");
 vi.mock("./pasted_picture.ts");
 vi.mock("./print.ts");
@@ -86,6 +89,18 @@ test.each([
     expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
     expect(replace_print).toHaveBeenCalledTimes(calls.print);
     expect(listen_for_shortcuts).toHaveBeenCalledExactlyOnceWith(system === "macos");
+});
+
+test("the app follows the shortcuts of the menu from a page on Windows", async () => {
+    await open_page({origin, is_frame: false, system: "windows"});
+
+    const [follow_menu_keys] = vi.mocked(listen_for_menu_keys).mock.calls[0]!;
+    follow_menu_keys();
+
+    expect(commands.report_page_event).toHaveBeenCalledExactlyOnceWith({
+        type: "shortcut",
+        shortcut: "menu_keys",
+    });
 });
 
 test("another site only gets the dialogs on macOS", async () => {

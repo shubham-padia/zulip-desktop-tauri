@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-follow-menu-keys"
+description = "Enables the follow_menu_keys command without any pre-configured scope."
+commands.allow = ["follow_menu_keys"]
+
+[[permission]]
+identifier = "deny-follow-menu-keys"
+description = "Denies the follow_menu_keys command without any pre-configured scope."
+commands.deny = ["follow_menu_keys"]

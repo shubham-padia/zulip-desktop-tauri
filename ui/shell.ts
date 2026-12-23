@@ -5,6 +5,7 @@ import assert from "minimalistic-assert";
 import {listen_for_alt} from "../bridge/alt_key.ts";
 import {is_area_key} from "../bridge/area_key.ts";
 import {keep_clipboard} from "../bridge/empty_copy.ts";
+import {listen_for_menu_keys} from "../bridge/menu_keys.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
@@ -64,6 +65,11 @@ export async function initialize(): Promise<void> {
         event.preventDefault();
         actions.run_in_background(commands.show_menu_bar());
     });
+    if (get_platform() === "windows") {
+        listen_for_menu_keys(() => {
+            actions.run_in_background(commands.follow_menu_keys());
+        });
+    }
     window.addEventListener("blur", leave_controls);
     window.addEventListener("focus", () => {
         return_from_menu();
