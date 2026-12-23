@@ -1,14 +1,36 @@
 //! Dialogs of the system, above the window of the app.
 
-use std::path::PathBuf;
+use std::{error::Error, path::PathBuf};
 
-use tauri::{AppHandle, Wry};
+use serde_json::Value;
+use tauri::{AppHandle, Wry, plugin::Plugin};
 use tauri_plugin_dialog::{
     DialogExt, FileDialogBuilder, FilePath, MessageDialogBuilder, MessageDialogKind,
 };
 use tokio::sync::oneshot;
 
 use crate::shell;
+
+/// The dialog plugin, for the app's own code only.
+///
+/// By itself, it also replaces `alert` and `confirm` in each page with functions
+/// that a server's page may not use. That `confirm` returns a promise, which a
+/// page takes for a yes.
+pub(crate) struct Dialogs<P>(P);
+
+pub(crate) fn plugin() -> Dialogs<impl Plugin<Wry>> {
+    Dialogs(tauri_plugin_dialog::init())
+}
+
+impl<P: Plugin<Wry>> Plugin<Wry> for Dialogs<P> {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+
+    fn initialize(&mut self, app: &AppHandle, config: Value) -> Result<(), Box<dyn Error>> {
+        self.0.initialize(app, config)
+    }
+}
 
 pub(crate) fn message(app: &AppHandle, title: String, text: String) -> MessageDialogBuilder<Wry> {
     above_window(app, app.dialog().message(text).title(title))
@@ -81,4 +103,14 @@ pub(crate) async fn choose_path(
         }),
     );
     answer.await.ok()??.into_path().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_plugin_changes_nothing_in_a_page() {
+        assert!(plugin().initialization_script_2().is_none());
+    }
 }
