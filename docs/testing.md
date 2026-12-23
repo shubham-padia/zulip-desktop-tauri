@@ -27,7 +27,8 @@ to write one.
   organization, and that the user sees the error page of a login site. It needs
   `pnpm build:ui` first, and shows the window. CI runs it under Wayland, and also
   `notification_click`, which checks that a click on a notification brings the
-  window to the front.
+  window to the front. `hidden_print` does this under X11, and checks that only
+  the open page can print.
 
 `tools/check` runs all that need no window. [AGENTS.md](../AGENTS.md) lists the
 other commands.

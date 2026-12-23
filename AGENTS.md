@@ -106,6 +106,7 @@ cargo test --test outage -- --ignored    # pages open after an outage; opens the
 cargo test --test private_folders -- --ignored # not on Windows: other users can't read the files; opens the app hidden
 cargo test --test reopen -- --ignored    # only on Linux: starts again after a quit; takes the focus
 cargo test --features tauri/custom-protocol --test open_menu -- --ignored # only on Linux: ends with an open menu; needs xdotool; takes the mouse
+cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # only on Linux: only the open page prints; takes the focus
 cargo test --test end_of_session -- --ignored # only on Windows: a shutdown keeps drafts
 cargo test --features tauri/custom-protocol --test keyboard -- --ignored # only on Windows: typing works; takes the focus
 cargo test --features tauri/custom-protocol --test full_screen -- --ignored # only on macOS: typing works after the full screen; takes the focus
