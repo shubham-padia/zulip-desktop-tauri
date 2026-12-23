@@ -46,7 +46,8 @@
                 "section": "net"
             },
             "rpm": {
-                "depends": ["libXss.so.1()(64bit)"]
+                "depends": ["libXss.so.1()(64bit)"],
+                "recommends": ["gstreamer1-plugin-openh264"]
             }
         },
         "macOS": {
