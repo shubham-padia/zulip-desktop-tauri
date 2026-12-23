@@ -36,8 +36,6 @@ use zulip_desktop_core::{
 
 #[cfg(not(target_os = "macos"))]
 use crate::crashes;
-#[cfg(target_os = "linux")]
-use crate::drops;
 use crate::{
     app_state::{self, AppState, StateChanged, lock},
     bridge::{self, PageConnections},
@@ -52,6 +50,8 @@ use crate::{
     platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
 };
+#[cfg(target_os = "linux")]
+use crate::{drops, pasted_picture};
 
 /// How long to wait before the app tries again to open a page.
 const OPENING_INTERVAL: Duration = Duration::from_mins(1);
@@ -685,6 +685,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     watch_for_failed_load(&webview, organization_id)?;
     #[cfg(target_os = "linux")]
     drops::watch(&webview, organization_id)?;
+    #[cfg(target_os = "linux")]
+    pasted_picture::watch_context_menu(&webview, organization_id)?;
     #[cfg(target_os = "linux")]
     spelling::choose_languages(&webview)?;
     zoom::apply(&webview, organization_id)?;

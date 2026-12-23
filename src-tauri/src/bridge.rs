@@ -16,6 +16,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+#[cfg(target_os = "linux")]
+use tauri::ipc::Response;
 use tauri::{
     AppHandle, Manager, Webview, async_runtime,
     ipc::{CapabilityBuilder, Channel},
@@ -27,6 +29,8 @@ use zulip_desktop_core::{
     ServerUrl, User,
 };
 
+#[cfg(target_os = "linux")]
+use crate::pasted_picture;
 use crate::{
     app_state::{self, AppState, lock},
     attention, idle, login, menu,
@@ -40,6 +44,7 @@ const SCRIPT: &str = include_str!("../../dist/bridge/bridge.js");
 const PERMISSIONS: &[&str] = &[
     "allow-close-notification",
     "allow-connect-page",
+    "allow-read-pasted-picture",
     "allow-report-page-event",
     "allow-show-notification",
     "allow-wait-for-login-token",
@@ -437,6 +442,18 @@ pub(crate) fn close_notification(webview: Webview, number: u32) -> Result<(), Br
         .state::<PageNotifications>()
         .close(organization_id, number);
     Ok(())
+}
+
+/// Returns the picture that the user just pasted into the page, as a PNG file. It
+/// is empty if there is none.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub(crate) async fn read_pasted_picture(webview: Webview) -> Result<Response, BridgeError> {
+    let organization_id = calling_organization(&webview)?.organization_id;
+    let picture = pasted_picture::read(webview.app_handle(), organization_id).await;
+    // The answer goes to the page that is there now.
+    calling_organization(&webview)?;
+    Ok(Response::new(picture.unwrap_or_default()))
 }
 
 /// Returns the token of a login that the user completed in their browser. The

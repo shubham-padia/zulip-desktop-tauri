@@ -22,6 +22,8 @@ use tauri::{
 };
 use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settings, State, View};
 
+#[cfg(target_os = "linux")]
+use crate::pasted_picture;
 use crate::{
     app_state::{self, AppState, Shown},
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
@@ -176,7 +178,7 @@ commands! {
     Cut = "cut",
     #[cfg(windows)]
     Copy = "copy",
-    #[cfg(windows)]
+    #[cfg(not(target_os = "macos"))]
     Paste = "paste",
     #[cfg(not(target_os = "macos"))]
     PasteAndMatchStyle = "paste-and-match-style",
@@ -357,21 +359,30 @@ fn edit_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
         .redo_with_text(tr("Redo"))
         .separator()
         .cut_with_text(tr("Cut"))
-        .copy_with_text(tr("Copy"))
-        .paste_with_text(tr("Paste"));
+        .copy_with_text(tr("Copy"));
     #[cfg(target_os = "linux")]
-    let menu = menu.item(&item(
-        app,
-        Command::PasteAndMatchStyle,
-        &tr("Paste and match style"),
-        Some("Ctrl+Shift+V"),
-        true,
-    )?);
+    let menu = menu
+        .item(&item(
+            app,
+            Command::Paste,
+            &tr("Paste"),
+            Some("Ctrl+V"),
+            true,
+        )?)
+        .item(&item(
+            app,
+            Command::PasteAndMatchStyle,
+            &tr("Paste and match style"),
+            Some("Ctrl+Shift+V"),
+            true,
+        )?);
     #[cfg(target_os = "macos")]
-    let menu = menu.item(&PredefinedMenuItem::paste_and_match_style(
-        app,
-        Some(&tr("Paste and match style")),
-    )?);
+    let menu = menu
+        .paste_with_text(tr("Paste"))
+        .item(&PredefinedMenuItem::paste_and_match_style(
+            app,
+            Some(&tr("Paste and match style")),
+        )?);
     menu.select_all_with_text(tr("Select all")).build()
 }
 
@@ -895,7 +906,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         #[cfg(windows)]
         Command::SelectAll => press_with_control(app, &[], Key::A)?,
         #[cfg(target_os = "linux")]
-        Command::PasteAndMatchStyle => paste_and_match_style(app)?,
+        Command::Paste | Command::PasteAndMatchStyle => paste(app, command)?,
         Command::Minimize => {
             if let Some(window) = shell::window(app) {
                 window.minimize()?;
@@ -932,17 +943,27 @@ fn press_with_control(
     Ok(())
 }
 
-/// Tauri has an item for this only on macOS.
+/// Tauri has an item for "Paste and match style" only on macOS. Its item for
+/// "Paste" doesn't tell the app about a paste.
 #[cfg(target_os = "linux")]
-fn paste_and_match_style(app: &AppHandle) -> tauri::Result<()> {
+fn paste(app: &AppHandle, command: Command) -> tauri::Result<()> {
     use gtk::prelude::WidgetExt;
     use webkit2gtk::WebViewExt;
 
-    for webview in app.webviews().values() {
-        webview.with_webview(|webview| {
+    let editing_command = match command {
+        Command::PasteAndMatchStyle => "PasteAsPlainText",
+        _ => "Paste",
+    };
+    for (label, webview) in app.webviews() {
+        let organization_id = pages::organization_id(&label);
+        let app = app.clone();
+        webview.with_webview(move |webview| {
             let webview = webview.inner();
             if webview.is_focus() {
-                webview.execute_editing_command("PasteAsPlainText");
+                if let Some(organization_id) = organization_id {
+                    pasted_picture::keep(&app, organization_id);
+                }
+                webview.execute_editing_command(editing_command);
             }
         })?;
     }

@@ -14,6 +14,11 @@ export async function connect_page(on_message: (message: PageMessage) => void): 
     await invoke("connect_page", {channel: new Channel(on_message)});
 }
 
+// The file is empty if there is no picture.
+export async function read_pasted_picture(): Promise<ArrayBuffer> {
+    return await invoke("read_pasted_picture");
+}
+
 export async function report_page_event(event: PageEvent): Promise<void> {
     await invoke("report_page_event", {event});
 }

@@ -2,6 +2,7 @@ import {create_electron_bridge} from "./electron_bridge.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
+import {watch_pastes} from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
 import {watch_sounds} from "./sounds.ts";
@@ -37,5 +38,8 @@ if (window.top === window && window.location.origin === page_origin) {
     listen_for_shortcuts(is_macos);
     if (is_macos) {
         replace_print();
+    }
+    if (navigator.userAgent.includes("Linux")) {
+        watch_pastes();
     }
 }
