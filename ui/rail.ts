@@ -321,7 +321,13 @@ function organization_button(
             if (is_dragging()) {
                 return;
             }
-            run(commands.open_organization_menu(organization_id, menu_position(event)));
+            run(
+                commands.open_organization_menu(
+                    organization_id,
+                    is_from_mouse(event),
+                    menu_position(event),
+                ),
+            );
         }}
     >
         <span class="org-cell"
@@ -350,6 +356,11 @@ function step_of_key({key, altKey, ctrlKey, metaKey, shiftKey}: KeyboardEvent): 
 // Windows, that button is up again by now, and the event has its place.
 function menu_position({buttons, clientX, clientY}: MouseEvent): [number, number] | null {
     return buttons === 0 ? [clientX, clientY] : null;
+}
+
+// A key has no button, except in WebKitGTK.
+function is_from_mouse({button, buttons}: MouseEvent): boolean {
+    return buttons !== 0 || (platform() === "windows" && button === 2);
 }
 
 // Two accounts on one server have the same icon.

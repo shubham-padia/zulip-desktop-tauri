@@ -11,7 +11,7 @@ use crate::{
     bridge::{PageConnections, PageMessage, WebAppEvent},
     clipboard, disconnect,
     i18n::tr,
-    shell, unsaved,
+    pages, shell, unsaved,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,10 +79,12 @@ impl Command {
     }
 }
 
-/// Opens the menu at a place in the window, or else at the mouse pointer.
+/// Opens the menu at a place in the window, or else at the mouse pointer. This
+/// returns when the menu has closed.
 pub(crate) fn open(
     app: &AppHandle,
     organization_id: OrganizationId,
+    is_from_mouse: bool,
     position: Option<LogicalPosition<f64>>,
 ) -> tauri::Result<()> {
     let Some(window) = shell::window(app) else {
@@ -90,9 +92,15 @@ pub(crate) fn open(
     };
     let menu = build(app, organization_id)?;
     match position {
-        Some(position) => menu.popup_at(window, position),
-        None => menu.popup(window),
+        Some(position) => menu.popup_at(window, position)?,
+        None => menu.popup(window)?,
     }
+    // The click took the keyboard from the page. After a key, it stays in the
+    // list. The item that the user chose runs after this.
+    if is_from_mouse {
+        pages::focus(app);
+    }
+    Ok(())
 }
 
 fn build(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<Menu<tauri::Wry>> {
