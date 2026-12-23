@@ -4,6 +4,7 @@ use notify_rust::{Hint, Notification as NativeNotification, NotificationResponse
 use tauri::{AppHandle, async_runtime};
 
 use super::{Appearance, NativeResult, Notification, Outcome};
+use crate::i18n::tr;
 
 pub(super) async fn show(
     app: &AppHandle,
@@ -31,8 +32,9 @@ pub(super) async fn show(
         .appname(&app.package_info().name)
         .summary(&notification.title)
         .body(&body)
-        // The action of a click on the notification itself.
-        .action("default", "")
+        // The action of a click on the notification itself. Xfce shows it as a
+        // button, so it needs a name.
+        .action("default", &tr("Open"))
         .hint(Hint::DesktopEntry(app.config().identifier.clone()))
         .hint(sound);
     if let Some(picture) = picture {
