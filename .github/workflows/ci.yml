@@ -2,14 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Push to a branch work/NAME to test it on each system without a pull request.
+    branches: [main, work/**]
   pull_request: {}
 
 permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
@@ -68,6 +69,9 @@ jobs:
       # The version is in rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Other branches read this cache. GitHub has little space for more.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: tools/check rust
       # Only a release needs this file, which is too late to find a mistake.
       - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
@@ -100,6 +104,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Other branches read this cache. GitHub has little space for more.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Every package contains this file.
       - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
       - run: pnpm tauri build --ci -- --locked
