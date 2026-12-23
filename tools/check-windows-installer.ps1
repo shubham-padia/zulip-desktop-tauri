@@ -91,7 +91,11 @@ Wait-Until "the app opens its window" {
 & "$PSScriptRoot/../src-tauri/tests/end_windows_session.ps1" -ProcessId $app.Id
 
 if ($is_msi) {
-    Invoke-Program "msiexec.exe" "/x `"$installer_path`" /qn /norestart"
+    # Without the last option, Windows Installer closes every program that has a
+    # file of the app open.  On GitHub's computers, that can be the program that
+    # runs them, and then the computer is lost.
+    Invoke-Program "msiexec.exe" `
+        "/x `"$installer_path`" /qn /norestart MSIRESTARTMANAGERCONTROL=Disable"
 } else {
     if ($installed.UninstallString -notmatch '^"([^"]+)"(.*)$') {
         throw "Cannot read the command to uninstall: $($installed.UninstallString)"
