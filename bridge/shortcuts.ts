@@ -1,6 +1,7 @@
 import type {PageShortcut} from "../generated/PageShortcut.ts";
 
 import {listen_for_alt} from "./alt_key.ts";
+import {is_area_key} from "./area_key.ts";
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
 
@@ -10,13 +11,7 @@ function shortcut_for_key(event: KeyboardEvent): PageShortcut | undefined {
     }
     // The Tab key never leaves the page. The web app doesn't use this key, and
     // browsers use it for the same.
-    if (
-        event.key === "F6" &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey
-    ) {
+    if (is_area_key(event)) {
         return "focus_rail";
     }
     if (event.altKey || !(event.ctrlKey || event.metaKey)) {
