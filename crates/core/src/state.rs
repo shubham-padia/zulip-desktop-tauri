@@ -996,14 +996,14 @@ mod tests {
         let fixture = Fixture::new();
         let icon_url: Url = "https://a.test/icon.png".parse().unwrap();
         let mut state = fixture.load();
-        let organization_id = state
-            .add_organization(ServerInfo {
-                icon_url: Some(icon_url.clone()),
-                ..ServerInfo::not_yet_known("https://a.test".parse().unwrap())
-            })
-            .unwrap();
+        let info = ServerInfo {
+            icon_url: Some(icon_url.clone()),
+            ..ServerInfo::not_yet_known("https://a.test".parse().unwrap())
+        };
+        let organization_id = state.add_organization(info.clone()).unwrap();
         let account_id = state.add_account(organization_id).unwrap();
-        state.take_missing_icons(Instant::now());
+        let now = Instant::now();
+        state.take_missing_icons(now);
         state.save_icon(&icon_url, b"GIF89a").unwrap();
         let copy_url = state.snapshot().organizations[0].icon_url.clone().unwrap();
         let name = copy_url.path().trim_start_matches('/');
@@ -1014,6 +1014,10 @@ mod tests {
         state.remove_organization(account_id).unwrap();
         assert!(!copy.exists());
         assert_eq!(state.read_icon(name), None);
+
+        // It is needed at once if the user connects again.
+        state.add_organization(info).unwrap();
+        assert_eq!(state.take_missing_icons(now), [icon_url]);
     }
 
     #[test]
