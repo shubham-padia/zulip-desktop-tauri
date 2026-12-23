@@ -198,6 +198,20 @@ fn follow_full_screen(app: &AppHandle) {
     }
 }
 
+/// Whether the window is in full screen, also if a web view did that for a
+/// video. On Linux, `is_fullscreen` only knows what the app itself did.
+pub(crate) fn covers_screen(window: &Window) -> tauri::Result<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::{gdk::WindowState, prelude::WidgetExt};
+
+        let gdk_window = window.gtk_window()?.window();
+        Ok(gdk_window.is_some_and(|window| window.state().contains(WindowState::FULLSCREEN)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    window.is_fullscreen()
+}
+
 fn title(app: &AppHandle) -> String {
     let content = app
         .state::<AppState>()

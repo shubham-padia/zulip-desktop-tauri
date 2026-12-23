@@ -41,6 +41,7 @@ use crate::{
     i18n::tr,
     links,
     login::Logins,
+    menu,
     notifications::PageNotifications,
     platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
@@ -63,6 +64,13 @@ pub(crate) struct PageInsets {
 }
 
 impl PageInsets {
+    const NONE: Self = Self {
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 0.0,
+    };
+
     fn bounds(self, window: LogicalSize<f64>) -> Rect {
         let width = (window.width - self.left - self.right).max(0.0);
         let height = (window.height - self.top - self.bottom).max(0.0);
@@ -77,6 +85,8 @@ impl PageInsets {
 #[derive(Default)]
 pub(crate) struct PageLayout {
     insets: Mutex<Option<PageInsets>>,
+    /// The page that shows a video in full screen.
+    full_screen: Mutex<Option<OrganizationId>>,
     /// The page that the user sees.
     shown: Mutex<Option<OrganizationId>>,
     /// When the user last left each page.
@@ -90,6 +100,25 @@ const LONGEST_ANSWER: Duration = Duration::from_secs(10);
 impl PageLayout {
     pub(crate) fn set(&self, insets: Option<PageInsets>) {
         *lock(&self.insets) = insets;
+    }
+
+    fn set_full_screen(&self, organization_id: OrganizationId, is_full_screen: bool) {
+        let mut full_screen = lock(&self.full_screen);
+        if is_full_screen {
+            *full_screen = Some(organization_id);
+        } else if *full_screen == Some(organization_id) {
+            *full_screen = None;
+        }
+    }
+
+    /// Whether the active page shows a video in full screen. A page can say so
+    /// at any time, so this only counts while the window covers the screen, and
+    /// while the shell has a place for the page.
+    fn has_video(&self, active: Option<OrganizationId>, is_window_full_screen: bool) -> bool {
+        is_window_full_screen
+            && lock(&self.insets).is_some()
+            && active.is_some()
+            && *lock(&self.full_screen) == active
     }
 
     /// Returns whether another page than before is shown.
@@ -570,6 +599,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
             match payload.event() {
                 PageLoadEvent::Started => {
                     app.state::<Logins>().stop(organization_id);
+                    app.state::<PageLayout>()
+                        .set_full_screen(organization_id, false);
                     let has_to_check =
                         connections::update_page(app, organization_id, PageState::loading_started);
                     // A login on another site doesn't need the server yet.
@@ -717,6 +748,19 @@ fn is_at(app: &AppHandle, organization_id: OrganizationId, address: &ServerUrl) 
         .is_some_and(|url| address.contains(&url))
 }
 
+/// Gives a page the whole window while it shows a video in full screen. The web
+/// view only makes the window cover the screen. On macOS, it opens another
+/// window for the video.
+pub(crate) fn set_full_screen(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    is_full_screen: bool,
+) {
+    app.state::<PageLayout>()
+        .set_full_screen(organization_id, is_full_screen);
+    lay_out(app);
+}
+
 pub(crate) fn run_script(
     app: &AppHandle,
     organization_id: OrganizationId,
@@ -786,13 +830,21 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
     let layout = app.state::<PageLayout>();
-    let insets = *lock(&layout.insets);
     let active = app.state::<AppState>().read(|state| {
         state
             .active_organization_id()
             .filter(|organization_id| state.page(*organization_id).is_usable())
     });
     let active_label = active.map(label);
+    let has_video = layout.has_video(active, shell::covers_screen(&window)?);
+    if let Err(error) = menu::make_room_for_video(app, has_video) {
+        log::error!("Could not show or hide the menu bar: {error}");
+    }
+    let insets = if has_video {
+        Some(PageInsets::NONE)
+    } else {
+        *lock(&layout.insets)
+    };
     let size = room(&window)?;
 
     for webview in window.webviews() {
@@ -899,6 +951,25 @@ mod tests {
     #[test]
     fn a_page_is_never_smaller_than_nothing() {
         assert_eq!(bounds(20.0, 20.0).size, LogicalSize::new(0.0, 0.0).into());
+    }
+
+    #[test]
+    fn a_page_gets_the_whole_window_for_a_video() {
+        let layout = PageLayout::default();
+        let [id, other_id] = [OrganizationId::generate(), OrganizationId::generate()];
+        layout.set_full_screen(id, true);
+        assert!(!layout.has_video(Some(id), true));
+
+        layout.set(Some(INSETS));
+        assert!(layout.has_video(Some(id), true));
+        assert!(!layout.has_video(Some(id), false));
+        assert!(!layout.has_video(Some(other_id), true));
+        assert!(!layout.has_video(None, true));
+
+        layout.set_full_screen(other_id, false);
+        assert!(layout.has_video(Some(id), true));
+        layout.set_full_screen(id, false);
+        assert!(!layout.has_video(Some(id), true));
     }
 
     #[test]

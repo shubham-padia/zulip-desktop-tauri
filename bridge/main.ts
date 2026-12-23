@@ -1,4 +1,5 @@
 import {create_electron_bridge} from "./electron_bridge.ts";
+import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
 import {replace_print} from "./print.ts";
@@ -28,6 +29,7 @@ if (window.top === window && window.location.origin === page_origin) {
         },
     });
     watch_history();
+    watch_full_screen();
     hide_website_navigation();
     watch_sounds();
     watch_user();
