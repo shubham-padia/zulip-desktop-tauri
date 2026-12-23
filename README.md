@@ -18,6 +18,8 @@ This app is under development and is not ready for daily use.
 and its checks, and what a commit should look like.
 [docs/architecture.md](docs/architecture.md) explains how the parts of the app
 work together.
+[docs/testing.md](docs/testing.md) explains how to run the tests, and why one
+fails.
 [docs/releasing.md](docs/releasing.md) explains how a release is made.
 
 Administrators can choose organizations and settings for everybody who uses a

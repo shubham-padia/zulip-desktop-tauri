@@ -108,6 +108,9 @@ cargo test --features tauri/custom-protocol --test full_screen -- --ignored # on
 pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 
+To run one test, or to find out why one fails, read
+[docs/testing.md](docs/testing.md).
+
 You need [uv](https://docs.astral.sh/uv/), Node.js 22.18 or later, pnpm, Rust,
 and [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
 
