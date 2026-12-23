@@ -64,6 +64,27 @@ export function settings_page(snapshot: Snapshot): TemplateResult {
     </div>`;
 }
 
+// How many settings a search has found, for screen readers.
+export function search_announcement(snapshot: Snapshot): string {
+    const query = settings_state.query.trim();
+    if (query === "") {
+        return "";
+    }
+    const count = matching_sections(all_sections(snapshot), query)
+        .flatMap(({groups}) => groups)
+        .flatMap(({rows}) => rows).length;
+    return count === 0
+        ? no_results_text(query)
+        : $t(
+              {defaultMessage: "{count, plural, one {# setting found} other {# settings found}}"},
+              {count},
+          );
+}
+
+function no_results_text(query: string): string {
+    return $t({defaultMessage: "No settings match “{query}”."}, {query});
+}
+
 export function close_settings(): void {
     settings_state.query = "";
     run(commands.show_view(settings_state.view_before));
@@ -171,10 +192,10 @@ function move_between_sections(event: KeyboardEvent): void {
 }
 
 function search_results(sections: Section[], query: string): TemplateResult {
-    const results = matching_sections(sections, query.toLowerCase());
+    const results = matching_sections(sections, query);
     if (results.length === 0) {
         return html`<section>
-            <p role="status">${$t({defaultMessage: "No settings match “{query}”."}, {query})}</p>
+            <p>${no_results_text(query)}</p>
         </section>`;
     }
     return html`${results.map(
@@ -187,6 +208,7 @@ function search_results(sections: Section[], query: string): TemplateResult {
 }
 
 function matching_sections(sections: Section[], query: string): Section[] {
+    const wanted_text = query.toLowerCase();
     return sections
         .map((section) => ({
             ...section,
@@ -200,7 +222,7 @@ function matching_sections(sections: Section[], query: string): Section[] {
                             // These mark where a name starts and ends in a text.
                             .replaceAll(/[\u{2068}\u{2069}]/gu, "")
                             .toLowerCase()
-                            .includes(query),
+                            .includes(wanted_text),
                     ),
                 }))
                 .filter(({rows}) => rows.length > 0),

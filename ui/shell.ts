@@ -29,7 +29,7 @@ import {notice, notice_announcement} from "./notice.ts";
 import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
-import {handle_escape, settings_page} from "./settings/page.ts";
+import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
 import {settings_state} from "./settings/state.ts";
 
 const pane = document.createElement("div");
@@ -195,7 +195,7 @@ function page(snapshot: Snapshot): unknown {
 function page_announcement(snapshot: Snapshot): string {
     const {view} = snapshot;
     if (view === "settings") {
-        return "";
+        return search_announcement(snapshot);
     }
     const active = active_organization(snapshot);
     return view === "add_organization" || active === undefined
