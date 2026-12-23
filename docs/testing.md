@@ -26,8 +26,8 @@ to write one.
   checks on Linux that a second start shows only the page of the open
   organization. It needs `pnpm build:ui` first, and shows the window. CI runs it
   under Wayland, and also `notification_click`, which checks that a click on a
-  notification brings the window to the front. `hidden_print` does
-  this under X11, and checks that only the open page can print.
+  notification brings the window to the front. `hidden_print` and `video_place`
+  do this under X11, for the print dialog and for a video in full screen.
 
 `tools/check` runs all that need no window. [AGENTS.md](../AGENTS.md) lists the
 other commands.
