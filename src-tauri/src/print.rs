@@ -5,7 +5,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(target_os = "linux")]
+use tauri::Webview;
 use tauri::{AppHandle, Manager};
+#[cfg(target_os = "linux")]
+use webkit2gtk::WebViewExt;
 use zulip_desktop_core::{OrganizationId, State};
 
 use crate::{
@@ -74,22 +78,49 @@ impl PrintLimit {
 
 /// Prints the page that the user sees.
 pub(crate) fn print(app: &AppHandle) -> tauri::Result<()> {
+    let active = app.state::<AppState>().read(State::active_organization_id);
+    if let (Some(webview), Some(organization_id)) = (pages::active(app), active)
+        && may_print(app, organization_id)?
+    {
+        webview.print()?;
+    }
+    Ok(())
+}
+
+/// Whether the dialog for a page may open now. The limit counts this as an
+/// opened dialog.
+fn may_print(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<bool> {
     // The dialog takes the keyboard from the window. So a page can't cover one
     // with another.
     let has_keyboard = shell::window(app).map_or(Ok(false), |window| window.is_focused())?;
     let active = app.state::<AppState>().read(State::active_organization_id);
-    let (Some(webview), Some(organization_id), true) = (pages::active(app), active, has_keyboard)
-    else {
-        return Ok(());
-    };
-    if !app
-        .state::<PrintLimit>()
-        .is_next_allowed(organization_id, Instant::now())
-    {
-        log::warn!("Organization {organization_id} prints too often");
-        return Ok(());
+    if !has_keyboard || active != Some(organization_id) {
+        return Ok(false);
     }
-    webview.print()
+    let is_allowed = app
+        .state::<PrintLimit>()
+        .is_next_allowed(organization_id, Instant::now());
+    if !is_allowed {
+        log::warn!("Organization {organization_id} prints too often");
+    }
+    Ok(is_allowed)
+}
+
+/// Keeps a page from opening the dialog by itself when it may not.
+///
+/// On macOS, a web view ignores `window.print`, and the bridge replaces it.
+#[cfg(target_os = "linux")]
+pub(crate) fn watch(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        // `true` stops WebKitGTK, which would open its dialog after this.
+        webview.inner().connect_print(move |_, _| {
+            !may_print(&app, organization_id).unwrap_or_else(|error| {
+                log::error!("Could not find out whether a page may print: {error}");
+                false
+            })
+        });
+    })
 }
 
 #[cfg(test)]

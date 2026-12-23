@@ -17,6 +17,11 @@ const PAGE: &str = r#"<!DOCTYPE html>
 <script>
     setInterval(() => {
         window.close();
+        // The page would stop here while a dialog is open. On Windows, that opens
+        // inside the page, so nobody sees it.
+        if (!navigator.userAgent.includes("Windows")) {
+            window.print();
+        }
         fetch("/still-here");
     }, 100);
 </script>
@@ -24,7 +29,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
-fn a_page_cannot_close_itself() {
+fn a_hidden_page_can_neither_close_nor_print() {
     let (sender, requests) = mpsc::channel();
     let address = app::serve(move |path| {
         // The test stops listening when it has its result.
