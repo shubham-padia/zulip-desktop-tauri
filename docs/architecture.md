@@ -16,7 +16,7 @@ rules to follow.
 | Bridge            | `bridge/`      | Inside of the organization page | Gives the web app `window.electron_bridge` to use |
 
 The web view of an organization lies on top of the shell. The shell leaves an
-area free and reports its position (`place_page`), and `pages.rs` puts the page
+area free and reports its position (`place_page`), and `pages/layout.rs` puts the page
 of the active organization there. If a page doesn't load, its web view is
 hidden, and the shell explains the problem in the same place.
 
