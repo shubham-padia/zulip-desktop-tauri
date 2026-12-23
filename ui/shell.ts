@@ -7,6 +7,7 @@ import type {View} from "../generated/View.ts";
 
 import {run, with_unsaved} from "./actions.ts";
 import {
+    add_organization_announcement,
     add_organization_page,
     close_add_organization_page,
     focus_address,
@@ -192,10 +193,14 @@ function page(snapshot: Snapshot): unknown {
 // What a screen reader says when it changes. It only notices a change inside an
 // element that was already there, so all pages share this one.
 function page_announcement(snapshot: Snapshot): string {
+    const {view} = snapshot;
+    if (view === "settings") {
+        return "";
+    }
     const active = active_organization(snapshot);
-    return snapshot.view === "organization" && active !== undefined
-        ? connection_problem_title(active)
-        : "";
+    return view === "add_organization" || active === undefined
+        ? add_organization_announcement()
+        : connection_problem_title(active);
 }
 
 function organization_page(organization: OrganizationSnapshot, snapshot: Snapshot): TemplateResult {
