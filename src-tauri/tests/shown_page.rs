@@ -1,16 +1,18 @@
-//! Checks that a second start doesn't show the page of another organization.
-//! It would cover the open one, and take what the user types.
+//! Checks which page the window shows. The page of another organization would
+//! cover the open one, and take what the user types.
 #![cfg(target_os = "linux")]
 
 mod app;
 
 use std::{
     collections::HashMap,
-    io,
+    io::{self, Write},
+    net::{TcpListener, TcpStream},
     sync::{
         atomic::{AtomicU32, Ordering},
-        mpsc::{self, Receiver, RecvTimeoutError},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
+    thread,
     time::Duration,
 };
 
@@ -52,6 +54,48 @@ fn a_second_start_shows_only_the_open_page() {
         let pages = collect(&reports, |pages| pages.values().any(was_visible)).unwrap();
         let shown = pages.values().filter(|reports| was_visible(reports));
         assert_eq!(shown.count(), 1, "after a start with {option}: {pages:?}");
+    }
+}
+
+/// The page can explain the problem, or check the browser and load again. Some of
+/// these checks wait until somebody sees them.
+#[test]
+#[ignore = "it opens the app, so it needs a display"]
+fn the_error_page_of_a_login_site_is_shown() {
+    let (listener, address) = app::listen().unwrap();
+    let (login_listener, login_address) = app::listen().unwrap();
+    let log_in = format!("<script>location = '{login_address}'</script>");
+    app::serve(listener, move |path| match path {
+        "/" => Some("<script>location = '/login/'</script>".to_owned()),
+        "/login/" => Some(log_in.clone()),
+        _ => None,
+    });
+    let (sender, reports) = mpsc::channel();
+    thread::spawn(move || fail(&login_listener, &sender));
+    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let _app = App::start(data.command(&[])).unwrap();
+
+    // The first reports can be from before the app has shown its window.
+    let was_visible =
+        (0..100).any(|_| reports.recv_timeout(TIMEOUT).unwrap() == "/page/login/visible");
+    assert!(was_visible);
+}
+
+/// Answers each request with an error and a page, and sends its path.
+fn fail(listener: &TcpListener, paths: &Sender<String>) {
+    let respond = |mut stream: TcpStream, paths: &Sender<String>| -> io::Result<()> {
+        // The test stops listening when it has its result.
+        let _ = paths.send(app::read_path(&stream)?);
+        let page = PAGE.replace("NAME", "login");
+        write!(
+            stream,
+            "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\n\
+             Connection: close\r\n\r\n{page}"
+        )
+    };
+    for stream in listener.incoming().flatten() {
+        let paths = paths.clone();
+        thread::spawn(move || respond(stream, &paths));
     }
 }
 
