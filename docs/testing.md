@@ -28,7 +28,8 @@ to write one.
   `pnpm build:ui` first, and shows the window. CI runs it under Wayland, and also
   `notification_click`, which checks that a click on a notification brings the
   window to the front. `hidden_print` and `video_place` do this under X11, for the
-  print dialog and for a video in full screen.
+  print dialog and for a video in full screen. `downloads` runs on
+  each system, and checks that only the open page saves files.
 
 `tools/check` runs all that need no window. [AGENTS.md](../AGENTS.md) lists the
 other commands.

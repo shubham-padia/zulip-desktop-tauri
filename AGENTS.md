@@ -105,6 +105,7 @@ cargo test --test moved_server -- --ignored # pages follow a server to its new a
 cargo test --test outage -- --ignored    # pages open after an outage; opens the app hidden
 cargo test --test private_folders -- --ignored # not on Windows: other users can't read the files; opens the app hidden
 cargo test --test reopen -- --ignored    # only on Linux: starts again after a quit; takes the focus
+cargo test --features tauri/custom-protocol --test downloads -- --ignored # only the open page saves files; opens the app
 cargo test --features tauri/custom-protocol --test open_menu -- --ignored # only on Linux: ends with an open menu; needs xdotool; takes the mouse
 cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # only on Linux: only the open page prints; takes the focus
 cargo test --features tauri/custom-protocol --test video_place -- --ignored # only on Linux: a video doesn't change the next window; needs xdotool; takes the focus
