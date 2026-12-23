@@ -453,7 +453,13 @@ impl State {
             .get(organization_id)
             .ok_or(StateError::UnknownOrganization)?;
         saved.active_organization_id = Some(organization_id);
-        self.keep_organizations(saved);
+        if saved != self.saved {
+            // Each file takes time on the disk, and the user waits for this. The
+            // copy needs only the list, which stays the same. `save` has logged
+            // the error.
+            let _ = save(&self.organizations_file, &saved);
+            self.saved = saved;
+        }
         self.view = View::Organization;
         self.remember_use();
         Ok(())
