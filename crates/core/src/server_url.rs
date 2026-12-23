@@ -58,7 +58,9 @@ impl ServerUrl {
     /// Returns an error if the text can't be the address of a server.
     pub fn from_address(address: &str) -> Result<Self, ServerUrlError> {
         let address = address.trim();
-        if address.contains("://") {
+        if let Some((scheme, rest)) = split_mistyped_scheme(address) {
+            format!("{scheme}://{rest}").parse()
+        } else if address.contains("://") {
             address.parse()
         } else if is_localhost(address) {
             format!("http://{address}").parse()
@@ -93,6 +95,17 @@ impl ServerUrl {
         let url = self.0.join(icon).ok()?;
         matches!(url.scheme(), "http" | "https").then_some(url)
     }
+}
+
+/// Finds an address such as `https//chat.zulip.org`, which would lead to a
+/// server with the name "https".
+fn split_mistyped_scheme(input: &str) -> Option<(&str, &str)> {
+    let (scheme, rest) = input.split_once('/')?;
+    let scheme = scheme.strip_suffix(':').unwrap_or(scheme);
+    let is_known = ["http", "https"]
+        .iter()
+        .any(|known| scheme.eq_ignore_ascii_case(known));
+    is_known.then(|| (scheme, rest.trim_start_matches('/')))
 }
 
 /// Development servers don't have a certificate.
@@ -178,6 +191,17 @@ mod tests {
             "https://zulip.example.com:8443"
         );
         assert_eq!(typed("http://zulip.internal"), "http://zulip.internal");
+    }
+
+    #[test]
+    fn a_mistyped_scheme_is_understood() {
+        assert_eq!(typed("https//chat.zulip.org"), "https://chat.zulip.org");
+        assert_eq!(
+            typed("https:/chat.zulip.org/login/"),
+            "https://chat.zulip.org"
+        );
+        assert_eq!(typed("HTTP//zulip.example.com"), "http://zulip.example.com");
+        assert_eq!(typed("https.example.com"), "https://https.example.com");
     }
 
     #[test]
