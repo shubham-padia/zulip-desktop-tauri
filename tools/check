@@ -18,7 +18,7 @@ check_ui() {
     pnpm --silent lint:css
     pnpm --silent lint:prettier
     node --no-warnings tools/extract-strings.ts --check
-    pnpm --silent test run
+    pnpm --silent test run --coverage
 }
 
 check_rust() {

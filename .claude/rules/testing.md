@@ -18,6 +18,8 @@ paths:
 - A TypeScript test fails if the code logs an error, uses the internet, or
   never uses a replacement for `console`. A test that expects an error replaces
   `console.error()`. See `tools/strict-tests.ts`.
+- The TypeScript tests run every line of `ui/` and `bridge/`, and `tools/check`
+  fails if they miss one. `vitest.config.ts` lists the few exceptions.
 - Tests never touch the internet. Run a fake Zulip server on localhost.
 - Tests never use the developer's profile, keychain or running app.
 - Never wait for a fixed time. Wait for a condition, or use a fake clock.
