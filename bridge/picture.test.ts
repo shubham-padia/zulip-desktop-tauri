@@ -16,12 +16,15 @@ test("a notification has no picture if that can't be loaded", async () => {
         "no such file": vi.fn().mockResolvedValue(new Response("", {status: 404})),
         "no picture": vi.fn().mockResolvedValue(new Response("<html>")),
     };
-    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("Not an image")));
+    const read_image = vi.fn().mockRejectedValue(new Error("Not an image"));
+    vi.stubGlobal("createImageBitmap", read_image);
 
     for (const [name, fetch] of Object.entries(failures)) {
         vi.stubGlobal("fetch", fetch);
         expect(await load_picture("/avatar/5"), name).toBeNull();
     }
+    // The page of an error can be a picture too.
+    expect(read_image).toHaveBeenCalledOnce();
 });
 
 test("the app loads a picture that the page may not read", async () => {
@@ -44,12 +47,12 @@ test("the app gets the pixels in the size that it expects", async () => {
         data: new Uint8ClampedArray(width * height * 4).fill(7),
     }));
     const context = {drawImage, getImageData};
-    vi.spyOn(document, "createElement").mockReturnValue(
-        Object.assign(document.createElement("canvas"), {getContext: () => context}),
-    );
+    const canvas = Object.assign(document.createElement("canvas"), {getContext: () => context});
+    vi.spyOn(document, "createElement").mockReturnValue(canvas);
 
     const picture = await load_picture("/avatar/5");
 
+    expect(canvas).toMatchObject({width: 96, height: 96});
     expect(drawImage).toHaveBeenCalledExactlyOnceWith(image, 0, 0, 96, 96);
     expect(picture).toEqual({pixels: Array.from({length: 96 * 96 * 4}, () => 7)});
 });

@@ -78,6 +78,33 @@ test("the wheel zooms only with Ctrl", () => {
     expect(shortcuts).toEqual(["zoom_in", "zoom_out"]);
 });
 
+test("each turn of the wheel starts from nothing", () => {
+    const small_step = (ctrlKey: boolean): WheelEvent =>
+        new WheelEvent("wheel", {deltaY: -30, ctrlKey});
+
+    expect(shortcuts_after(small_step(true), small_step(false), small_step(true))).toEqual([]);
+    window.dispatchEvent(small_step(false));
+});
+
+test("the page doesn't also use what the app uses", () => {
+    for (const [event, is_used] of [
+        [new KeyboardEvent("keydown", {key: "F5", cancelable: true}), true],
+        [new KeyboardEvent("keydown", {key: "a", cancelable: true}), false],
+        // The page would scroll, already before there is enough for a zoom.
+        [new WheelEvent("wheel", {deltaY: 1, ctrlKey: true, cancelable: true}), true],
+        [new WheelEvent("wheel", {deltaY: 1, cancelable: true}), false],
+    ] as const) {
+        window.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(is_used);
+    }
+});
+
+test("Command with an arrow key does nothing on other systems", () => {
+    expect(
+        shortcuts_after(new KeyboardEvent("keydown", {key: "ArrowLeft", metaKey: true})),
+    ).toEqual([]);
+});
+
 test("only Alt on its own shows the menu bar", () => {
     const alt_down = new KeyboardEvent("keydown", {key: "Alt"});
     const alt_up = new KeyboardEvent("keyup", {key: "Alt"});

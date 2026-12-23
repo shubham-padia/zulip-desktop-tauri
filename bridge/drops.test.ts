@@ -33,11 +33,11 @@ test("dropped files arrive where the user dropped them", () => {
     const element_from_point = vi.fn(() => compose_box);
     document.elementFromPoint = element_from_point;
     const file = new File(["content"], "file.txt");
-    let accepted: string | undefined;
+    const asked = vi.fn();
     vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
         this: HTMLInputElement,
     ) {
-        accepted = this.accept;
+        asked({type: this.type, multiple: this.multiple, accept: this.accept});
         Object.defineProperty(this, "files", {value: [file]});
         this.dispatchEvent(new Event("change"));
     });
@@ -46,12 +46,18 @@ test("dropped files arrive where the user dropped them", () => {
 
     receive_drop("some-key", {x: 0.5, y: 0.25});
 
-    expect(accepted).toBe("application/some-key");
+    expect(asked).toHaveBeenCalledExactlyOnceWith({
+        type: "file",
+        multiple: true,
+        accept: "application/some-key",
+    });
     const [x, y] = [window.innerWidth / 2, window.innerHeight / 4];
     expect(element_from_point).toHaveBeenCalledExactlyOnceWith(x, y);
     const [event] = on_drop.mock.lastCall!;
     expect(event).toMatchObject({
         target: compose_box,
+        cancelable: true,
+        composed: true,
         clientX: x,
         clientY: y,
         dataTransfer: {files: [file]},

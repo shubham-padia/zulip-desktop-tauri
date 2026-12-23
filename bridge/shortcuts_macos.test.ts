@@ -45,7 +45,17 @@ test("Command with an arrow key moves the cursor in a text", () => {
 
 test("other arrow keys are for the page", () => {
     press("button", {key: "ArrowLeft", metaKey: false});
-    press("button", {key: "ArrowLeft", shiftKey: true});
+    for (const modifier of ["altKey", "ctrlKey", "shiftKey"]) {
+        press("button", {key: "ArrowLeft", [modifier]: true});
+    }
+
+    expect(report_page_event).not.toHaveBeenCalled();
+});
+
+test("macOS has its own use for Alt, and for the wheel with Control", () => {
+    window.dispatchEvent(new WheelEvent("wheel", {deltaY: -100, ctrlKey: true}));
+    window.dispatchEvent(new KeyboardEvent("keydown", {key: "Alt"}));
+    window.dispatchEvent(new KeyboardEvent("keyup", {key: "Alt"}));
 
     expect(report_page_event).not.toHaveBeenCalled();
 });

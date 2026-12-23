@@ -105,6 +105,7 @@ test("a frame gets nothing", async () => {
 
     expect(frame).not.toHaveProperty("electron_bridge");
     expect(replace_dialogs).not.toHaveBeenCalled();
+    expect(keep_open).not.toHaveBeenCalled();
 });
 
 test("the web app may always notify the user", async () => {
