@@ -86,7 +86,8 @@ pub(crate) fn follow(app: &AppHandle, organization_id: OrganizationId, url: Url)
     async_runtime::spawn_blocking(move || {
         let situation = Situation {
             is_in_use: is_in_use(&app, organization_id),
-            is_login: pages::content(&app, organization_id) == Some(PageContent::Login),
+            is_login: pages::content(&app, organization_id)
+                .is_some_and(|content| content != PageContent::WebApp),
         };
         match app
             .state::<RecentLinks>()
