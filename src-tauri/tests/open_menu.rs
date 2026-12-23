@@ -8,16 +8,14 @@
 #![cfg(target_os = "linux")]
 
 mod app;
+mod empty_pages;
 
 use std::{
     io,
     process::Command,
-    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
-
-use zulip_desktop_core::ServerUrl;
 
 use crate::app::{App, Data};
 
@@ -30,16 +28,8 @@ const ORGANIZATION: [&str; 2] = ["30", "53"];
 #[test]
 #[ignore = "it opens the app, and takes the mouse"]
 fn the_app_quits_while_the_menu_of_an_organization_is_open() {
-    let (sender, pages) = mpsc::channel();
-    let (listener, address) = app::listen().unwrap();
-    app::serve(listener, move |path| {
-        (path == "/").then(|| {
-            // The test stops listening when it has its result.
-            let _ = sender.send(());
-            String::new()
-        })
-    });
-    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let (url, pages) = empty_pages::serve().unwrap();
+    let data = Data::new(&url).unwrap();
     let mut app = App::start(data.command(&["--unfocused"])).unwrap();
     for _ in 0..2 {
         pages.recv_timeout(TIMEOUT).unwrap();

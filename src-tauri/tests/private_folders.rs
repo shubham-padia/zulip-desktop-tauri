@@ -2,10 +2,9 @@
 #![cfg(unix)]
 
 mod app;
+mod empty_pages;
 
-use std::{fs, os::unix::fs::PermissionsExt, sync::mpsc, time::Duration};
-
-use zulip_desktop_core::ServerUrl;
+use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
 
 use crate::app::{App, Data};
 
@@ -14,16 +13,10 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn the_folders_of_the_app_are_private() {
-    let (sender, requests) = mpsc::channel();
-    let (listener, address) = app::listen().unwrap();
-    app::serve(listener, move |path| {
-        // The test stops listening when it has its result.
-        let _ = sender.send(path.to_owned());
-        (path == "/").then(String::new)
-    });
-    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let (url, pages) = empty_pages::serve().unwrap();
+    let data = Data::new(&url).unwrap();
     let _app = App::start(data.command(&["--hidden"])).unwrap();
-    while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
+    pages.recv_timeout(TIMEOUT).unwrap();
 
     // On macOS, the rest is in the system's own place for web views.
     for folder in &data.folders[..2] {

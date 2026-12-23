@@ -4,10 +4,9 @@
 #![cfg(target_os = "linux")]
 
 mod app;
+mod empty_pages;
 
-use std::{process::Command, sync::mpsc, time::Duration};
-
-use zulip_desktop_core::ServerUrl;
+use std::{process::Command, time::Duration};
 
 use crate::app::{App, Data};
 
@@ -27,21 +26,13 @@ impl Drop for NextCopy<'_> {
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
 fn the_app_starts_again_if_the_user_opens_it_while_it_quits() {
-    let (sender, pages) = mpsc::channel();
-    let (listener, address) = app::listen().unwrap();
-    app::serve(listener, move |path| {
-        (path == "/").then(|| {
-            // The test stops listening when it has its result.
-            let _ = sender.send(());
-            String::new()
-        })
-    });
+    let (url, pages) = empty_pages::serve().unwrap();
     let wait_for_both_accounts = || {
         for _ in 0..2 {
             pages.recv_timeout(TIMEOUT).unwrap();
         }
     };
-    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let data = Data::new(&url).unwrap();
     let _next_copy = NextCopy(&data);
     let app = App::start(data.command(&["--hidden"])).unwrap();
     wait_for_both_accounts();
