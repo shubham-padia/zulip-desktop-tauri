@@ -230,6 +230,55 @@ test("the choice stays while it is saved", async () => {
     vi.useRealTimers();
 });
 
+test("two choices can wait for the app at the same time", async () => {
+    let save_theme!: () => void;
+    vi.mocked(commands.change_setting).mockImplementation(async (name) => {
+        await new Promise<void>((resolve) => {
+            if (name === "theme") {
+                save_theme = resolve;
+            }
+        });
+    });
+    theme_options()[2]!.click();
+    document.querySelector<HTMLElement>("#setting-start_minimized")!.click();
+
+    save_theme();
+    await vi.waitFor(() => {
+        expect(theme_options()[2]!.checked).toBe(false);
+    });
+    expect(document.querySelector<HTMLInputElement>("#setting-start_minimized")!.checked).toBe(
+        true,
+    );
+});
+
+test("the last of two quick choices stays", async () => {
+    const finish: (() => void)[] = [];
+    vi.mocked(commands.change_setting).mockImplementation(
+        async () =>
+            new Promise<void>((resolve) => {
+                finish.push(resolve);
+            }),
+    );
+    theme_options()[2]!.click();
+    theme_options()[1]!.click();
+
+    finish[0]!();
+    // Longer than the page needs to show what is saved.
+    await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+    });
+    expect(theme_options()[1]!.checked).toBe(true);
+});
+
+test("the settings open where the user left them", () => {
+    button("Files").click();
+    shell.show(example_snapshot(a));
+    button("Settings").click();
+    shell.show(settings());
+
+    expect(text("header h2")).toBe("Files");
+});
+
 test("a setting of the administrator can't be changed", () => {
     shell.show(settings({theme: "light"}, ["theme"]));
 
@@ -240,6 +289,24 @@ test("a setting of the administrator can't be changed", () => {
     expect(description.split(" ").map((id) => text(`#${id}`))).toContain(
         "Set by your administrator",
     );
+});
+
+test("only what the administrator set looks like it", () => {
+    const locked_rows = (): (string | undefined)[] =>
+        [...document.querySelectorAll("main .setting:has(.lock)")].map((row) =>
+            row.querySelector("[id^=setting-]")!.id.replace(/-label$/, ""),
+        );
+    const rows_that_are_off = (): number => document.querySelectorAll("main .is-off").length;
+    shell.show(settings());
+    expect(locked_rows()).toEqual([]);
+    expect(rows_that_are_off()).toBe(0);
+    expect(document.querySelector("[role=radiogroup]")!.getAttribute("aria-describedby")).toBe(
+        "setting-theme-hint",
+    );
+
+    shell.show(settings({}, ["theme", "language", "start_minimized"]));
+    expect(locked_rows()).toEqual(["setting-language", "setting-theme", "setting-start_minimized"]);
+    expect(rows_that_are_off()).toBe(3);
 });
 
 test("without organizations, the list says so", () => {
@@ -303,7 +370,14 @@ test("the list says which organization has a problem", () => {
         view: "settings",
     });
 
+    const problem = (): Element => document.querySelector(".organizations .problem")!;
     expect(text(".organizations .problem")).toBe("Logged out");
+    expect(problem().className).toContain("is-mild");
+
+    const connection = {type: "failed", problem: "unreachable", next_attempt: null} as const;
+    shell.show({...example_snapshot({...a, connection}), view: "settings"});
+    expect(text(".organizations .problem")).toBe("Can't connect");
+    expect(problem().className).not.toContain("is-mild");
 });
 
 test("after an organization is gone, the keyboard is at the next thing to use", () => {

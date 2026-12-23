@@ -61,6 +61,20 @@ test("a late answer doesn't replace a newer one", async () => {
     expect(draw).toHaveBeenCalledOnce();
 });
 
+test("a late failure doesn't remove a newer answer", async () => {
+    vi.spyOn(console, "error").mockReturnValue();
+    answer.get("a");
+    answer.get("b");
+    await finish(1, "about b");
+    calls[0]!.reject("failed");
+
+    await vi.waitFor(() => {
+        expect(console.error).toHaveBeenCalledOnce();
+    });
+    expect(answer.get("b")).toBe("about b");
+    expect(calls).toHaveLength(2);
+});
+
 test("the last answer stays until the app has asked again", async () => {
     answer.get("a");
     await finish(0, "before");
