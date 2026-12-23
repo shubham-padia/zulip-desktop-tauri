@@ -9,6 +9,7 @@
 #![cfg(windows)]
 
 mod app;
+mod web_app;
 
 use std::{
     sync::{Arc, OnceLock, mpsc},
@@ -33,20 +34,6 @@ const PAGE: &str = r#"<!DOCTYPE html>
 </script>
 "#;
 
-/// The app shows no page of another server.
-fn server_settings(address: &str) -> String {
-    format!(
-        r#"{{
-            "result": "success",
-            "authentication_methods": {{}},
-            "realm_name": "Test",
-            "realm_uri": "{address}",
-            "zulip_version": "10.0",
-            "zulip_feature_level": 400
-        }}"#
-    )
-}
-
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
 fn the_page_keeps_the_keyboard() {
@@ -62,7 +49,7 @@ fn the_page_keeps_the_keyboard() {
         }
         "/api/v1/server_settings" => address_for_answers
             .get()
-            .map(|address: &String| server_settings(address)),
+            .map(|address: &String| web_app::server_settings(address)),
         _ => None,
     })
     .unwrap();
