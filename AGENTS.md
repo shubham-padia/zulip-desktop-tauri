@@ -111,6 +111,7 @@ cargo test --features tauri/custom-protocol --test downloads -- --ignored # only
 cargo test --features tauri/custom-protocol --test background_page -- --ignored # not on macOS: a hidden page leaves the keyboard alone; needs xdotool on Linux; takes the focus
 cargo test --features tauri/custom-protocol --test go_back -- --ignored # only on Linux: goes back from an invitation; needs xdotool; takes the focus
 cargo test --features tauri/custom-protocol --test open_menu -- --ignored # only on Linux: ends with an open menu; needs xdotool; takes the mouse
+cargo test --features tauri/custom-protocol --test copied_picture -- --ignored # only on Linux: other programs get a copied picture; needs xdotool; takes the focus and the clipboard
 cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # only on Linux: only the open page prints; takes the focus
 cargo test --features tauri/custom-protocol --test links -- --ignored # only on Linux: links open in the browser; takes the focus
 cargo test --features tauri/custom-protocol --test login -- --ignored # only on Linux: a login comes back from the browser; takes the focus and the clipboard
