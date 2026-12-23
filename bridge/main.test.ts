@@ -1,21 +1,35 @@
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 import {keep_open} from "./close.ts";
+import {replace_dialogs} from "./dialogs.ts";
+import {watch_full_screen} from "./full_screen.ts";
+import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
+import {watch_pastes} from "./pasted_picture.ts";
+import {replace_print} from "./print.ts";
+import {listen_for_shortcuts} from "./shortcuts.ts";
 import {watch_sounds} from "./sounds.ts";
 import {watch_user} from "./user.ts";
 
 vi.mock("./close.ts");
 vi.mock("./commands.ts");
+vi.mock("./dialogs.ts");
 vi.mock("./full_screen.ts");
 vi.mock("./history.ts");
 vi.mock("./login_page.ts");
+vi.mock("./pasted_picture.ts");
 vi.mock("./print.ts");
 vi.mock("./shortcuts.ts");
 vi.mock("./sounds.ts");
 vi.mock("./user.ts");
 
 const origin = "https://zulip.example.com";
+
+const user_agents = {
+    linux: "Mozilla/5.0 (X11; Linux x86_64)",
+    macos: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    windows: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+};
 
 beforeEach(() => {
     vi.resetModules();
@@ -28,7 +42,12 @@ afterEach(() => {
 });
 
 // Runs the script in a new page, and returns the page's window.
-async function open_page(page: {origin: string; is_frame: boolean}): Promise<object> {
+async function open_page(page: {
+    origin: string;
+    is_frame: boolean;
+    system?: keyof typeof user_agents;
+}): Promise<object> {
+    vi.stubGlobal("navigator", {userAgent: user_agents[page.system ?? "linux"]});
     const page_window = {location: {origin: page.origin}, top: {}};
     if (!page.is_frame) {
         page_window.top = page_window;
@@ -43,6 +62,28 @@ test("the page of the organization gets the bridge", async () => {
     expect(hide_website_navigation).toHaveBeenCalledOnce();
     expect(watch_sounds).toHaveBeenCalledOnce();
     expect(watch_user).toHaveBeenCalledOnce();
+    expect(watch_full_screen).toHaveBeenCalledOnce();
+    expect(watch_history).toHaveBeenCalledOnce();
+});
+
+test.each([
+    ["linux", {pastes: 1, dialogs: 0, print: 0}],
+    ["macos", {pastes: 0, dialogs: 1, print: 1}],
+    ["windows", {pastes: 0, dialogs: 0, print: 0}],
+] as const)("the page gets what the web view of %s lacks", async (system, calls) => {
+    await open_page({origin, is_frame: false, system});
+
+    expect(watch_pastes).toHaveBeenCalledTimes(calls.pastes);
+    expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
+    expect(replace_print).toHaveBeenCalledTimes(calls.print);
+    expect(listen_for_shortcuts).toHaveBeenCalledExactlyOnceWith(system === "macos");
+});
+
+test("another site only gets the dialogs on macOS", async () => {
+    await open_page({origin: "https://login.example.org", is_frame: false, system: "macos"});
+
+    expect(replace_dialogs).toHaveBeenCalledOnce();
+    expect(replace_print).not.toHaveBeenCalled();
 });
 
 test("another site gets no bridge", async () => {
@@ -57,5 +98,8 @@ test("another site gets no bridge", async () => {
 });
 
 test("a frame gets nothing", async () => {
-    expect(await open_page({origin, is_frame: true})).not.toHaveProperty("electron_bridge");
+    const frame = await open_page({origin, is_frame: true, system: "macos"});
+
+    expect(frame).not.toHaveProperty("electron_bridge");
+    expect(replace_dialogs).not.toHaveBeenCalled();
 });
