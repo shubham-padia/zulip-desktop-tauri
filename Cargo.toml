@@ -9,6 +9,13 @@ license = "Apache-2.0"
 publish = false
 rust-version = "1.100"
 
+# A smaller app. Don't add `panic = "abort"`: an error in one part of the app
+# would then end all of it.
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = "symbols"
+
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
