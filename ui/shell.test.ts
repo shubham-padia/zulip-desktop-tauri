@@ -3,7 +3,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {button, press, start_shell} from "./test_shell.ts";
+import {button, plain, press, start_shell} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -44,6 +44,16 @@ test("the page of an organization is hidden while the shell shows something else
 
     expect(document.querySelector(".web-area")).toBeNull();
     expect(commands.place_page).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("the title says what the app shows", () => {
+    expect(plain(document.title)).toBe("Zulip - a");
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    expect(document.title).toBe("Zulip - Settings");
+
+    shell.show(example_snapshot());
+    expect(document.title).toBe("Zulip - Add organization");
 });
 
 test("the theme is the one that the user chose", () => {
