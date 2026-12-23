@@ -19,6 +19,8 @@ mod disconnect;
 mod downloads;
 #[cfg(target_os = "linux")]
 mod drops;
+#[cfg(target_os = "linux")]
+mod fatal_error;
 mod i18n;
 mod idle;
 mod installation;
@@ -100,7 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let arguments = env::args_os().map(|argument| argument.to_string_lossy().into_owned());
     let arguments = Arguments::parse(arguments)?;
     #[cfg(target_os = "linux")]
-    let sandbox = sandbox::turn_on();
+    let sandbox = prepare_webkit();
     let mut context = context();
     let config = context.config_mut();
     config.identifier = arguments.identifier(&config.identifier);
@@ -224,6 +226,16 @@ fn prepare_for_macos(
             page_dialogs::SCHEME,
             |context, request, responder| page_dialogs::handle(&context, &request, responder),
         )
+}
+
+/// Returns why if the pages are not isolated.
+#[cfg(target_os = "linux")]
+fn prepare_webkit() -> std::io::Result<()> {
+    // This ends the process if it only has to explain an error.
+    fatal_error::explain();
+    let sandbox = sandbox::turn_on();
+    fatal_error::watch();
+    sandbox
 }
 
 /// The other systems tell this to each web view.

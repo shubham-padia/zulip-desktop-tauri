@@ -319,6 +319,7 @@
     "Zulip couldn't save your last change, because it isn't allowed to write to {folder}.": "Zulip couldn't save your last change, because it isn't allowed to write to {folder}.",
     "Zulip couldn't save your last change. Check that your disk isn't full, then try again.": "Zulip couldn't save your last change. Check that your disk isn't full, then try again.",
     "Zulip Desktop v{version}": "Zulip Desktop v{version}",
+    "Zulip had to close, because a part of the system failed: {error}. If this happens at each start, the system may not let Zulip isolate its pages from your files. To see more, start zulip-desktop in a terminal.": "Zulip had to close, because a part of the system failed: {error}. If this happens at each start, the system may not let Zulip isolate its pages from your files. To see more, start zulip-desktop in a terminal.",
     "Zulip is up to date.": "Zulip is up to date.",
     "Zulip stopped using {path}.": "Zulip stopped using {path}.",
     "Zulip update": "Zulip update",

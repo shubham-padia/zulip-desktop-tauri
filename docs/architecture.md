@@ -106,6 +106,10 @@ goes on without it. So does the AppImage, whose folder the pages could not read.
 Pages can still use the fonts in the user's font folders. But a font there that
 is a link to another folder in the home folder is missing.
 
+This can't find everything that WebKitGTK needs for a page. If a page can't start
+with the sandbox, WebKitGTK ends the app. The app then says so, and never tries
+without the sandbox by itself.
+
 ## Tests
 
 - `cargo test -p zulip-desktop-core` has most tests. They need no window, so keep
