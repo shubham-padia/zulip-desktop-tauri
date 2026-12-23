@@ -1,7 +1,8 @@
-use std::path::Path;
+use std::{error::Error, path::Path};
 
 use notify_rust::{Hint, Notification as NativeNotification, NotificationResponse};
 use tauri::{AppHandle, async_runtime};
+use tokio::sync::Mutex;
 
 use super::{Appearance, NativeResult, Notification, Outcome};
 use crate::i18n::tr;
@@ -13,7 +14,7 @@ pub(super) async fn show(
     appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
-    let capabilities = async_runtime::spawn_blocking(notify_rust::get_capabilities).await??;
+    let capabilities = capabilities().await?;
     // Some desktops read the text as HTML. A message must not be able to add
     // a link or an image.
     let body = if capabilities.iter().any(|name| name == "body-markup") {
@@ -53,6 +54,16 @@ pub(super) async fn show(
         () = closed => handle.close_async().await,
     }
     Ok(outcome)
+}
+
+/// What the notifications of this desktop can show.
+async fn capabilities() -> Result<Vec<String>, Box<dyn Error + Send + Sync>> {
+    /// Each thread that asks keeps some files open for a while. Many at once
+    /// could take all that the app may open, and WebKitGTK would end the app.
+    static TURN: Mutex<()> = Mutex::const_new(());
+
+    let _turn = TURN.lock().await;
+    Ok(async_runtime::spawn_blocking(notify_rust::get_capabilities).await??)
 }
 
 fn escape(text: &str) -> String {

@@ -15,12 +15,17 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 
 const PAGE: &str = r#"<!DOCTYPE html>
 <script>
+    const is_linux = navigator.userAgent.includes("Linux");
     setInterval(() => {
         window.close();
         // The page would stop here while a dialog is open. On Windows, that opens
         // inside the page, so nobody sees it.
         if (!navigator.userAgent.includes("Windows")) {
             window.print();
+        }
+        // The other systems would show all of these on the screen.
+        for (let i = 0; is_linux && i < 20; i++) {
+            electron_bridge.new_notification("Hello", {}, () => true);
         }
         fetch("/still-here");
     }, 100);
@@ -29,7 +34,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
-fn a_hidden_page_can_neither_close_nor_print() {
+fn a_page_cannot_stop_the_app() {
     let (sender, requests) = mpsc::channel();
     let address = app::serve(move |path| {
         // The test stops listening when it has its result.
@@ -40,9 +45,10 @@ fn a_hidden_page_can_neither_close_nor_print() {
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let _app = data.start_app(&["--hidden"]).unwrap();
 
-    // Each of the two pages could ask a few times before it closes.
+    // Each of the two pages could ask a few times before it closes, and for a
+    // while before the app has too many files open.
     let mut count = 0;
-    while count < 40 {
+    while count < 100 {
         if requests.recv_timeout(TIMEOUT).unwrap() == "/still-here" {
             count += 1;
         }
