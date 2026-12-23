@@ -910,12 +910,12 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         Command::SaveLogs => save_logs::save_and_show(app),
         Command::ToggleAppDeveloperTools => {
             if let Some(webview) = app.get_webview(shell::WEBVIEW_LABEL) {
-                toggle_developer_tools(&webview);
+                toggle_developer_tools(app, &webview);
             }
         }
         Command::TogglePageDeveloperTools => {
             if let Some(webview) = pages::active(app) {
-                toggle_developer_tools(&webview);
+                toggle_developer_tools(app, &webview);
             }
         }
         Command::ToggleFullScreen => {
@@ -1007,9 +1007,28 @@ fn edit(app: &AppHandle, command: Command) -> tauri::Result<()> {
     Ok(())
 }
 
-fn toggle_developer_tools(webview: &Webview) {
+/// Lets the developer tools of a page start in a window of their own. macOS would
+/// put them into the window of the app, on top of the list of organizations.
+///
+/// The user can still move them there, which this keeps.
+#[cfg(target_os = "macos")]
+pub(crate) fn give_developer_tools_a_window() {
+    use objc2_foundation::{NSUserDefaults, ns_string};
+
+    let name = ns_string!("__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached");
+    let defaults = NSUserDefaults::standardUserDefaults();
+    if defaults.objectForKey(name).is_none() {
+        defaults.setBool_forKey(false, name);
+    }
+}
+
+fn toggle_developer_tools(app: &AppHandle, webview: &Webview) {
     if webview.is_devtools_open() {
         webview.close_devtools();
+        // On macOS, tools in the window of the app leave the page as wide as the
+        // window, and keep the keyboard.
+        pages::lay_out(app);
+        pages::focus(app);
     } else {
         webview.open_devtools();
     }

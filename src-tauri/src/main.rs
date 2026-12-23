@@ -322,6 +322,7 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     {
         spelling::turn_on_in_system();
         spelling::keep_typed_text();
+        menu::give_developer_tools_a_window();
     }
     shell::open(app.handle(), arguments)?;
     if let Err(error) = reset_result {
