@@ -112,24 +112,3 @@ with the sandbox, WebKitGTK ends the app. The app then says so, and never tries
 without the sandbox by itself. The user can set
 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` for that. The log always says when the
 pages are not isolated.
-
-## Tests
-
-- `cargo test -p zulip-desktop-core` has most tests. They need no window, so keep
-  decisions in the core.
-- `pnpm test run` tests the shell and the bridge in Node.js, with jsdom as the
-  page.
-- `cargo test --test isolation -- --ignored` opens the app hidden, with servers
-  of its own, and checks that accounts don't share logins. On Windows,
-  `end_of_session` does the same for drafts when the user logs out. There,
-  `keyboard` checks that a page gets what the user types. It shows the window.
-- `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
-  that it starts when it can't write its logs. `hostile_page` does the same for
-  what a page may not do to the rest of the app. On Linux, `silent_desktop` does
-  it for notifications that the desktop never answers, and `notification_text`
-  for texts that D-Bus doesn't take.
-- `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
-  checks on Linux that a second start shows only the page of the open
-  organization. It needs `pnpm build:ui` first, and shows the window. CI runs it
-  under Wayland, and also `notification_click`, which checks that a click on a
-  notification brings the window to the front.
