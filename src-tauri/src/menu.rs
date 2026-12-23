@@ -938,7 +938,7 @@ fn press_with_control(
     letter: Key,
 ) -> Result<(), Box<dyn Error>> {
     // Otherwise the keys would go to another app.
-    if !shell::window(app).is_some_and(|window| window.is_focused().unwrap_or_default()) {
+    if !shell::has_focus(app) {
         return Ok(());
     }
     // It releases the keys at the end of this function.

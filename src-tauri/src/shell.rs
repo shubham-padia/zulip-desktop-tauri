@@ -20,6 +20,9 @@ use tauri::TitleBarStyle;
 use {tauri::async_runtime, tokio::time};
 
 #[cfg(windows)]
+use winsafe::HWND;
+
+#[cfg(windows)]
 use crate::badge;
 #[cfg(target_os = "linux")]
 use crate::menu;
@@ -354,6 +357,18 @@ pub(crate) fn window(app: &AppHandle) -> Option<Window> {
 }
 
 /// Whether the user works in the window, and not in another app.
+///
+/// On Windows, Tauri says no from the moment when the app hides the page that
+/// had the keyboard, although no other app has it. So this asks the system.
+#[cfg(windows)]
+pub(crate) fn has_focus(app: &AppHandle) -> bool {
+    let window = window(app).and_then(|window| window.hwnd().ok());
+    let in_front = HWND::GetForegroundWindow();
+    matches!((window, in_front), (Some(window), Some(in_front)) if window.0 == in_front.ptr())
+}
+
+/// Whether the user works in the window, and not in another app.
+#[cfg(not(windows))]
 pub(crate) fn has_focus(app: &AppHandle) -> bool {
     window(app).is_some_and(|window| window.is_focused().unwrap_or_default())
 }
