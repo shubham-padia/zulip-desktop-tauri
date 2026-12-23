@@ -10,6 +10,8 @@ use serde_json::Value;
 use tempfile::NamedTempFile;
 use thiserror::Error;
 
+use crate::replace_file;
+
 const BYTE_ORDER_MARK: &[u8] = "\u{feff}".as_bytes();
 
 /// A file of JSON that survives a crash while it is written, and that is never
@@ -141,8 +143,7 @@ impl JsonFile {
         serde_json::to_writer_pretty(&mut file, value)?;
         file.write_all(b"\n")?;
         file.as_file().sync_all()?;
-        file.persist(&self.path)?;
-        Ok(())
+        replace_file(file, &self.path)
     }
 
     /// Copies the file to a new name beside it, so that writing doesn't lose
