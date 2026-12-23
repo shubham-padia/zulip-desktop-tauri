@@ -16,10 +16,7 @@ use arboard::Clipboard;
 use tauri::{AppHandle, Manager, async_runtime::spawn_blocking};
 use zulip_desktop_core::{LoginKey, OrganizationId};
 
-use crate::{
-    app_state::{AppState, lock},
-    shell,
-};
+use crate::{app_state::lock, pages};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -58,7 +55,9 @@ pub(crate) async fn wait_for_token(
     let logins = app.state::<Logins>();
     let number = logins.start(organization_id);
     while logins.is_waiting(organization_id, number) {
-        if is_visible(app, organization_id) {
+        // The clipboard can hold anything, so the app only looks at it while the
+        // user is at the login.
+        if pages::is_user_in(app, organization_id) {
             let key = key.clone();
             let token = spawn_blocking(move || {
                 Clipboard::new()
@@ -74,14 +73,6 @@ pub(crate) async fn wait_for_token(
         tokio::time::sleep(CHECK_INTERVAL).await;
     }
     None
-}
-
-/// The clipboard can hold anything, so the app only looks at it while the user
-/// is at the login.
-fn is_visible(app: &AppHandle, organization_id: OrganizationId) -> bool {
-    app.state::<AppState>()
-        .read(|state| state.is_on_screen(organization_id))
-        && shell::has_focus(app)
 }
 
 #[cfg(test)]

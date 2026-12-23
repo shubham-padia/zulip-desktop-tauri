@@ -17,7 +17,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    connections, opener, pages, shell,
+    connections, opener, pages,
 };
 
 /// Nobody clicks this many links in this time, but a script can.
@@ -81,7 +81,7 @@ pub(crate) fn follow(app: &AppHandle, organization_id: OrganizationId, url: Url)
     // Starting another program can take a while.
     async_runtime::spawn_blocking(move || {
         let situation = Situation {
-            is_in_use: is_in_use(&app, organization_id),
+            is_in_use: pages::is_user_in(&app, organization_id),
             is_login: pages::content(&app, organization_id)
                 .is_some_and(|content| content != PageContent::WebApp),
         };
@@ -95,7 +95,7 @@ pub(crate) fn follow(app: &AppHandle, organization_id: OrganizationId, url: Url)
                     page.keep_login_link(url, SystemTime::now());
                 });
                 // The user can have come back in the meantime.
-                if is_in_use(&app, organization_id) {
+                if pages::is_user_in(&app, organization_id) {
                     follow_waiting(&app, organization_id);
                 }
             }
@@ -140,17 +140,6 @@ pub(crate) fn may_navigate(app: &AppHandle, organization_id: OrganizationId, url
         follow(app, organization_id, url.clone());
     }
     !is_for_another_page && zulip_desktop_core::may_navigate(url)
-}
-
-/// Whether the user is in this page.
-///
-/// A page can ask for a new window at any time, and web views don't say
-/// whether the user clicked. A page that the user doesn't see must not
-/// interrupt them.
-fn is_in_use(app: &AppHandle, organization_id: OrganizationId) -> bool {
-    app.state::<AppState>()
-        .read(|state| state.is_on_screen(organization_id))
-        && shell::has_focus(app)
 }
 
 fn follow_now(app: &AppHandle, organization_id: OrganizationId, url: &Url) {
