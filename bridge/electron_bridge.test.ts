@@ -1,10 +1,12 @@
 import {beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
+import {receive_drop} from "./drops.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
 import {mute_notification_sounds} from "./sounds.ts";
 
 vi.mock("./commands.ts");
+vi.mock("./drops.ts");
 vi.mock("./sounds.ts");
 
 const connect_page = vi.mocked(commands.connect_page);
@@ -71,6 +73,16 @@ test("the app mutes the sounds of new messages", () => {
     on_message({type: "sounds", are_muted: true});
 
     expect(mute_notification_sounds).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+test("the page gets the files that the user drops on it", () => {
+    create_electron_bridge();
+    const [on_message] = connect_page.mock.lastCall!;
+    const message = {type: "files_dropped", key: "a-key", x: 0.5, y: 0.25} as const;
+
+    on_message(message);
+
+    expect(receive_drop).toHaveBeenCalledExactlyOnceWith("a-key", message);
 });
 
 test("a login token comes from the clipboard", async () => {
