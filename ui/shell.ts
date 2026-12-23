@@ -74,7 +74,9 @@ export async function initialize(): Promise<void> {
     window.addEventListener("blur", leave_controls);
     // The user pressed F6 in the page of an organization.
     window.addEventListener("focus-rail", () => {
-        focus_area(rail_or_notice());
+        if (!focus_area(rail_or_notice())) {
+            run(commands.focus_page());
+        }
     });
     document.addEventListener("contextmenu", on_contextmenu);
     await load_translation();
@@ -352,10 +354,12 @@ function rail_or_notice(): Element | null {
     return document.querySelector(".rail:not([hidden])") ?? pane.querySelector(".notice");
 }
 
-function focus_area(area: Element | null): void {
+// Returns whether the area has something to focus.
+function focus_area(area: Element | null): boolean {
     const button =
         area?.querySelector<HTMLElement>('[aria-current="page"]') ?? area?.querySelector("button");
     button?.focus({focusVisible: true});
+    return Boolean(button);
 }
 
 // The menu of the web view has items that make no sense here, such as Reload.

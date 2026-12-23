@@ -135,6 +135,16 @@ test("without the rail, F6 moves the keyboard to a notice", () => {
     expect(document.activeElement).toBe(button("Try again"));
 });
 
+test("the page keeps the keyboard if F6 finds nothing else", () => {
+    const snapshot = example_snapshot(a);
+    snapshot.settings.settings.show_sidebar = false;
+    shell.show(snapshot);
+
+    window.dispatchEvent(new Event("focus-rail"));
+
+    expect(commands.focus_page).toHaveBeenCalledOnce();
+});
+
 test("Escape does nothing where there is nothing to leave", () => {
     press("Escape");
     shell.show(example_snapshot());
