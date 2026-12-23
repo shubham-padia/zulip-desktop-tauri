@@ -40,12 +40,20 @@ pub(crate) fn watch(app: &AppHandle) {
 
 pub(crate) fn is_idle() -> Option<bool> {
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() && !has_mutter().unwrap_or_default() {
+    if !is_x11() && !has_mutter().unwrap_or_default() {
         return None;
     }
     UserIdle::get_time()
         .ok()
         .map(|time| time.as_seconds() >= IDLE_AFTER_SECONDS)
+}
+
+/// A Wayland desktop doesn't always set its variable, because apps also find it by
+/// its usual name. Then there is no X server either, or the app uses that.
+#[cfg(target_os = "linux")]
+fn is_x11() -> bool {
+    let is_set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    is_set("DISPLAY") && !is_set("WAYLAND_DISPLAY")
 }
 
 /// Under Wayland, only Mutter tells `user_idle2` when the user was last active.
