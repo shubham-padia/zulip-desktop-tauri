@@ -177,6 +177,11 @@ fn follow_now(app: &AppHandle, organization_id: OrganizationId, url: &Url) {
 
 /// Opens a link of the app's own page.
 pub(crate) fn open_in_browser(url: &Url) {
+    // The app's page has no other links. But WebView2 asks for the source of the
+    // page when the user presses Ctrl+U.
+    if !matches!(url.scheme(), "http" | "https" | "mailto") {
+        return;
+    }
     if let Err(error) = open_externally(url) {
         log::error!("Could not open a link of the app: {error}");
     }

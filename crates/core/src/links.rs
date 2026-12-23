@@ -38,8 +38,9 @@ impl LinkAction {
         match url.scheme() {
             "http" | "https" if is_uploaded_file(&organization.url, url) => Self::Download,
             "http" | "https" | "mailto" => Self::OpenExternally,
-            // These only have a meaning inside the page that made them.
-            "about" | "blob" | "data" | "javascript" => Self::Ignore,
+            // The first ones only have a meaning inside the page that made them.
+            // WebView2 asks for the last one when the user presses Ctrl+U.
+            "about" | "blob" | "data" | "javascript" | "view-source" => Self::Ignore,
             _ => Self::OfferInBrowser,
         }
     }
@@ -245,6 +246,14 @@ mod tests {
         ] {
             assert_eq!(action(url), LinkAction::Ignore, "{url}");
         }
+    }
+
+    #[test]
+    fn a_key_for_the_source_of_a_page_does_not_open_the_browser() {
+        assert_eq!(
+            action("view-source:https://zulip.example.com/"),
+            LinkAction::Ignore
+        );
     }
 
     #[test]
