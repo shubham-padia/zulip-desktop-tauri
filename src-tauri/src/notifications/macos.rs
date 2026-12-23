@@ -1,7 +1,13 @@
-use std::{path::Path, time::Duration};
+use std::{cell::Cell, path::Path, time::Duration};
 
-use mac_usernotifications::{Notification as NativeNotification, close_delivered, request_auth};
+use block2::RcBlock;
+use mac_usernotifications::{
+    Notification as NativeNotification, close_delivered, get_notification_settings,
+};
+use objc2::runtime::Bool;
+use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
 use tauri::AppHandle;
+use tokio::sync::oneshot;
 
 use super::{Appearance, NativeResult, Notification, Outcome};
 
@@ -16,8 +22,10 @@ pub(super) async fn show(
     appearance: Appearance,
     closed: impl Future<Output = ()> + Send,
 ) -> NativeResult {
-    // macOS asks the user only the first time.
-    if !request_auth().await? {
+    // macOS ends an app that has no bundle, such as a development copy, if it
+    // asks for permission. This gives an error first.
+    get_notification_settings().await?;
+    if !ask_for_permission().await {
         return Ok(Outcome::Closed);
     }
     let mut native = NativeNotification::new()
@@ -43,4 +51,27 @@ pub(super) async fn show(
             Ok(Outcome::Closed)
         }
     }
+}
+
+/// Returns whether the user allows notifications. macOS asks them only the first
+/// time.
+///
+/// `request_auth` of the library leaves out the badge. After that, macOS doesn't
+/// show the unread count on the icon in the Dock either.
+fn ask_for_permission() -> impl Future<Output = bool> {
+    let (sender, answer) = oneshot::channel();
+    let sender = Cell::new(Some(sender));
+    UNUserNotificationCenter::currentNotificationCenter()
+        .requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert
+                | UNAuthorizationOptions::Badge
+                | UNAuthorizationOptions::Sound,
+            &RcBlock::new(move |is_allowed: Bool, _| {
+                if let Some(sender) = sender.take() {
+                    // The app may be about to quit.
+                    let _ = sender.send(is_allowed.as_bool());
+                }
+            }),
+        );
+    async { answer.await.unwrap_or_default() }
 }
