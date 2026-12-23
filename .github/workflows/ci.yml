@@ -77,11 +77,11 @@ jobs:
       - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
       # On Linux this needs a display, and a session bus to find another copy
       # of the app. Between two tests, the display must not start again.
-      - name: Check that organizations are isolated, and that logs are optional
+      - name: Check what depends on the web view of the system
         run: |
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test private_folders \
-            --test notification_text --test silent_desktop --test reopen -- --ignored
+            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test outage \
+            --test private_folders --test notification_text --test silent_desktop --test reopen -- --ignored
       # Mutter is the part of GNOME that shows windows. Under X11, the mistake
       # that `shown_page` looks for doesn't show every time.
       - name: Check how the window comes to the front under Wayland

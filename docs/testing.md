@@ -16,7 +16,8 @@ to write one.
   `keyboard` checks that a page gets what the user types. It shows the window.
 - `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
   that it starts when it can't write its logs. `hostile_page` does the same for
-  what a page may not do to the rest of the app. On Linux, `silent_desktop` does
+  what a page may not do to the rest of the app, and `outage` for pages
+  that open again when their server is back. On Linux, `silent_desktop` does
   it for notifications that the desktop never answers, and `notification_text`
   for texts that D-Bus doesn't take.
 - `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
