@@ -25,7 +25,8 @@
     --p-ink: light-dark(hsl(246deg 28% 17%), hsl(246deg 25% 93%));
     --p-soft: light-dark(hsl(246deg 11% 39%), hsl(246deg 14% 71%));
     --p-field: light-dark(hsl(0deg 0% 100%), hsl(246deg 22% 12%));
-    --p-field-line: light-dark(hsl(246deg 28% 25% / 40%), hsl(246deg 50% 90% / 26%));
+    --p-field-line: light-dark(hsl(246deg 28% 25% / 60%), hsl(246deg 50% 90% / 50%));
+    --p-key-line: light-dark(hsl(246deg 28% 25% / 40%), hsl(246deg 50% 90% / 26%));
     --p-accent: hsl(254deg 62% 55%);
     --p-accent-hover: hsl(254deg 58% 49%);
     --p-accent-ink: hsl(0deg 0% 100%);

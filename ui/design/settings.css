@@ -589,7 +589,7 @@
         min-width: 24px;
         margin-inline-start: 3px;
         padding: 4px 6px;
-        border: 1px solid var(--p-field-line);
+        border: 1px solid var(--p-key-line);
         border-radius: 4px;
         background: var(--p-field);
         font: 600 14px/1 var(--p-font);
