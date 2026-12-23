@@ -301,7 +301,9 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
             // The other systems do this by themselves.
             #[cfg(target_os = "macos")]
             save_draft(app, organization_id);
-            load_again(app, organization_id);
+            if !leave_finished_sign_up(app, organization_id) {
+                load_again(app, organization_id);
+            }
         }
         // There may be nothing to reload yet.
         Connection::Loading => load(app, organization_id),
@@ -318,6 +320,29 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
     // A page also asks for this when it starts. But macOS only says that it does
     // once the server has answered.
     connections::check(app, organization_id);
+}
+
+/// Opens the login page in place of one that Reload has to leave. Returns whether
+/// it did.
+fn leave_finished_sign_up(app: &AppHandle, organization_id: OrganizationId) -> bool {
+    let Some(webview) = app.get_webview(&label(organization_id)) else {
+        return false;
+    };
+    // The main thread answers this, and it can be waiting for the state.
+    let Ok(page_url) = webview.url() else {
+        return false;
+    };
+    let target = app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id)?;
+        organization.url.reload_target(&page_url)
+    });
+    let Some(target) = target else {
+        return false;
+    };
+    if let Err(error) = webview.navigate(target) {
+        log::error!("Could not open the login page of an organization: {error}");
+    }
+    true
 }
 
 /// Ends a page that doesn't respond, because nothing else can stop it. It loads

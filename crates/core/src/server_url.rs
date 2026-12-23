@@ -92,6 +92,21 @@ impl ServerUrl {
         self.contains(page_url) && page_url.path() == "/accounts/send_confirm/"
     }
 
+    /// Where Reload leads from a page, if not to the same page.
+    ///
+    /// The link in Zulip's email opens in the browser, and the user signs up
+    /// there. The page that waits for it doesn't notice that, and has no way to
+    /// the login page.
+    #[must_use]
+    pub fn reload_target(&self, page_url: &Url) -> Option<Url> {
+        if !self.is_waiting_for_email(page_url) {
+            return None;
+        }
+        let mut login_url = self.0.clone();
+        login_url.set_path("/login/");
+        Some(login_url)
+    }
+
     /// Reads the address of an icon, which is a path on some servers and a
     /// whole URL on others. An empty one would lead to the front page.
     #[must_use]
@@ -249,6 +264,27 @@ mod tests {
         );
         assert_eq!(typed("HTTP//zulip.example.com"), "http://zulip.example.com");
         assert_eq!(typed("https.example.com"), "https://https.example.com");
+    }
+
+    #[test]
+    fn reload_leaves_only_the_page_that_waits_for_an_email() {
+        let url: ServerUrl = "https://a.test".parse().unwrap();
+        let target = |page_url: &str| {
+            url.reload_target(&page_url.parse().unwrap())
+                .map(String::from)
+        };
+        assert_eq!(
+            target("https://a.test/accounts/send_confirm/?email=new@a.test"),
+            Some("https://a.test/login/".to_owned())
+        );
+        for page_url in [
+            "https://a.test/",
+            "https://a.test/#accounts/send_confirm/",
+            "https://a.test/accounts/register/",
+            "https://b.test/accounts/send_confirm/",
+        ] {
+            assert_eq!(target(page_url), None, "{page_url}");
+        }
     }
 
     #[test]
