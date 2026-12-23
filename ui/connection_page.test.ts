@@ -126,6 +126,14 @@ test("a new proxy needs a restart before the app can connect", () => {
     button("Restart Zulip").click();
     expect(commands.restart).toHaveBeenCalledOnce();
 
+    // This server answered, so it isn't about the proxy.
+    const {organizations} = example_snapshot({
+        ...a,
+        connection: {type: "failed", problem: "server_error", next_attempt: null},
+    });
+    shell.show({...snapshot, organizations});
+    expect(text("h1")).toBe("Server error");
+
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     shell.show({...snapshot});
     expect(text("h1")).toBe("You're offline");

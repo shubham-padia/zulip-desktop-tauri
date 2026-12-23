@@ -362,6 +362,7 @@ mod tests {
         for input in [
             String::new(),
             "example".to_owned(),
+            format!("{url}/join/{KEY}a/"),
             url.to_string(),
             format!("{url}/join/"),
             format!("{url}/join/short/"),
