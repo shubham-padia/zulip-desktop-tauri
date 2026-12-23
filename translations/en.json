@@ -10,7 +10,6 @@
     "{name} can't be disconnected.": "{name} can't be disconnected.",
     "{name} settings": "{name} settings",
     "{name} will load when you're back online.": "{name} will load when you're back online.",
-    "{name}, {count, number} unread": "{name}, {count, number} unread",
     "{name}, {problem}": "{name}, {problem}",
     "{name}, {problem}, {unread_count, number} unread": "{name}, {problem}, {unread_count, number} unread",
     "{name}, {unread_count, number} unread": "{name}, {unread_count, number} unread",
