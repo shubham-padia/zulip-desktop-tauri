@@ -186,4 +186,16 @@ mod tests {
         assert_ne!(icon(6, 16), icon(8, 16));
         assert_eq!(icon(100, 16), icon(2000, 16));
     }
+
+    #[test]
+    fn the_edge_of_a_letter_is_between_the_two_colors() {
+        for (below, above, coverage, mixed) in [
+            (200, 255, 0.0, 200),
+            (200, 255, 0.2, 211),
+            (200, 100, 0.5, 150),
+            (200, 255, 1.0, 255),
+        ] {
+            assert_eq!(blend(below, above, coverage), mixed);
+        }
+    }
 }

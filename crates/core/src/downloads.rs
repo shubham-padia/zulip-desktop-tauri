@@ -407,7 +407,7 @@ const fn character_length(character: char) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{fs, thread};
 
     use tempfile::TempDir;
 
@@ -621,6 +621,36 @@ mod tests {
     }
 
     #[test]
+    fn a_page_that_closes_leaves_the_downloads_of_others() {
+        let (mut downloads, source) = start_two();
+        downloads.refuse(source.clone());
+        assert_eq!(downloads.end(&source, None, true), []);
+
+        assert_eq!(
+            downloads.cancel(OrganizationId::generate()),
+            Vec::<PathBuf>::new()
+        );
+
+        // The first end is of the refused download.
+        assert_eq!(downloads.end(&source, None, false), []);
+        assert_eq!(
+            downloads.end(&source, None, true),
+            [save(FILE, FILE), save(OTHER_FILE, OTHER_FILE)]
+        );
+    }
+
+    #[test]
+    fn a_new_page_has_nothing_to_do_with_the_downloads_of_the_old_one() {
+        let source = source();
+        let mut downloads = Downloads::default();
+        downloads.refuse(source.clone());
+        downloads.cancel(source.organization_id);
+
+        downloads.start(source.clone(), FILE.into(), Destination::Path(FILE.into()));
+        assert_eq!(downloads.end(&source, None, true), [save(FILE, FILE)]);
+    }
+
+    #[test]
     fn only_uploads_in_the_organization_are_saved_without_a_question() {
         let organization_url = "https://zulip.test".parse().unwrap();
         let mut settings = Settings::default();
@@ -696,6 +726,33 @@ mod tests {
         }
 
         assert!(reserve_path(&folder.path().join("missing"), "a.pdf").is_err());
+    }
+
+    #[test]
+    fn a_name_can_be_taken_at_the_last_moment() {
+        let folder = TempDir::new().unwrap();
+        thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..10 {
+                        reserve_path(folder.path(), "a.pdf").unwrap();
+                    }
+                });
+            }
+        });
+
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 80);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_leads_nowhere_does_not_keep_the_app_busy() {
+        let folder = TempDir::new().unwrap();
+        std::os::unix::fs::symlink("missing", folder.path().join("a.pdf")).unwrap();
+
+        let error = reserve_path(folder.path(), "a.pdf").unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     }
 
     #[test]

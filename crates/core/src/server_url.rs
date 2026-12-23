@@ -445,7 +445,11 @@ mod tests {
             ("file:///etc/passwd", ServerUrlError::UnsupportedScheme),
             ("ftp://zulip.example.com", ServerUrlError::UnsupportedScheme),
             (
-                "https://iago:secret@zulip.example.com",
+                "https://iago@zulip.example.com",
+                ServerUrlError::HasCredentials,
+            ),
+            (
+                "https://:secret@zulip.example.com",
                 ServerUrlError::HasCredentials,
             ),
         ] {

@@ -648,6 +648,18 @@ mod tests {
     }
 
     #[test]
+    fn a_page_says_whether_the_user_can_go_back() {
+        let mut page = PageState::default();
+        assert!(!page.can_go_back());
+
+        page.history_reported(true);
+        assert!(page.can_go_back());
+
+        page.history_reported(false);
+        assert!(!page.can_go_back());
+    }
+
+    #[test]
     fn the_user_can_go_back_from_the_login_of_another_site() {
         let mut page = PageState::default();
         page.server_answered();
@@ -763,6 +775,7 @@ mod tests {
         ];
         for end in ends {
             page.keep_login_link(link.clone(), now);
+            assert!(page.has_waiting_link());
             end(&mut page);
             assert!(!page.has_waiting_link());
         }
@@ -776,7 +789,7 @@ mod tests {
         let start = SystemTime::now();
         for (now, expected) in [
             (start + Duration::from_mins(9), Some(link.clone())),
-            (start + Duration::from_mins(11), None),
+            (start + LONGEST_LOGIN_WAIT, None),
             // Somebody has set the clock back.
             (start - Duration::from_mins(1), None),
         ] {

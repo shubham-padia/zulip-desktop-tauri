@@ -300,6 +300,7 @@ mod tests {
     use std::{
         io::{Read, Write},
         net::TcpListener,
+        sync::Arc,
         thread::{self, JoinHandle},
     };
 
@@ -333,6 +334,39 @@ mod tests {
         ] {
             assert_eq!(certificate_problem_on_macos(error), problem, "{error}");
         }
+    }
+
+    #[test]
+    fn each_certificate_error_has_its_own_problem() {
+        use rustls::CertificateError as E;
+        let macos_error = io::Error::other("Expired: -67818");
+        for (error, problem) in [
+            (E::Expired, CertificateProblem::Expired),
+            (E::NotValidYet, CertificateProblem::NotYetValid),
+            (E::NotValidForName, CertificateProblem::WrongAddress),
+            (E::UnknownIssuer, CertificateProblem::UnknownIssuer),
+            (E::Revoked, CertificateProblem::Revoked),
+            (
+                E::Other(rustls::OtherError(Arc::new(macos_error))),
+                CertificateProblem::Expired,
+            ),
+            (E::BadEncoding, CertificateProblem::Other),
+        ] {
+            assert_eq!(CertificateProblem::from(&error), problem, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_certificate_problem_stops_every_page() {
+        let source = Client::new().get("").build().unwrap_err();
+        let error = ServerError::InvalidCertificate(CertificateProblem::Revoked, source);
+
+        assert_eq!(
+            error.connection_problem(),
+            Some(ConnectionProblem::InvalidCertificate(
+                CertificateProblem::Revoked
+            ))
+        );
     }
 
     /// Answers one request, and returns that request.
@@ -466,6 +500,22 @@ mod tests {
     }
 
     #[test]
+    fn an_encrypted_connection_can_have_its_own_proxy_server() {
+        let (server, request) = serve("502 Bad Gateway", String::new());
+        let address = server.as_url().authority().to_owned();
+        let proxy = Proxy::Servers {
+            // Nothing answers at the first port.
+            rules: format!("http=127.0.0.1:1;https={address}").parse().unwrap(),
+            bypass: ProxyBypass::default(),
+        };
+
+        assert!(fetch_through(&proxy, &"https://zulip.test".parse().unwrap()).is_err());
+
+        let request = request.join().unwrap();
+        assert!(request.starts_with("CONNECT zulip.test:443 "), "{request}");
+    }
+
+    #[test]
     fn some_addresses_skip_the_proxy_server() {
         let (url, request) = serve("200 OK", INFO.to_owned());
         // Nothing answers at this port.
@@ -549,8 +599,11 @@ mod tests {
 
     #[test]
     fn a_long_response_is_refused() {
-        let (url, _) = serve("200 OK", " ".repeat(LONGEST_BODY + 1));
+        let info_of_length = |length: usize| INFO.to_owned() + &" ".repeat(length - INFO.len());
+        let (url, _) = serve("200 OK", info_of_length(LONGEST_BODY));
+        assert!(fetch(&url).is_ok());
 
+        let (url, _) = serve("200 OK", info_of_length(LONGEST_BODY + 1));
         assert!(matches!(fetch(&url), Err(ServerError::TooLong)));
     }
 }

@@ -182,6 +182,16 @@ mod tests {
     }
 
     #[test]
+    fn the_user_can_choose_every_language() {
+        let locales = Translation::locales();
+
+        assert_eq!(locales.len(), TRANSLATIONS.len());
+        for locale in locales {
+            assert_eq!(Translation::for_languages([locale]).locale, locale);
+        }
+    }
+
+    #[test]
     fn values_go_into_the_text() {
         let messages = [("Hide {name}", "{name} ausblenden {")]
             .map(|(english, text)| (english.to_owned(), text.to_owned()));

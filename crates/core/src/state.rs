@@ -906,6 +906,51 @@ mod tests {
     }
 
     #[test]
+    fn only_the_page_that_the_user_sees_is_on_the_screen() {
+        let mut state = Fixture::new().load();
+        let first_id = state.add_organization(info("a.test")).unwrap();
+        let second_id = state.add_organization(info("b.test")).unwrap();
+
+        state.show_view(View::Organization);
+        assert!(state.is_on_screen(second_id));
+        assert!(!state.is_on_screen(first_id));
+
+        state.show_view(View::Settings);
+        assert!(!state.is_on_screen(second_id));
+    }
+
+    #[test]
+    fn the_shell_learns_of_an_update_and_the_full_screen() {
+        let mut state = Fixture::new().load();
+        assert_eq!(state.update(), &UpdateStatus::Unavailable);
+        assert!(!state.is_full_screen());
+
+        state.set_update(UpdateStatus::Checking);
+        state.set_full_screen(true);
+
+        assert_eq!(state.update(), &UpdateStatus::Checking);
+        assert!(state.is_full_screen());
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot.update, UpdateStatus::Checking);
+        assert!(snapshot.is_full_screen);
+    }
+
+    #[test]
+    fn an_organization_can_change_its_icon() {
+        let mut state = Fixture::new().load();
+        let organization_id = state.add_organization(info("a.test")).unwrap();
+        let icon_url: Url = "https://a.test/icon.png?version=2".parse().unwrap();
+
+        state.update_organization(
+            organization_id,
+            OrganizationUpdate::IconUrl(icon_url.clone()),
+        );
+
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot.organizations[0].icon_url, Some(icon_url));
+    }
+
+    #[test]
     fn an_icon_is_shown_from_its_copy() {
         let fixture = Fixture::new();
         let icon_url: Url = "https://a.test/icon.png".parse().unwrap();
@@ -997,6 +1042,22 @@ mod tests {
                 next_attempt: None,
             }
         );
+    }
+
+    #[test]
+    fn a_proxy_that_some_addresses_cannot_skip_is_used() {
+        let fixture = Fixture::new();
+        let settings = json!({
+            "proxy_mode": "manual",
+            "proxy_rules": "http://a.test:3128",
+            "proxy_bypass": "b.test",
+        });
+        fixture.write("config/settings.json", &settings);
+        let state = fixture.load();
+
+        let expected = (!cfg!(windows)).then_some(ProxyProblem::BypassUnsupported);
+        assert_eq!(state.snapshot().proxy_problem, expected);
+        assert!(matches!(state.proxy(), Ok(Proxy::Servers { .. })));
     }
 
     pub(super) fn info(address: &str) -> ServerInfo {
@@ -1170,7 +1231,9 @@ mod tests {
         ] {
             let fixture = Fixture::new();
             fixture.write("global_config.json", &config);
-            assert_eq!(fixture.load().is_managed(), is_managed, "{config}");
+            let mut state = fixture.load();
+            state.add_organization(info("b.test")).unwrap();
+            assert_eq!(state.is_managed(), is_managed, "{config}");
         }
     }
 

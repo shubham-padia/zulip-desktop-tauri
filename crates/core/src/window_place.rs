@@ -254,6 +254,7 @@ mod tests {
         assert_eq!((first.width, first.height), DEFAULT_SIZE);
         assert_eq!(first.position, None);
         assert!(first.is_maximized);
+        assert!(!after(None, full_screen).is_maximized);
     }
 
     #[test]

@@ -67,7 +67,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::Proxy;
+    use crate::{CertificateProblem, Proxy};
 
     fn find(address: &str) -> Result<ServerInfo, FindOrganizationError> {
         tokio::runtime::Builder::new_current_thread()
@@ -118,5 +118,49 @@ mod tests {
             json!(FindOrganizationError::Unreachable(url)),
             json!({"unreachable": "https://zulip.example.com"})
         );
+    }
+
+    #[test]
+    fn each_problem_of_a_server_has_its_own_error() {
+        // reqwest has no other way to make an error.
+        let error = || reqwest::Client::new().get("").build().unwrap_err();
+        let not_json = ServerInfo::from_json(b"<html>").unwrap_err();
+        let url: ServerUrl = "https://zulip.example.com".parse().unwrap();
+        for (error, expected) in [
+            (
+                ServerError::UnsupportedProxy,
+                FindOrganizationError::ProxyUnsupported,
+            ),
+            (
+                ServerError::NoCertificates,
+                FindOrganizationError::NoCertificates,
+            ),
+            (
+                ServerError::InvalidCertificate(CertificateProblem::Expired, error()),
+                FindOrganizationError::InvalidCertificate(url.clone()),
+            ),
+            (
+                ServerError::Unreachable(error()),
+                FindOrganizationError::Unreachable(url.clone()),
+            ),
+            (
+                ServerError::Failing(reqwest::StatusCode::BAD_GATEWAY),
+                FindOrganizationError::ServerError(url.clone()),
+            ),
+            (
+                ServerError::TooLong,
+                FindOrganizationError::NotFound(url.clone()),
+            ),
+            (
+                ServerError::RefusedRedirect,
+                FindOrganizationError::NotFound(url.clone()),
+            ),
+            (
+                ServerError::Invalid(not_json),
+                FindOrganizationError::NotFound(url.clone()),
+            ),
+        ] {
+            assert_eq!(explain(&error, url.clone()), expected, "{error}");
+        }
     }
 }

@@ -259,6 +259,7 @@ mod tests {
             ("a.test", "https://ba.test"),
             ("*.a.test", "https://a.test"),
             ("a*b.test", "https://ab.testing"),
+            ("a*b*b.test", "https://ab.test"),
             ("a.test:8080", "https://a.test"),
             ("http://a.test", "https://a.test"),
             ("<local>", "https://a.test"),
