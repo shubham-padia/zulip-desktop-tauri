@@ -74,3 +74,19 @@ pub(crate) fn update(app: &AppHandle) {
             Ok::<_, Infallible>(())
         });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macos_knows_the_languages_of_the_app() {
+        let information = include_str!("../Info.plist");
+        for locale in Translation::locales() {
+            assert!(
+                information.contains(&format!("<string>{locale}</string>")),
+                "Info.plist lacks {locale}"
+            );
+        }
+    }
+}
