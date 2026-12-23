@@ -16,6 +16,8 @@ import {redraw} from "./redraw.ts";
 
 const FULL_SCREEN_NOTICE_MS = 3000;
 
+type StatusNotice = {text: string; close: () => void};
+
 let was_full_screen = false;
 let is_full_screen_notice_shown = false;
 let full_screen_timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,11 +45,28 @@ export function notice(snapshot: Snapshot): TemplateResult | typeof nothing {
             })}
         </div>`;
     }
+    const status = status_notice(snapshot);
+    return status === null ? nothing : status_template(status);
+}
+
+// What a screen reader says about a notice that is no alert.
+export function notice_announcement(snapshot: Snapshot): string {
+    return snapshot.save_error === null ? (status_notice(snapshot)?.text ?? "") : "";
+}
+
+function status_notice(snapshot: Snapshot): StatusNotice | null {
     if (is_full_screen_notice_shown) {
         return full_screen_notice();
     }
     // This is about one organization, so it belongs only above its page.
-    return snapshot.view === "organization" ? outdated_server_notice(snapshot) : nothing;
+    return snapshot.view === "organization" ? outdated_server_notice(snapshot) : null;
+}
+
+function status_template({text, close}: StatusNotice): TemplateResult {
+    return html`<div class="notice">
+        <p>${text}</p>
+        ${close_button(close)}
+    </div>`;
 }
 
 // The keyboard shortcut to leave the full screen is easy to miss.
@@ -68,22 +87,20 @@ function hide_full_screen_notice(): void {
     redraw();
 }
 
-function full_screen_notice(): TemplateResult {
-    return html`<div class="notice" role="status">
-        <p>
-            ${$t(
-                {defaultMessage: "Press {shortcut} to exit full screen."},
-                {shortcut: platform() === "macos" ? "⌃⌘F" : "F11"},
-            )}
-        </p>
-        ${close_button(hide_full_screen_notice)}
-    </div>`;
+function full_screen_notice(): StatusNotice {
+    return {
+        text: $t(
+            {defaultMessage: "Press {shortcut} to exit full screen."},
+            {shortcut: platform() === "macos" ? "⌃⌘F" : "F11"},
+        ),
+        close: hide_full_screen_notice,
+    };
 }
 
 function outdated_server_notice({
     organizations,
     active_organization_id,
-}: Snapshot): TemplateResult | typeof nothing {
+}: Snapshot): StatusNotice | null {
     const active = organizations.find((each) => each.organization_id === active_organization_id);
     if (
         active === undefined ||
@@ -92,23 +109,21 @@ function outdated_server_notice({
         active.connection.type === "failed" ||
         dismissed_organization_ids.has(active.organization_id)
     ) {
-        return nothing;
+        return null;
     }
-    return html`<div class="notice" role="status">
-        <p>
-            ${$t(
-                {
-                    defaultMessage:
-                        "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
-                },
-                {address: display_url(active.url), version: active.outdated_version},
-            )}
-        </p>
-        ${close_button(() => {
+    return {
+        text: $t(
+            {
+                defaultMessage:
+                    "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
+            },
+            {address: display_url(active.url), version: active.outdated_version},
+        ),
+        close() {
             dismissed_organization_ids.add(active.organization_id);
             redraw();
-        })}
-    </div>`;
+        },
+    };
 }
 
 function close_button(on_click: () => void): TemplateResult {
