@@ -2,6 +2,7 @@ import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 import {keep_open} from "./close.ts";
 import {replace_dialogs} from "./dialogs.ts";
+import {keep_clipboard} from "./empty_copy.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
@@ -15,6 +16,7 @@ import {watch_user} from "./user.ts";
 vi.mock("./close.ts");
 vi.mock("./commands.ts");
 vi.mock("./dialogs.ts");
+vi.mock("./empty_copy.ts");
 vi.mock("./full_screen.ts");
 vi.mock("./history.ts");
 vi.mock("./login_page.ts");
@@ -96,6 +98,7 @@ test("another site gets no bridge", async () => {
     expect(page).not.toHaveProperty("electron_bridge");
     // But it can't take the page away from the app.
     expect(keep_open).toHaveBeenCalledOnce();
+    expect(keep_clipboard).toHaveBeenCalledOnce();
     // The user needs all of a page to log in on another site.
     expect(hide_website_navigation).not.toHaveBeenCalled();
     expect(watch_user).not.toHaveBeenCalled();

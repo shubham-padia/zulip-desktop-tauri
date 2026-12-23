@@ -4,6 +4,7 @@ import {listen_for_alt} from "./alt_key.ts";
 import {is_area_key} from "./area_key.ts";
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
+import {is_in_text} from "./text_field.ts";
 
 function shortcut_for_key(event: KeyboardEvent): PageShortcut | undefined {
     if (event.key === "F5") {
@@ -27,14 +28,6 @@ function shortcut_for_key(event: KeyboardEvent): PageShortcut | undefined {
         default:
             return event.key === "+" ? "zoom_in" : undefined;
     }
-}
-
-function is_in_text(event: Event): boolean {
-    const [target] = event.composedPath();
-    return (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || target.matches("input, select, textarea"))
-    );
 }
 
 // In a text, these keys move the cursor to the start or the end of the line.
