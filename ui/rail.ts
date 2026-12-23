@@ -185,9 +185,8 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                 is_disabled: settings.locked.includes("do_not_disturb"),
                 on_click() {
                     change_setting("do_not_disturb", !do_not_disturb);
-                    // The user goes on typing, as after the next two buttons.
-                    run(commands.focus_page());
                 },
+                after_mouse_click: focus_page,
             })}
             ${tool_button({
                 icon_name: "rotate-cw",
@@ -199,6 +198,7 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                 on_click() {
                     run(commands.reload_page(active!.organization_id));
                 },
+                after_mouse_click: focus_page,
             })}
             ${tool_button({
                 icon_name: "arrow-left",
@@ -207,6 +207,7 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                 on_click() {
                     run(commands.go_back(active!.organization_id));
                 },
+                after_mouse_click: focus_page,
             })}
             ${tool_button({
                 icon_name: "gear",
@@ -390,11 +391,17 @@ function scroll_down(): void {
     list.scrollBy({top: SCROLL_STEP * height, behavior: is_still ? "instant" : "smooth"});
 }
 
+// The user goes on typing in the page.
+function focus_page(): void {
+    run(commands.focus_page());
+}
+
 // A button that is turned off keeps the focus, since it can come back soon.
 function tool_button({
     icon_name,
     label,
     on_click,
+    after_mouse_click,
     is_spinning = false,
     is_disabled = false,
     is_current = false,
@@ -403,6 +410,7 @@ function tool_button({
     icon_name: IconName;
     label: string;
     on_click: () => void;
+    after_mouse_click?: () => void;
     is_spinning?: boolean;
     is_disabled?: boolean;
     is_current?: boolean;
@@ -416,9 +424,14 @@ function tool_button({
         aria-current=${ifDefined(is_current ? "page" : undefined)}
         aria-disabled=${ifDefined(is_disabled ? "true" : undefined)}
         aria-pressed=${ifDefined(is_pressed)}
-        @click=${() => {
-            if (!is_disabled) {
-                on_click();
+        @click=${({detail}: MouseEvent) => {
+            if (is_disabled) {
+                return;
+            }
+            on_click();
+            // After a press of a key, the count of clicks is 0.
+            if (detail > 0) {
+                after_mouse_click?.();
             }
         }}
     >
