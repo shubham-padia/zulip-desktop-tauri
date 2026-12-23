@@ -45,19 +45,21 @@ pub async fn find_organization(
         .map_err(|error| {
             // The error for the user leaves out the details.
             log::warn!("Could not find an organization: {error}");
-            match error {
-                ServerError::UnsupportedProxy => FindOrganizationError::ProxyUnsupported,
-                ServerError::NoCertificates => FindOrganizationError::NoCertificates,
-                ServerError::InvalidCertificate(..) => {
-                    FindOrganizationError::InvalidCertificate(url)
-                }
-                ServerError::Unreachable(_) => FindOrganizationError::Unreachable(url),
-                ServerError::Failing(_) => FindOrganizationError::ServerError(url),
-                ServerError::TooLong | ServerError::RefusedRedirect | ServerError::Invalid(_) => {
-                    FindOrganizationError::NotFound(url)
-                }
-            }
+            explain(&error, url)
         })
+}
+
+fn explain(error: &ServerError, url: ServerUrl) -> FindOrganizationError {
+    match error {
+        ServerError::UnsupportedProxy => FindOrganizationError::ProxyUnsupported,
+        ServerError::NoCertificates => FindOrganizationError::NoCertificates,
+        ServerError::InvalidCertificate(..) => FindOrganizationError::InvalidCertificate(url),
+        ServerError::Unreachable(_) => FindOrganizationError::Unreachable(url),
+        ServerError::Failing(_) => FindOrganizationError::ServerError(url),
+        ServerError::TooLong | ServerError::RefusedRedirect | ServerError::Invalid(_) => {
+            FindOrganizationError::NotFound(url)
+        }
+    }
 }
 
 #[cfg(test)]
