@@ -108,6 +108,7 @@ function draw(): void {
     }
     const has_form = view === "add_organization" || view === "welcome";
     const is_form_new = has_form && view !== shown_view;
+    const are_settings_new = view === "settings" && view !== shown_view;
     // A look at the settings doesn't end what the user was doing.
     const has_left_form = view === "organization" && view !== shown_view;
     shown_view = view;
@@ -122,6 +123,9 @@ function draw(): void {
     follow_web_area();
     if (is_form_new) {
         focus_address();
+    } else if (are_settings_new && document.activeElement === document.body) {
+        // The user came from the menu.
+        pane.querySelector("main")!.focus();
     }
 }
 
