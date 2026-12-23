@@ -490,3 +490,14 @@ test("the user can hide the list", () => {
 
     expect(rail.hidden).toBe(true);
 });
+
+test("the rail can get its size before it has something to show", async () => {
+    vi.resetModules();
+    const {start_shell: start_another_shell} = await import("./test_shell.ts");
+    const another_shell = await start_another_shell();
+
+    another_shell.resize();
+    another_shell.show(example_snapshot(a));
+
+    expect(labels()).toContain("a");
+});

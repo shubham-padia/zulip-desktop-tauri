@@ -53,3 +53,11 @@ test("the app gets the pixels in the size that it expects", async () => {
     expect(drawImage).toHaveBeenCalledExactlyOnceWith(image, 0, 0, 96, 96);
     expect(picture).toEqual({pixels: Array.from({length: 96 * 96 * 4}, () => 7)});
 });
+
+test("a notification has no picture if the page can't draw", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("picture")));
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({}));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+    expect(await load_picture("/avatar/5")).toBeNull();
+});

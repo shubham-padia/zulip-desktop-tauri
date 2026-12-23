@@ -48,7 +48,7 @@ async function open_page(page: {
     origin: string;
     is_frame: boolean;
     system?: keyof typeof user_agents;
-}): Promise<object> {
+}): Promise<{top: object; Notification?: typeof Notification}> {
     vi.stubGlobal("navigator", {userAgent: user_agents[page.system ?? "linux"]});
     const page_window = {location: {origin: page.origin}, top: {}};
     if (!page.is_frame) {
@@ -106,4 +106,11 @@ test("a frame gets nothing", async () => {
 
     expect(frame).not.toHaveProperty("electron_bridge");
     expect(replace_dialogs).not.toHaveBeenCalled();
+});
+
+test("the web app may always notify the user", async () => {
+    const page = await open_page({origin, is_frame: false});
+
+    expect(page.Notification!.permission).toBe("granted");
+    expect(await page.Notification!.requestPermission()).toBe("granted");
 });

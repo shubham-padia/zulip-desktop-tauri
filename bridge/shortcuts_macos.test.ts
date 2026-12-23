@@ -60,3 +60,10 @@ test("Command and + makes the page larger on a keyboard where + needs Shift", ()
     press("textarea", {key: "=", shiftKey: true, altKey: true});
     expect(report_page_event).toHaveBeenCalledOnce();
 });
+
+test("Command with up or down is for the page", () => {
+    press("button", {key: "ArrowUp"});
+    press("button", {key: "ArrowDown"});
+
+    expect(report_page_event).not.toHaveBeenCalled();
+});

@@ -320,6 +320,26 @@ test.each<[FindOrganizationError, string]>([
     expect(document.querySelector(".field-error")).toBeNull();
 });
 
+test("the page has an error if something else goes wrong", async () => {
+    const log_error = vi.spyOn(console, "error").mockReturnValue();
+    const error = new Error("The window is closing");
+    vi.mocked(commands.find_organization).mockRejectedValue(error);
+    type_into(FIELD, "b.test");
+
+    await submit();
+
+    expect(text(".field-error")).toBe("Something went wrong. Try again.");
+    expect(log_error).toHaveBeenCalledExactlyOnceWith(error);
+});
+
+test("a user behind a proxy finds its settings", () => {
+    button("Network settings").click();
+
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("settings");
+    shell.show({...example_snapshot(a), view: "settings"});
+    expect(text("header h2")).toBe("Network");
+});
+
 test("the page helps people who type their email address", async () => {
     vi.mocked(commands.find_organization).mockRejectedValue("invalid_address");
     type_into(FIELD, " iago@example.com ");

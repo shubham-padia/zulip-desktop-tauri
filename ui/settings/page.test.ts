@@ -242,6 +242,19 @@ test("a setting of the administrator can't be changed", () => {
     );
 });
 
+test("without organizations, the list says so", () => {
+    show_section("organizations");
+    shell.show({...example_snapshot(), view: "settings"});
+    expect(text("main p")).toBe("No organizations yet.");
+
+    // The rail has a button with this name too.
+    document.querySelector<HTMLElement>("main .actions button")!.click();
+    expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("add_organization");
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    expect(text("main p")).toBeUndefined();
+});
+
 test("an organization can be disconnected, unless an administrator added it", () => {
     show_section("organizations");
     shell.show({

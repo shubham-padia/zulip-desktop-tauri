@@ -15,15 +15,22 @@ type TestShell = {
 
 export async function start_shell(): Promise<TestShell> {
     // jsdom doesn't lay out pages.
-    const resize_callbacks: (() => void)[] = [];
+    const resize_callbacks = new Set<() => void>();
     vi.stubGlobal(
         "ResizeObserver",
         class {
-            observe = vi.fn();
-            disconnect = vi.fn();
+            readonly #callback: () => void;
 
             constructor(callback: () => void) {
-                resize_callbacks.push(callback);
+                this.#callback = callback;
+            }
+
+            observe(): void {
+                resize_callbacks.add(this.#callback);
+            }
+
+            disconnect(): void {
+                resize_callbacks.delete(this.#callback);
             }
         },
     );
