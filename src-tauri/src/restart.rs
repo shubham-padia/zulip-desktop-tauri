@@ -66,9 +66,9 @@ pub(crate) fn quit(app: &AppHandle) {
     });
 }
 
-/// Shows the window for a second copy of the app, which has ended. If this one
-/// is quitting, it starts again instead, because a hidden page that has saved
-/// its drafts can't be used anymore.
+/// Shows the window when the user opens the app again, with a second copy or in
+/// the Dock. If the app is quitting, it starts again instead, because a hidden
+/// page that has saved its drafts can't be used anymore.
 pub(crate) fn reopen(app: &AppHandle) {
     let is_ending = app
         .try_state::<SavedDrafts>()
