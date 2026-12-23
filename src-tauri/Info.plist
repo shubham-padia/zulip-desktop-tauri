@@ -6,6 +6,10 @@
         notifications arrive late. -->
         <key>LSAppNapIsDisabled</key>
         <true />
+        <!-- Otherwise the parts of macOS in the app, such as the dialogs for files,
+        are in English in every language. -->
+        <key>CFBundleAllowMixedLocalizations</key>
+        <true />
         <!-- Otherwise macOS blocks the pages of organizations with an http
         address, and the app doesn't learn about it. -->
         <key>NSAppTransportSecurity</key>
