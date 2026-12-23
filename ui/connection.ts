@@ -26,10 +26,7 @@ export function connection_mark(connection: Connection): ConnectionMark | null {
 function problem_mark(problem: ConnectionProblem): ConnectionMark {
     switch (problem) {
         case "unreachable":
-            return {
-                description: $t({defaultMessage: "can't connect"}),
-                title: $t({defaultMessage: "Can't connect"}),
-            };
+            return cannot_connect_mark();
         case "server_error":
             return {
                 description: $t({defaultMessage: "server error"}),
@@ -51,16 +48,23 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
                 title: $t({defaultMessage: "Proxy problem"}),
             };
         case "unusable_enterprise_config":
-            return {
-                description: $t({defaultMessage: "can't connect"}),
-                title: $t({defaultMessage: "Can't connect"}),
-            };
+            return cannot_connect_mark();
         default:
+            if (typeof problem === "object" && "login_site" in problem) {
+                return cannot_connect_mark();
+            }
             return {
                 description: $t({defaultMessage: "certificate problem"}),
                 title: $t({defaultMessage: "Certificate problem"}),
             };
     }
+}
+
+function cannot_connect_mark(): ConnectionMark {
+    return {
+        description: $t({defaultMessage: "can't connect"}),
+        title: $t({defaultMessage: "Can't connect"}),
+    };
 }
 
 export function certificate_reason(problem: CertificateProblem): string | null {

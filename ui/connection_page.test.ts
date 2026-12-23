@@ -83,6 +83,7 @@ test("the page to log in is the organization's own", () => {
 
 test.each<[ConnectionProblem, string]>([
     ["unreachable", "Can't connect"],
+    [{login_site: {unreachable: {is_retried: true}}}, "Can't open the login page"],
     ["server_error", "Server error"],
     [{invalid_certificate: "expired"}, "Can't connect securely"],
     ["crashed", "Stopped working"],
@@ -146,6 +147,21 @@ test("the page says what is wrong with a certificate, if the app knows", () => {
     expect(document.querySelector(".card .links")).toBeNull();
 });
 
+test("the page explains the problem of another website that people log in on", () => {
+    show_problem({login_site: {unreachable: {is_retried: false}}}, null);
+    expect(text(".card")).toContain(
+        "a uses another website to log in, and that website doesn't answer",
+    );
+    expect(button("Network settings")).not.toBeNull();
+    expect(document.querySelector(".org")!.ariaLabel).toContain("can't connect");
+
+    show_problem({login_site: {invalid_certificate: "expired"}}, null);
+    expect(text(".card")).toContain("a uses another website to log in. The certificate");
+    expect(text(".card")).toContain("Ask your organization's administrator");
+    expect(text(".card .links")).toBe("The certificate has expired.");
+    expect(() => button("Network settings")).toThrow();
+});
+
 test.each<ConnectionProblem>(["unreachable", "server_error", {invalid_certificate: "expired"}])(
     "without a network, that is the problem, and not %j",
     (problem) => {
@@ -167,15 +183,31 @@ test("a page that crashed doesn't need a network to explain that", () => {
     expect(text("h1")).toBe("Stopped working");
 });
 
-test("the user decides whether to reload a page that doesn't respond", () => {
-    show_problem("unresponsive", null);
-    expect(text(".retry")).toBe("");
+test.each<ConnectionProblem>(["unresponsive", {login_site: {unreachable: {is_retried: false}}}])(
+    "the user decides when to reload a page that is %j",
+    (problem) => {
+        show_problem(problem, null);
+        expect(text(".retry")).toBe("");
 
+        const reload = document.querySelector<HTMLButtonElement>("main button")!;
+        expect(reload.textContent.trim()).toBe("Reload");
+        expect(reload.ariaDisabled).toBeNull();
+        reload.click();
+
+        expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    },
+);
+
+test("a site to log in is tried again, and the user can also begin again", () => {
+    const problem = {login_site: {unreachable: {is_retried: true}}};
+    show_problem(problem, 4000);
+    expect(text(".retry")).toBe("Trying again in 4 seconds.");
+
+    show_problem(problem, null);
+    expect(text(".retry")).toBe("Connecting…");
     const reload = document.querySelector<HTMLButtonElement>("main button")!;
     expect(reload.textContent.trim()).toBe("Reload");
-    expect(reload.ariaDisabled).toBeNull();
     reload.click();
-
     expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
 });
 

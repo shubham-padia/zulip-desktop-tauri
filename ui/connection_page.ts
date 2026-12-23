@@ -5,6 +5,7 @@ import {ifDefined} from "lit-html/directives/if-defined.js";
 import assert from "minimalistic-assert";
 
 import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
+import type {LoginSiteProblem} from "../generated/LoginSiteProblem.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ProxyProblem} from "../generated/ProxyProblem.ts";
@@ -153,11 +154,20 @@ export function connection_problem_page(
         problem,
         settings.proxy_mode,
     );
-    // The app never gives up such a page by itself, because the user could lose
-    // what they were writing.
-    const is_unresponsive = problem === "unresponsive";
+    const login_site_problem =
+        typeof problem === "object" && "login_site" in problem ? problem.login_site : null;
+    const is_login_site_retried =
+        login_site_problem !== null &&
+        "unreachable" in login_site_problem &&
+        login_site_problem.unreachable.is_retried;
+    // The button then opens the organization again, also while the app tries to
+    // reach the site to log in.
+    const can_reload = problem === "unresponsive" || login_site_problem !== null;
+    // The app never gives up a page that doesn't respond by itself, because the
+    // user could lose what they were writing.
+    const only_user_retries = can_reload && !is_login_site_retried;
     // The button keeps the focus while it is turned off.
-    const is_trying = next_attempt === null && !is_unresponsive;
+    const is_trying = next_attempt === null && !can_reload;
     return html`<main tabindex="-1" class="page">
         ${page_header(organization)}
         <div class="card">
@@ -165,7 +175,7 @@ export function connection_problem_page(
             <p>${text}</p>
             ${reason ? html`<p class="soft links">${reason}</p>` : nothing}
             <p class="retry soft">
-                ${is_unresponsive ? nothing : next_attempt_text(organization.organization_id)}
+                ${only_user_retries ? nothing : next_attempt_text(organization.organization_id)}
             </p>
             <div class="buttons">
                 <button
@@ -178,7 +188,7 @@ export function connection_problem_page(
                         }
                     }}
                 >
-                    ${is_unresponsive ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
+                    ${can_reload ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
                 >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
             </div>
         </div>
@@ -367,6 +377,9 @@ function explain(
                 offers_network_settings: false,
             };
         default:
+            if ("login_site" in problem) {
+                return explain_login_site(name, problem.login_site);
+            }
             return {
                 title: $t({defaultMessage: "Can't connect securely"}),
                 text: $t(
@@ -380,6 +393,36 @@ function explain(
                 offers_network_settings: false,
             };
     }
+}
+
+// This doesn't name the site, because the user may never have heard of it.
+function explain_login_site(name: string, problem: LoginSiteProblem): Explanation {
+    const title = $t({defaultMessage: "Can't open the login page"});
+    if ("invalid_certificate" in problem) {
+        return {
+            title,
+            text: $t(
+                {
+                    defaultMessage:
+                        "{name} uses another website to log in. The certificate of that website isn't valid, so Zulip didn't open it. Ask your organization's administrator to fix this.",
+                },
+                {name},
+            ),
+            reason: certificate_reason(problem.invalid_certificate),
+            offers_network_settings: false,
+        };
+    }
+    return {
+        title,
+        text: $t(
+            {
+                defaultMessage:
+                    "{name} uses another website to log in, and that website doesn't answer. It may be down for a short time, or it may only work in your organization's network.",
+            },
+            {name},
+        ),
+        offers_network_settings: true,
+    };
 }
 
 function next_attempt_text(organization_id: OrganizationId): string {

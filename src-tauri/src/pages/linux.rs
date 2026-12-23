@@ -1,10 +1,12 @@
 //! What `WebKitGTK` leaves to the app in the page of an organization.
 
-use tauri::{Manager, Url, Webview};
-use webkit2gtk::{LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt};
-use zulip_desktop_core::OrganizationId;
+use tauri::{AppHandle, Manager, Url, Webview};
+use webkit2gtk::{
+    LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt, gio::TlsCertificateFlags,
+};
+use zulip_desktop_core::{CertificateProblem, OrganizationId, PageContent};
 
-use super::ArrivedPages;
+use super::{self as pages, ArrivedPages};
 use crate::{app_state, crashes, drops, pasted_picture, print, spelling};
 
 pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
@@ -13,6 +15,7 @@ pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tau
     watch_for_crash(webview, organization_id)?;
     watch_for_hang(webview, organization_id)?;
     watch_for_failed_load(webview, organization_id)?;
+    watch_for_bad_certificate(webview, organization_id)?;
     drops::watch(webview, organization_id)?;
     pasted_picture::watch_context_menu(webview, organization_id)?;
     print::watch(webview, organization_id)?;
@@ -75,16 +78,68 @@ fn watch_for_hang(webview: &Webview, organization_id: OrganizationId) -> tauri::
 fn watch_for_failed_load(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let app = webview.app_handle().clone();
     webview.with_webview(move |webview| {
-        webview.inner().connect_load_failed(move |_, _, _, error| {
-            // Another page loads instead, or the link was a download.
-            if error.matches(NetworkError::Cancelled) || error.kind::<PolicyError>().is_some() {
-                return false;
-            }
-            log::warn!("The page of {organization_id} could not load: {error}");
-            crashes::recover_load(&app, organization_id);
-            true
-        });
+        webview
+            .inner()
+            .connect_load_failed(move |_, _, url, error| {
+                // Another page loads instead, or the link was a download.
+                if error.matches(NetworkError::Cancelled) || error.kind::<PolicyError>().is_some() {
+                    return false;
+                }
+                log::warn!("The page of {organization_id} could not load: {error}");
+                crashes::recover_load(&app, organization_id, Url::parse(url).ok().as_ref());
+                true
+            });
     })
+}
+
+/// The app checks the certificate of the organization's own server by itself.
+fn watch_for_bad_certificate(
+    webview: &Webview,
+    organization_id: OrganizationId,
+) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_load_failed_with_tls_errors(move |_, url, _, errors| {
+                let Some(url) = login_site(&app, organization_id, url) else {
+                    return false;
+                };
+                let problem = certificate_problem(errors);
+                crashes::login_site_failed(&app, organization_id, &url, Some(problem));
+                true
+            });
+    })
+}
+
+/// Reads the address of another site to log in.
+fn login_site(app: &AppHandle, organization_id: OrganizationId, url: &str) -> Option<Url> {
+    let url = Url::parse(url).ok()?;
+    let content = pages::content_at(app, organization_id, &url)?;
+    (content == PageContent::LoginElsewhere).then_some(url)
+}
+
+fn certificate_problem(errors: TlsCertificateFlags) -> CertificateProblem {
+    // There can be several. The first is the most useful to an administrator.
+    [
+        (TlsCertificateFlags::REVOKED, CertificateProblem::Revoked),
+        (TlsCertificateFlags::EXPIRED, CertificateProblem::Expired),
+        (
+            TlsCertificateFlags::NOT_ACTIVATED,
+            CertificateProblem::NotYetValid,
+        ),
+        (
+            TlsCertificateFlags::BAD_IDENTITY,
+            CertificateProblem::WrongAddress,
+        ),
+        (
+            TlsCertificateFlags::UNKNOWN_CA,
+            CertificateProblem::UnknownIssuer,
+        ),
+    ]
+    .into_iter()
+    .find_map(|(flag, problem)| errors.contains(flag).then_some(problem))
+    .unwrap_or(CertificateProblem::Other)
 }
 
 /// Ends a page that doesn't respond. This also counts as a crash.
