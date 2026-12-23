@@ -429,7 +429,11 @@ mod tests {
             add(&mut state, &["a.test", "b.test", "c.test"]);
             let ids = state.organizations().ids();
             state.remove_organization(ids[0]).unwrap();
+            state.activate_organization(ids[2]).unwrap();
+            state.move_organization(ids[2], -1).unwrap();
+            // The copy doesn't follow this, so that a switch is quick.
             state.activate_organization(ids[1]).unwrap();
+            let list = state.organizations().clone();
 
             let file = fixture.folders.config.join("organizations.json");
             let mut json: Value =
@@ -443,11 +447,12 @@ mod tests {
             fs::write(&file, content).unwrap();
 
             let state = fixture.load();
-            assert_eq!(state.organizations().ids(), ids[1..]);
+            assert_eq!(*state.organizations(), list);
             assert_eq!(state.removed_organization_ids(), [ids[0]]);
-            assert_eq!(state.active_organization_id(), Some(ids[1]));
+            let expected_id = if is_all_damaged { ids[2] } else { ids[1] };
+            assert_eq!(state.active_organization_id(), Some(expected_id));
             assert_eq!(state.damaged_organizations_folder(), None);
-            assert_eq!(fixture.load().organizations().ids(), ids[1..]);
+            assert_eq!(*fixture.load().organizations(), list);
         }
     }
 
