@@ -308,7 +308,7 @@ impl State {
                 && (matches!(url.path(), "/login/" | "/register/")
                     || organization.url.is_waiting_for_email(&url)
                     // These stay when an invitation has expired.
-                    || organization.url.invitation(url.as_str()).is_some());
+                    || organization.url.is_invitation(&url));
             let is_waiting = organization.url.is_waiting_for_email(&url);
             has_nothing_to_lose.then_some((!is_waiting, organization_id, invitation))
         });
