@@ -112,6 +112,24 @@ test("the page doesn't suggest a proxy to a user who has one", () => {
     expect(text(".card")).toContain("your proxy settings may be wrong");
 });
 
+test("a new proxy needs a restart before the app can connect", () => {
+    const snapshot = {
+        ...example_snapshot({
+            ...a,
+            connection: {type: "failed", problem: "unreachable", next_attempt: null},
+        }),
+        needs_restart: true,
+    };
+    shell.show(snapshot);
+    expect(text("h1")).toBe("Restart to connect");
+    button("Restart Zulip").click();
+    expect(commands.restart).toHaveBeenCalledOnce();
+
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    shell.show({...snapshot});
+    expect(text("h1")).toBe("You're offline");
+});
+
 test("the page says what is wrong with a certificate, if the app knows", () => {
     show_problem({invalid_certificate: "expired"});
     expect(text(".card")).toContain("The certificate has expired.");

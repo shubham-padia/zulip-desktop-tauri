@@ -243,7 +243,10 @@ function organization_page(organization: OrganizationSnapshot, snapshot: Snapsho
         if (problem === "no_certificates") {
             return no_certificates_page(organization);
         }
-        if (problem === "proxy_unsupported") {
+        // The app goes on with the old proxy, so another try can't help.
+        const waits_for_restart =
+            problem === "unreachable" && snapshot.needs_restart && navigator.onLine;
+        if (problem === "proxy_unsupported" || waits_for_restart) {
             return proxy_problem_page(organization, snapshot);
         }
         if (next_attempt !== null) {
