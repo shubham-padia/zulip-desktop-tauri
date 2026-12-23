@@ -618,4 +618,9 @@
     .zi::before {
         background: ButtonText;
     }
+
+    /* Some of these are buttons. */
+    .app .link {
+        color: LinkText;
+    }
 }
