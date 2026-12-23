@@ -5,11 +5,7 @@
 
 mod app;
 
-use std::{
-    process::{self, Command},
-    sync::mpsc,
-    time::Duration,
-};
+use std::{process::Command, sync::mpsc, time::Duration};
 
 use zulip_desktop_core::ServerUrl;
 
@@ -18,12 +14,12 @@ use crate::app::{App, Data};
 const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The copy that the app starts by itself is no child of the test.
-struct NextCopy;
+struct NextCopy<'a>(&'a Data);
 
-impl Drop for NextCopy {
+impl Drop for NextCopy<'_> {
     fn drop(&mut self) {
         let _ = Command::new("pkill")
-            .args(["--full", "--", &format!("--profile=test{}", process::id())])
+            .args(["--full", "--", &format!("--profile={}", self.0.profile)])
             .status();
     }
 }
@@ -46,7 +42,7 @@ fn the_app_starts_again_if_the_user_opens_it_while_it_quits() {
         }
     };
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _next_copy = NextCopy;
+    let _next_copy = NextCopy(&data);
     let app = App::start(data.command(&["--hidden"])).unwrap();
     wait_for_both_accounts();
 
