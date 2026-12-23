@@ -1,5 +1,6 @@
 import type {PageShortcut} from "../generated/PageShortcut.ts";
 
+import {listen_for_alt} from "./alt_key.ts";
 import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
 
@@ -106,26 +107,7 @@ export function listen_for_shortcuts(is_macos: boolean): void {
         {passive: false},
     );
 
-    // Alt shows a hidden menu bar, but not as a part of another shortcut. Many
-    // people change the layout of their keyboard with Shift and Alt.
-    let is_only_alt = false;
-    window.addEventListener("keydown", (event) => {
-        // A key that the user holds down comes again, also after a click.
-        if (!event.repeat) {
-            is_only_alt =
-                event.key === "Alt" && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-        }
-    });
-    window.addEventListener("pointerdown", () => {
-        is_only_alt = false;
-    });
-    // After Alt+Tab, the page can miss where the user released the key.
-    window.addEventListener("blur", () => {
-        is_only_alt = false;
-    });
-    window.addEventListener("keyup", (event) => {
-        if (event.key === "Alt" && is_only_alt) {
-            report(event, "show_menu_bar");
-        }
+    listen_for_alt((event) => {
+        report(event, "show_menu_bar");
     });
 }

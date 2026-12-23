@@ -118,6 +118,13 @@ test("a control loses the focus when the page takes the keyboard", () => {
     expect(document.activeElement).toBe(button("Settings"));
 });
 
+test("Alt shows the menu bar", () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", {key: "Alt"}));
+    window.dispatchEvent(new KeyboardEvent("keyup", {key: "Alt"}));
+
+    expect(commands.show_menu_bar).toHaveBeenCalledOnce();
+});
+
 test("without the rail, F6 moves the keyboard to a notice", () => {
     const snapshot = {...example_snapshot(a), save_error: "failed" as const};
     snapshot.settings.settings.show_sidebar = false;

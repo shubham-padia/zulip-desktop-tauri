@@ -723,7 +723,7 @@ fn command_for_tab(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> O
 }
 
 /// Shows a menu bar that the user has hidden, until the next time.
-fn show_hidden_bar(app: &AppHandle) -> tauri::Result<()> {
+pub(crate) fn show_hidden_bar(app: &AppHandle) -> tauri::Result<()> {
     let is_hidden = app
         .state::<AppState>()
         .read(|state| state.settings().settings.hide_menu_bar);
