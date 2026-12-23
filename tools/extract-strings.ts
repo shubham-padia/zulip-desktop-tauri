@@ -43,7 +43,7 @@ function strings_in_rust(code: string): string[] {
 
 function strings_in_files(pattern: string, strings_in: (code: string) => string[]): string[] {
     return fs
-        .globSync(pattern, {cwd: root})
+        .globSync(pattern, {cwd: root, exclude: ["**/*.test.ts"]})
         .flatMap((file_path) => strings_in(fs.readFileSync(path.join(root, file_path), "utf8")));
 }
 
