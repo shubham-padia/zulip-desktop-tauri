@@ -125,10 +125,25 @@ pub(crate) fn listen() -> io::Result<(TcpListener, String)> {
     Ok((listener, address))
 }
 
+/// What a server sends.
+pub(crate) struct Page {
+    pub(crate) text: String,
+    /// The length that the server gives. If it's more than the text has, the
+    /// server hangs up too early.
+    pub(crate) length: usize,
+}
+
+impl From<String> for Page {
+    fn from(text: String) -> Self {
+        let length = text.len();
+        Self { text, length }
+    }
+}
+
 /// Starts a server. `answer` gets the path of each request, and returns a page.
-pub(crate) fn serve(
+pub(crate) fn serve<P: Into<Page>>(
     listener: TcpListener,
-    answer: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    answer: impl Fn(&str) -> Option<P> + Send + Sync + 'static,
 ) {
     let answer = Arc::new(answer);
     thread::spawn(move || {
@@ -155,15 +170,14 @@ pub(crate) fn read_path(stream: &TcpStream) -> io::Result<String> {
 }
 
 /// Answers a request with a page.
-pub(crate) fn respond(mut stream: &TcpStream, page: Option<String>) -> io::Result<()> {
-    let (status, body) = match page {
-        Some(body) => ("200 OK", body),
-        None => ("404 Not Found", String::new()),
+pub(crate) fn respond(mut stream: &TcpStream, page: Option<impl Into<Page>>) -> io::Result<()> {
+    let (status, Page { text, length }) = match page {
+        Some(page) => ("200 OK", page.into()),
+        None => ("404 Not Found", String::new().into()),
     };
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n{body}",
-        body.len()
+        "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {length}\r\n\
+         Connection: close\r\n\r\n{text}"
     )
 }

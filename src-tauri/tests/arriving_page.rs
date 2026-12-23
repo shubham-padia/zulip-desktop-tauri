@@ -99,7 +99,7 @@ fn serve_once(listener: TcpListener, page: String, settings: String) {
                 },
                 "/api/v1/server_settings" => app::respond(&stream, Some(settings)),
                 "/hang-up" => Ok(()),
-                _ => app::respond(&stream, None),
+                _ => app::respond(&stream, None::<String>),
             });
         }
     });
