@@ -412,7 +412,7 @@ async fn ask_again(
     dialogs::show_error(
         app,
         &tr_with(
-            "Could not save {file_name}: {error}. Please choose another place.",
+            "Couldn't save {file_name}: {error}. Choose another place.",
             &[
                 ("file_name", &file_name(destination)),
                 ("error", &error.to_string()),
