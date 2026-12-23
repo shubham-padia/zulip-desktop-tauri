@@ -49,3 +49,14 @@ test("other arrow keys are for the page", () => {
 
     expect(report_page_event).not.toHaveBeenCalled();
 });
+
+test("Command and + makes the page larger on a keyboard where + needs Shift", () => {
+    press("textarea", {key: "=", shiftKey: true});
+    expect(report_page_event.mock.calls).toEqual([[{type: "shortcut", shortcut: "zoom_in"}]]);
+
+    // The menu has this one.
+    press("textarea", {key: "="});
+    press("textarea", {key: "=", shiftKey: true, metaKey: false});
+    press("textarea", {key: "=", shiftKey: true, altKey: true});
+    expect(report_page_event).toHaveBeenCalledOnce();
+});

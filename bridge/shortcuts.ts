@@ -59,6 +59,15 @@ function macos_history_shortcut(event: KeyboardEvent): PageShortcut | undefined 
     }
 }
 
+// Browsers say that this is "=", although Shift makes it a "+".
+function is_macos_plus(event: KeyboardEvent): boolean {
+    return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.key === "=";
+}
+
+function macos_shortcut(event: KeyboardEvent): PageShortcut | undefined {
+    return is_macos_plus(event) ? "zoom_in" : macos_history_shortcut(event);
+}
+
 // Two fingers on a trackpad send many small steps, and a mouse sends large
 // ones.
 const WHEEL_DISTANCE_PER_ZOOM = 40;
@@ -71,8 +80,7 @@ export function listen_for_shortcuts(is_macos: boolean): void {
     }
 
     window.addEventListener("keydown", (event) => {
-        const shortcut =
-            shortcut_for_key(event) ?? (is_macos ? macos_history_shortcut(event) : undefined);
+        const shortcut = shortcut_for_key(event) ?? (is_macos ? macos_shortcut(event) : undefined);
         if (shortcut !== undefined) {
             report(event, shortcut);
         }
