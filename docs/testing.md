@@ -19,8 +19,8 @@ to write one.
   what a page may not do to the rest of the app. On Linux, `silent_desktop` does
   it for notifications that the desktop never answers, and `notification_text`
   for what the desktop gets of the others. `outage` checks
-  that pages open when their server is back, and `moved_server` that they
-  follow it to a new address.
+  that pages open when their server or the site to log in is back, and
+  `moved_server` that they follow a server to a new address.
 - `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
   checks on Linux that a second start shows only the page of the open
   organization, and that the user sees the error page of a login site. It needs

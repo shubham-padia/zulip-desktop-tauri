@@ -7,7 +7,7 @@ use serde::Serialize;
 use ts_rs::TS;
 use url::Url;
 
-use crate::ServerUrl;
+use crate::{Backoff, ServerUrl};
 
 /// Whether the page of an organization works, as far as the app can tell.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, TS)]
@@ -39,7 +39,8 @@ pub enum ConnectionProblem {
     /// The server answers that it has a problem.
     ServerError,
     /// The site that the organization logs in through has a problem. The server
-    /// knows nothing of that, so only the user decides when to try again.
+    /// knows nothing of that, so the app tries that site itself, or leaves it to
+    /// the user.
     LoginSite(LoginSiteProblem),
     InvalidCertificate(CertificateProblem),
     /// This computer has no certificates to check any server with. The app looks
@@ -61,7 +62,10 @@ pub enum ConnectionProblem {
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum LoginSiteProblem {
-    Unreachable,
+    Unreachable {
+        /// Whether the app tries again by itself.
+        is_retried: bool,
+    },
     InvalidCertificate(CertificateProblem),
 }
 
@@ -100,6 +104,7 @@ pub struct PageState {
     /// Whether the web view has begun to show the page that it last had to load.
     has_started: bool,
     failure: Option<Failure>,
+    login_site_backoff: Backoff,
     is_unresponsive: bool,
     /// Whether the server has told the page who is logged in, since the page
     /// started to load. Then it isn't the error page of a server that is down.
@@ -142,6 +147,17 @@ impl PageContent {
             .any(|path| url.path().starts_with(path));
         if is_login { Self::Login } else { Self::WebApp }
     }
+}
+
+/// What the app does about another site to log in that has a problem.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LoginSiteFailure {
+    /// Something else is wrong already, or the app knows this.
+    Known,
+    /// Only the user decides when to try again.
+    LeftToUser,
+    /// The site loads again after this.
+    Retry(Duration),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -238,6 +254,12 @@ impl PageState {
         if self.has_load_failed {
             return;
         }
+        if self.is_retrying_login_site() {
+            // The server led there, so it works too.
+            self.is_server_up = true;
+            self.failure = None;
+            self.login_site_backoff = Backoff::new();
+        }
         self.content = Some(content);
         self.is_loading = false;
         if self.is_usable() {
@@ -278,17 +300,44 @@ impl PageState {
         self.failure.is_none()
     }
 
-    /// The page of another site to log in can't be used. Returns whether this is
-    /// the first problem.
-    pub const fn login_site_failed(&mut self, problem: LoginSiteProblem) -> bool {
-        let is_first = self.load_failed();
-        if is_first {
-            self.failure = Some(Failure {
-                problem: ConnectionProblem::LoginSite(problem),
-                next_attempt: None,
-            });
+    /// The page of another site to log in can't be used: it doesn't answer, or its
+    /// certificate has a problem. `now` is in milliseconds since 1970.
+    pub fn login_site_failed(
+        &mut self,
+        certificate_problem: Option<CertificateProblem>,
+        now: u64,
+    ) -> LoginSiteFailure {
+        // What the user sent from a page of that site is lost. They have to begin
+        // again.
+        let is_lost = self.content == Some(PageContent::LoginElsewhere);
+        let is_new = self.is_retrying_login_site() || self.failure.is_none();
+        self.load_failed();
+        if !is_new {
+            return LoginSiteFailure::Known;
         }
-        is_first
+        let is_retried = certificate_problem.is_none() && !is_lost;
+        let delay = is_retried.then(|| self.login_site_backoff.next_delay());
+        self.failure = Some(Failure {
+            problem: ConnectionProblem::LoginSite(certificate_problem.map_or(
+                LoginSiteProblem::Unreachable { is_retried },
+                LoginSiteProblem::InvalidCertificate,
+            )),
+            next_attempt: delay
+                .and_then(|delay| now.checked_add(delay.as_millis().try_into().ok()?)),
+        });
+        delay.map_or(LoginSiteFailure::LeftToUser, LoginSiteFailure::Retry)
+    }
+
+    const fn is_retrying_login_site(&self) -> bool {
+        matches!(
+            self.failure,
+            Some(Failure {
+                problem: ConnectionProblem::LoginSite(LoginSiteProblem::Unreachable {
+                    is_retried: true
+                }),
+                next_attempt: None,
+            })
+        )
     }
 
     /// Keeps a link that a login asked for while the user wasn't there.
@@ -508,29 +557,88 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_problem_of_the_login_site_is_not_one_of_the_server() {
+    /// The page wants to log in on another site, and that one doesn't answer.
+    fn open_missing_login_site() -> PageState {
         let mut page = PageState::default();
         page.server_answered();
         page.page_loaded(PageContent::Login);
         page.loading_started();
+        let failure = page.login_site_failed(None, 1000);
+        assert_eq!(failure, LoginSiteFailure::Retry(Duration::from_secs(5)));
+        assert_eq!(page.connection(), missing_login_site(true, Some(6000)));
+        page
+    }
 
-        assert!(page.login_site_failed(LoginSiteProblem::Unreachable));
-        let failed = Connection::Failed {
-            problem: ConnectionProblem::LoginSite(LoginSiteProblem::Unreachable),
-            next_attempt: None,
-        };
-        assert_eq!(page.connection(), failed);
+    fn missing_login_site(is_retried: bool, next_attempt: Option<u64>) -> Connection {
+        Connection::Failed {
+            problem: ConnectionProblem::LoginSite(LoginSiteProblem::Unreachable { is_retried }),
+            next_attempt,
+        }
+    }
+
+    #[test]
+    fn a_problem_of_the_login_site_is_not_one_of_the_server() {
+        let mut page = open_missing_login_site();
         // WebKitGTK also says this after a failure.
         page.page_loaded(PageContent::LoginElsewhere);
-        assert_eq!(page.connection(), failed);
+        assert_eq!(page.connection(), missing_login_site(true, Some(6000)));
+        assert_eq!(page.login_site_failed(None, 1000), LoginSiteFailure::Known);
+        assert_eq!(page.connection(), missing_login_site(true, Some(6000)));
 
-        // The user tries again.
+        // The user opens the organization again.
         page.attempt_started();
         assert!(page.server_answered());
         page.loading_started();
         page.page_loaded(PageContent::Login);
         assert_eq!(page.connection(), Connection::LoggedOut);
+    }
+
+    #[test]
+    fn a_login_site_loads_again_until_it_answers() {
+        let mut page = open_missing_login_site();
+        for delay in [5, 10] {
+            page.attempt_started();
+            page.loading_started();
+            assert_eq!(page.connection(), missing_login_site(true, None));
+            let failure = page.login_site_failed(None, 0);
+            assert_eq!(failure, LoginSiteFailure::Retry(Duration::from_secs(delay)));
+        }
+        page.attempt_started();
+        page.loading_started();
+        page.page_loaded(PageContent::LoginElsewhere);
+        assert_eq!(page.connection(), Connection::LoggedOut);
+
+        // What the user sent from there is lost.
+        page.loading_started();
+        let failure = page.login_site_failed(None, 0);
+        assert_eq!(failure, LoginSiteFailure::LeftToUser);
+        assert_eq!(page.connection(), missing_login_site(false, None));
+    }
+
+    #[test]
+    fn a_login_site_can_answer_before_the_server() {
+        let mut page = PageState::default();
+        page.loading_started();
+        page.login_site_failed(None, 0);
+        page.attempt_started();
+        page.loading_started();
+        page.page_loaded(PageContent::LoginElsewhere);
+        assert_eq!(page.connection(), Connection::LoggedOut);
+    }
+
+    #[test]
+    fn the_app_does_not_retry_a_login_site_with_a_bad_certificate() {
+        let mut page = open_missing_login_site();
+        page.attempt_started();
+        page.loading_started();
+        let problem = CertificateProblem::Expired;
+        let failure = page.login_site_failed(Some(problem), 0);
+        assert_eq!(failure, LoginSiteFailure::LeftToUser);
+        let expected = Connection::Failed {
+            problem: ConnectionProblem::LoginSite(LoginSiteProblem::InvalidCertificate(problem)),
+            next_attempt: None,
+        };
+        assert_eq!(page.connection(), expected);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager, Url, Webview};
 use webkit2gtk::{
     LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt, gio::TlsCertificateFlags,
 };
-use zulip_desktop_core::{CertificateProblem, LoginSiteProblem, OrganizationId, PageContent};
+use zulip_desktop_core::{CertificateProblem, OrganizationId, PageContent};
 
 use super::{self as pages, ArrivedPages};
 use crate::{app_state, crashes, drops, pasted_picture, print, spelling};
@@ -102,19 +102,21 @@ fn watch_for_bad_certificate(
         webview
             .inner()
             .connect_load_failed_with_tls_errors(move |_, url, _, errors| {
-                if !is_login_site(&app, organization_id, url) {
+                let Some(url) = login_site(&app, organization_id, url) else {
                     return false;
-                }
-                let problem = LoginSiteProblem::InvalidCertificate(certificate_problem(errors));
-                crashes::login_site_failed(&app, organization_id, problem);
+                };
+                let problem = certificate_problem(errors);
+                crashes::login_site_failed(&app, organization_id, &url, Some(problem));
                 true
             });
     })
 }
 
-fn is_login_site(app: &AppHandle, organization_id: OrganizationId, url: &str) -> bool {
-    let content = Url::parse(url).map(|url| pages::content_at(app, organization_id, &url));
-    matches!(content, Ok(Some(PageContent::LoginElsewhere)))
+/// Reads the address of another site to log in.
+fn login_site(app: &AppHandle, organization_id: OrganizationId, url: &str) -> Option<Url> {
+    let url = Url::parse(url).ok()?;
+    let content = pages::content_at(app, organization_id, &url)?;
+    (content == PageContent::LoginElsewhere).then_some(url)
 }
 
 fn certificate_problem(errors: TlsCertificateFlags) -> CertificateProblem {

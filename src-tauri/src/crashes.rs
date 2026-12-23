@@ -3,17 +3,18 @@
 use std::{
     collections::HashMap,
     sync::Mutex,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use tauri::{AppHandle, Manager, Url};
 use zulip_desktop_core::{
-    Backoff, ConnectionProblem, LoginSiteProblem, OrganizationId, PageContent, PageState,
+    Backoff, CertificateProblem, ConnectionProblem, LoginSiteFailure, OrganizationId, PageContent,
+    PageState,
 };
 
 use crate::{
     app_state::{self, lock},
-    connections::{self, Connections},
+    connections::{self, Connections, milliseconds_since_1970},
     pages,
 };
 
@@ -85,7 +86,7 @@ pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId, url
     if let Some(url) = url
         && pages::content_at(app, organization_id, url) == Some(PageContent::LoginElsewhere)
     {
-        login_site_failed(app, organization_id, LoginSiteProblem::Unreachable);
+        login_site_failed(app, organization_id, url, None);
         return;
     }
     log::warn!("The page of organization {organization_id} could not load");
@@ -102,18 +103,28 @@ pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId, url
     }
 }
 
-/// Says that another site has a problem, until the user loads the page again.
+/// Says that another site has a problem. If it doesn't answer, this loads `url`
+/// again after a while. Its server can't tell when the site works again.
 pub(crate) fn login_site_failed(
     app: &AppHandle,
     organization_id: OrganizationId,
-    problem: LoginSiteProblem,
+    url: &Url,
+    certificate_problem: Option<CertificateProblem>,
 ) {
-    log::warn!("The login site of {organization_id} has a problem: {problem:?}");
-    let is_first =
-        app_state::update_page(app, organization_id, |page| page.login_site_failed(problem));
-    if is_first == Some(true) {
+    let failure = app_state::update_page(app, organization_id, |page| {
+        page.login_site_failed(
+            certificate_problem,
+            milliseconds_since_1970(SystemTime::now()),
+        )
+    });
+    log::warn!("The login site of {organization_id} has a problem: {failure:?}");
+    match failure {
+        None | Some(LoginSiteFailure::Known) => {}
         // An answer of the server would replace the page that explains this.
-        app.state::<Connections>().forget(organization_id);
+        Some(LoginSiteFailure::LeftToUser) => app.state::<Connections>().forget(organization_id),
+        Some(LoginSiteFailure::Retry(delay)) => {
+            connections::load_later(app, organization_id, url.clone(), delay);
+        }
     }
 }
 

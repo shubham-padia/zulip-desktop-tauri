@@ -9,7 +9,7 @@ use std::{
 };
 
 use tauri::{
-    AppHandle, Manager,
+    AppHandle, Manager, Url,
     async_runtime::{self, JoinHandle},
 };
 use tokio::time;
@@ -71,6 +71,22 @@ pub(crate) fn check_later(
     start(app, organization_id, async move {
         wait(&app_to_check, organization_id, problem, delay).await;
         try_until_it_answers(app_to_check, organization_id).await;
+    });
+}
+
+/// Loads a page of another site after a while. Only the page itself then tells
+/// whether that worked.
+pub(crate) fn load_later(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    url: Url,
+    delay: Duration,
+) {
+    let app_to_load = app.clone();
+    start(app, organization_id, async move {
+        time::sleep(delay).await;
+        app_state::update_page(&app_to_load, organization_id, PageState::attempt_started);
+        pages::load_url(&app_to_load, organization_id, url);
     });
 }
 
@@ -226,7 +242,7 @@ async fn wait(
     time::sleep(delay).await;
 }
 
-fn milliseconds_since_1970(time: SystemTime) -> u64 {
+pub(crate) fn milliseconds_since_1970(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|duration| duration.as_millis().try_into().ok())

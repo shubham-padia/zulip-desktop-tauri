@@ -59,7 +59,8 @@ pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationLi
 pub use organization_icons::IconError;
 pub use page_reports::{PageReport, PageReports};
 pub use page_state::{
-    CertificateProblem, Connection, ConnectionProblem, LoginSiteProblem, PageContent, PageState,
+    CertificateProblem, Connection, ConnectionProblem, LoginSiteFailure, LoginSiteProblem,
+    PageContent, PageState,
 };
 pub use private_folder::make_private_folder;
 pub use proxy::{PacUrl, Proxy, ProxyMode, ProxyProblem};

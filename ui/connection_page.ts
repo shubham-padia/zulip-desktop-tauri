@@ -154,12 +154,20 @@ export function connection_problem_page(
         problem,
         settings.proxy_mode,
     );
+    const login_site_problem =
+        typeof problem === "object" && "login_site" in problem ? problem.login_site : null;
+    const is_login_site_retried =
+        login_site_problem !== null &&
+        "unreachable" in login_site_problem &&
+        login_site_problem.unreachable.is_retried;
+    // The button then opens the organization again, also while the app tries to
+    // reach the site to log in.
+    const can_reload = problem === "unresponsive" || login_site_problem !== null;
     // The app never gives up a page that doesn't respond by itself, because the
     // user could lose what they were writing.
-    const only_user_retries =
-        problem === "unresponsive" || (typeof problem === "object" && "login_site" in problem);
+    const only_user_retries = can_reload && !is_login_site_retried;
     // The button keeps the focus while it is turned off.
-    const is_trying = next_attempt === null && !only_user_retries;
+    const is_trying = next_attempt === null && !can_reload;
     return html`<main tabindex="-1" class="page">
         ${page_header(organization)}
         <div class="card">
@@ -180,7 +188,7 @@ export function connection_problem_page(
                         }
                     }}
                 >
-                    ${only_user_retries ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
+                    ${can_reload ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
                 >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
             </div>
         </div>
@@ -390,33 +398,31 @@ function explain(
 // This doesn't name the site, because the user may never have heard of it.
 function explain_login_site(name: string, problem: LoginSiteProblem): Explanation {
     const title = $t({defaultMessage: "Can't open the login page"});
-    switch (problem) {
-        case "unreachable":
-            return {
-                title,
-                text: $t(
-                    {
-                        defaultMessage:
-                            "{name} uses another website to log in, and that website doesn't answer. It may be down for a short time, or it may only work in your organization's network.",
-                    },
-                    {name},
-                ),
-                offers_network_settings: true,
-            };
-        default:
-            return {
-                title,
-                text: $t(
-                    {
-                        defaultMessage:
-                            "{name} uses another website to log in. The certificate of that website isn't valid, so Zulip didn't open it. Ask your organization's administrator to fix this.",
-                    },
-                    {name},
-                ),
-                reason: certificate_reason(problem.invalid_certificate),
-                offers_network_settings: false,
-            };
+    if ("invalid_certificate" in problem) {
+        return {
+            title,
+            text: $t(
+                {
+                    defaultMessage:
+                        "{name} uses another website to log in. The certificate of that website isn't valid, so Zulip didn't open it. Ask your organization's administrator to fix this.",
+                },
+                {name},
+            ),
+            reason: certificate_reason(problem.invalid_certificate),
+            offers_network_settings: false,
+        };
     }
+    return {
+        title,
+        text: $t(
+            {
+                defaultMessage:
+                    "{name} uses another website to log in, and that website doesn't answer. It may be down for a short time, or it may only work in your organization's network.",
+            },
+            {name},
+        ),
+        offers_network_settings: true,
+    };
 }
 
 function next_attempt_text(organization_id: OrganizationId): string {
