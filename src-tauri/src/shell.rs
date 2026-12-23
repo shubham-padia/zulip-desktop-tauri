@@ -99,6 +99,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     {
         menu::listen_for_keys(app, &window)?;
         follow_size(app)?;
+        draw_when_uncovered(&window)?;
         watch_for_crash(app)?;
     }
     // The app took the focus before it read this setting.
@@ -196,6 +197,32 @@ fn follow_size(app: &AppHandle) -> tauri::Result<()> {
             }
         });
     })
+}
+
+/// Draws the window again when nothing covers it any longer.
+///
+/// A menu is also a window. On a desktop without a compositor, WebKitGTK leaves
+/// the area where it was gray in web views that are on top of each other.
+#[cfg(target_os = "linux")]
+fn draw_when_uncovered(window: &Window) -> tauri::Result<()> {
+    use gtk::{
+        gdk::{EventMask, EventVisibility, VisibilityState},
+        glib,
+        prelude::{WidgetExt, WidgetExtManual},
+    };
+
+    let window = window.gtk_window()?;
+    window.add_events(EventMask::VISIBILITY_NOTIFY_MASK);
+    window.connect_event(|window, event| {
+        let visibility = event
+            .downcast_ref::<EventVisibility>()
+            .map(EventVisibility::state);
+        if visibility == Some(VisibilityState::Unobscured) {
+            window.queue_draw();
+        }
+        glib::Propagation::Proceed
+    });
+    Ok(())
 }
 
 /// Tauri only does this on macOS. On Windows, WebView2 shows a page with a
