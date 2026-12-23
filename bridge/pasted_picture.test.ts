@@ -13,6 +13,7 @@ class FakeDataTransfer {
     readonly files: File[] = [];
     html = "";
     address = "";
+    text = "";
     readonly items = {
         add: (file: File): void => {
             this.files.push(file);
@@ -28,6 +29,7 @@ class FakeDataTransfer {
         const data: Record<string, string> = {
             "text/html": this.html,
             "text/uri-list": this.address,
+            "text/plain": this.text,
         };
         return data[type] ?? "";
     }
@@ -56,11 +58,13 @@ document.body.addEventListener("paste", (event) => {
 function paste({
     html = "",
     address = "",
+    text = "",
     files = [],
-}: {html?: string; address?: string; files?: File[]} = {}): boolean {
+}: {html?: string; address?: string; text?: string; files?: File[]} = {}): boolean {
     const clipboardData = new FakeDataTransfer();
     clipboardData.html = html;
     clipboardData.address = address;
+    clipboardData.text = text;
     clipboardData.files.push(...files);
     return document.body.dispatchEvent(
         new FakeClipboardEvent("paste", {clipboardData, bubbles: true, cancelable: true}),
@@ -110,6 +114,16 @@ test("the page gets the address of a picture that the app can't read", async () 
         expect(exec_command).toHaveBeenCalledExactlyOnceWith("insertText", false, address);
     });
     expect(on_paste).toHaveBeenCalledTimes(1);
+});
+
+test("the page gets the name of a custom emoji, which has no picture", async () => {
+    read_pasted_picture.mockResolvedValue(new ArrayBuffer(0));
+
+    paste({html: '<img alt=":zulip:" class="emoji" src="/emoji.png">', text: ":zulip:"});
+
+    await vi.waitFor(() => {
+        expect(exec_command).toHaveBeenCalledExactlyOnceWith("insertText", false, ":zulip:");
+    });
 });
 
 test.each(["<b>Hello</b>", '<img src="a.png"> and text', '<img src="a.png"><img src="b.png">'])(

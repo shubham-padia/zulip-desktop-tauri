@@ -14,11 +14,14 @@ export function watch_pastes(): void {
             if (clipboardData.types.length === 0) {
                 void log_failure(paste_picture(target ?? document));
             } else if (is_single_image(clipboardData.getData("text/html"))) {
-                // The web view would paste the address of the picture. The user only
-                // wants that if there is no picture.
+                // The web view would paste the text that comes with the picture. The
+                // user only wants that if there is no picture. For a custom emoji, it
+                // is the name, such as ":zulip:".
                 event.preventDefault();
-                const address = clipboardData.getData("text/uri-list").trim();
-                void log_failure(paste_picture(target ?? document, address));
+                const text =
+                    clipboardData.getData("text/uri-list").trim() ||
+                    clipboardData.getData("text/plain");
+                void log_failure(paste_picture(target ?? document, text));
             }
         },
         {capture: true},
@@ -32,12 +35,12 @@ function is_single_image(html: string): boolean {
     return body.querySelectorAll("img").length === 1 && body.textContent.trim() === "";
 }
 
-async function paste_picture(target: EventTarget, address = ""): Promise<void> {
+async function paste_picture(target: EventTarget, text = ""): Promise<void> {
     const picture = await commands.read_pasted_picture();
     if (picture.byteLength === 0) {
-        if (address !== "") {
+        if (text !== "") {
             // eslint-disable-next-line @typescript-eslint/no-deprecated -- Unlike other ways, the user can undo this.
-            document.execCommand("insertText", false, address);
+            document.execCommand("insertText", false, text);
         }
         return;
     }
