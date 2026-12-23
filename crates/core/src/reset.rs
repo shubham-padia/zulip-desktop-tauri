@@ -234,6 +234,10 @@ mod tests {
         reset.request(&[organization_id]).unwrap();
         reset.finish(&folders, &logs, no_pause).unwrap();
         assert_eq!(names(&config), ["import.json", "organizations.json"]);
+        // Otherwise, everything from zulip-desktop would come back.
+        let import = JsonFile::new(config.join("import.json")).read();
+        let import = ImportRecord::deserialize(import.unwrap().unwrap()).unwrap();
+        assert!(import.is_complete());
         let saved = JsonFile::new(config.join("organizations.json")).read();
         let (saved, problems) = SavedOrganizations::from_json(&saved.unwrap().unwrap());
         assert_eq!(saved.removed_organization_ids, [organization_id]);

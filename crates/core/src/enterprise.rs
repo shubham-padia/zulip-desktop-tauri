@@ -259,6 +259,29 @@ mod tests {
     }
 
     #[test]
+    fn only_a_manual_proxy_can_lack_its_address() {
+        for (json, expected) in [
+            (json!({"useManualProxy": true}), true),
+            (
+                json!({"useManualProxy": true, "useSystemProxy": true}),
+                false,
+            ),
+            (
+                json!({"useManualProxy": true, "proxyRules": "a.test:1"}),
+                false,
+            ),
+            (
+                json!({"useManualProxy": false, "useSystemProxy": false}),
+                false,
+            ),
+            (json!({}), false),
+        ] {
+            let effective = EnterpriseConfig::from_json(&json).apply(Settings::default());
+            assert_eq!(effective.may_lack_proxy_address, expected, "{json}");
+        }
+    }
+
+    #[test]
     fn nothing_replaces_a_proxy_of_the_administrator_that_cannot_be_read() {
         let config = EnterpriseConfig::from_json(
             &json!({"useManualProxy": true, "proxyRules": "http://iago:secret@a.test:3128"}),

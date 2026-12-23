@@ -174,7 +174,10 @@ mod tests {
             ("quic://a.test:1", ProxyError::UnsupportedKind),
             ("http://iago:secret@a.test:1", ProxyError::HasCredentials),
             ("http://a.test:1/proxy.pac", ProxyError::InvalidServer),
+            ("a.test:1?proxy.pac", ProxyError::InvalidServer),
+            ("a.test:1#proxy.pac", ProxyError::InvalidServer),
             ("a.test:1 --other-argument", ProxyError::InvalidServer),
+            ("a=b.test:1", ProxyError::InvalidServer),
         ] {
             assert_eq!(server(text), Err(error), "{text}");
         }
@@ -192,6 +195,18 @@ mod tests {
         ] {
             let server_url = server(text).unwrap().tauri_url();
             assert_eq!(server_url.as_ref().map(Url::as_str), url, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_server_looks_up_the_names_of_other_servers() {
+        for (text, url) in [
+            ("http://a.test", "http://a.test:80"),
+            ("https://a.test", "https://a.test:443"),
+            ("socks4://a.test", "socks4a://a.test:1080"),
+            ("socks5://a.test", "socks5h://a.test:1080"),
+        ] {
+            assert_eq!(server(text).unwrap().reqwest_url(), url);
         }
     }
 }

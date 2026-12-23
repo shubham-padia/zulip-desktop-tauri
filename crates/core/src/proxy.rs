@@ -290,12 +290,51 @@ mod tests {
             (Proxy::System, None),
             (Proxy::Direct, Some("--no-proxy-server")),
             (pac, Some("--proxy-pac-url=https://a.test/proxy.pac")),
+            (Proxy::Missing, None),
+            (
+                servers("a.test:1", ""),
+                Some("--proxy-server=http://a.test:1"),
+            ),
             (
                 servers("a.test:1", "b.test,c.test"),
                 Some("--proxy-server=http://a.test:1 --proxy-bypass-list=b.test;c.test"),
             ),
         ] {
             assert_eq!(proxy.chromium_arguments().as_deref(), arguments);
+        }
+    }
+
+    #[test]
+    fn the_app_only_connects_if_nothing_gets_around_the_wanted_proxy() {
+        for problem in [
+            ProxyProblem::PacUnsupported,
+            ProxyProblem::DirectUnsupported,
+            ProxyProblem::NoUsableServer,
+            ProxyProblem::NoHttpsServer,
+        ] {
+            assert!(problem.prevents_connections(), "{problem:?}");
+        }
+        // The settings say what these mean.
+        for problem in [
+            ProxyProblem::HttpsSkipsServer,
+            ProxyProblem::HttpSkipsServer,
+            ProxyProblem::BypassUnsupported,
+        ] {
+            assert!(!problem.prevents_connections(), "{problem:?}");
+        }
+    }
+
+    #[test]
+    fn webrtc_is_told_about_a_proxy_that_the_user_chose() {
+        let pac = Proxy::Pac("https://a.test/proxy.pac".parse().unwrap());
+        for (proxy, is_from_user) in [
+            (pac, true),
+            (servers("a.test:1", ""), true),
+            (Proxy::System, false),
+            (Proxy::Direct, false),
+            (Proxy::Missing, false),
+        ] {
+            assert_eq!(proxy.is_from_user(), is_from_user, "{proxy:?}");
         }
     }
 }

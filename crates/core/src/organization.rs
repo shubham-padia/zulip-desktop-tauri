@@ -366,6 +366,8 @@ impl<'list> IntoIterator for &'list OrganizationList {
 
 #[cfg(test)]
 mod tests {
+    use std::slice;
+
     use serde_json::json;
 
     use super::*;
@@ -420,6 +422,33 @@ mod tests {
 
         assert_eq!(list.push(organization), Err(DuplicateId));
         assert_eq!(list.len(), 3);
+    }
+
+    #[test]
+    fn only_a_server_older_than_4_0_is_outdated() {
+        for (zulip_feature_level, expected) in [(0, Some("12.0")), (64, Some("12.0")), (65, None)] {
+            let mut list = OrganizationList::default();
+            let organization_id = list.add(ServerInfo {
+                zulip_feature_level,
+                ..info("a.test")
+            });
+            let organization = list.get(organization_id).unwrap();
+            assert_eq!(organization.outdated_version(), expected);
+        }
+    }
+
+    #[test]
+    fn a_new_account_only_shares_the_server() {
+        let (mut list, [a, ..]) = list_of_three();
+        list.set_user(a, User::new("Ada", &["ada@a.test"]).unwrap());
+        list.0[0].unknown = Map::from_iter([("newer".to_owned(), json!("value"))]);
+
+        let account_id = list.add_account(a).unwrap();
+
+        let [first, account] = [a, account_id].map(|id| list.get(id).unwrap().clone());
+        assert_eq!(account.url, first.url);
+        assert_eq!(account.name, first.name);
+        assert_eq!((account.user, account.unknown), (None, Map::new()));
     }
 
     #[test]
@@ -497,6 +526,26 @@ mod tests {
 
         assert!(list.relocate(a, first.clone()));
         assert_eq!(list.get(a).unwrap().earlier_urls, [second, third]);
+    }
+
+    #[test]
+    fn another_address_belongs_to_one_server() {
+        let (mut list, [a, b, c]) = list_of_three();
+        let account_id = list.add_account(a).unwrap();
+        let other_url = info("a2.test").url;
+
+        for _ in 0..2 {
+            list.add_earlier_url(&info("a.test").url, &other_url);
+        }
+
+        for organization_id in [a, account_id] {
+            let organization = list.get(organization_id).unwrap();
+            assert_eq!(organization.earlier_urls, slice::from_ref(&other_url));
+        }
+        for organization_id in [b, c] {
+            let organization = list.get(organization_id).unwrap();
+            assert_eq!(organization.earlier_urls, []);
+        }
     }
 
     #[test]

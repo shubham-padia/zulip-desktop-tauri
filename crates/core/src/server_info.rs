@@ -299,4 +299,9 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_name_keeps_its_direction_to_itself() {
+        assert_eq!(isolate("זוליפ"), "\u{2068}זוליפ\u{2069}");
+    }
 }

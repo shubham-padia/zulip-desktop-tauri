@@ -247,4 +247,17 @@ mod tests {
         icons.forget_attempt(&url);
         assert!(!icons.start_attempt(&url, start));
     }
+
+    #[test]
+    fn each_type_of_picture_is_recognized() {
+        for (content, name) in [
+            (PNG, "image/png"),
+            (b"\xff\xd8\xff\xe0", "image/jpeg"),
+            (b"GIF89a", "image/gif"),
+            (b"RIFF\x24\x00\x00\x00WEBPVP8 ", "image/webp"),
+        ] {
+            assert_eq!(content_type(content), Some(name));
+        }
+        assert_eq!(content_type(b"RIFF\x24\x00\x00\x00WAVEfmt "), None);
+    }
 }

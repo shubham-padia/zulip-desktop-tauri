@@ -119,6 +119,21 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_a_name_can_replace_another_one() {
+        let folder = TempDir::new().unwrap();
+        let [from, to] = ["a.pdf", "b.pdf"].map(|name| folder.path().join(name));
+        fs::write(&from, "new").unwrap();
+        fs::write(&to, "old").unwrap();
+
+        rename_file(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(&to).unwrap(), "new");
+        assert!(!from.exists());
+
+        let error = rename_file(&from, &to).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
     fn it_gives_up_if_the_file_stays_locked() {
         let (result, _, content) = replace_after(&[5; 100]);
 

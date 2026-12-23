@@ -75,6 +75,7 @@ mod tests {
             (0, "pt_BR.aff"),
             (0, "hyph_de.dic"),
             (0, "README"),
+            (0, "fr.aff"),
             (1, "hr.dic"),
             (1, "hr.aff"),
             (1, "pt_BR.dic"),
