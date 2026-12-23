@@ -65,6 +65,9 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Transparent);
     let window = window_place::build(app, builder, starts_hidden)?;
+    // `show_window` leaves out what the window contains.
+    #[cfg(target_os = "linux")]
+    gtk::prelude::WidgetExt::show_all(&window.default_vbox()?);
     let size = window.inner_size()?;
     proxy::open_webview(
         &window,
@@ -394,9 +397,27 @@ fn try_show(app: &AppHandle) -> tauri::Result<()> {
     let Some(window) = window(app) else {
         return Ok(());
     };
-    window.show()?;
+    show_window(&window)?;
     window.unminimize()?;
     window.set_focus()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn show_window(window: &Window) -> tauri::Result<()> {
+    window.show()
+}
+
+/// Shows the window, and leaves the hidden pages hidden. `Window::show` shows
+/// them too, and one can cover the page of the active organization.
+#[cfg(target_os = "linux")]
+fn show_window(window: &Window) -> tauri::Result<()> {
+    use gtk::prelude::WidgetExt;
+
+    let window_to_show = window.clone();
+    window.run_on_main_thread(move || match window_to_show.gtk_window() {
+        Ok(window) => window.show(),
+        Err(error) => log::error!("Could not show the window: {error}"),
+    })
 }
 
 #[cfg(test)]

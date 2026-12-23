@@ -124,3 +124,7 @@ without the sandbox by itself.
 - `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
   that it starts when it can't write its logs. `hostile_page` does the same for
   what a page may not do to the rest of the app.
+- `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
+  checks on Linux that a second start shows only the page of the open
+  organization. It needs `pnpm build:ui` first, and shows the window. CI runs it
+  under Wayland.
