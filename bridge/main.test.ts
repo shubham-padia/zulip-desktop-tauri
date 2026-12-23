@@ -69,13 +69,14 @@ test("the page of the organization gets the bridge", async () => {
 });
 
 test.each([
-    ["linux", {new_windows: 1, pastes: 1, dialogs: 0, print: 0}],
-    ["macos", {new_windows: 1, pastes: 0, dialogs: 1, print: 1}],
-    ["windows", {new_windows: 0, pastes: 0, dialogs: 0, print: 0}],
+    ["linux", {new_windows: [[false]], pastes: 1, dialogs: 0, print: 0}],
+    ["macos", {new_windows: [[true]], pastes: 0, dialogs: 1, print: 1}],
+    ["windows", {new_windows: [], pastes: 0, dialogs: 0, print: 0}],
 ] as const)("the page gets what the web view of %s lacks", async (system, calls) => {
     await open_page({origin, is_frame: false, system});
 
-    expect(watch_new_window_clicks).toHaveBeenCalledTimes(calls.new_windows);
+    // macOS has another key for this.
+    expect(vi.mocked(watch_new_window_clicks).mock.calls).toEqual(calls.new_windows);
     expect(watch_pastes).toHaveBeenCalledTimes(calls.pastes);
     expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
     expect(replace_print).toHaveBeenCalledTimes(calls.print);

@@ -37,6 +37,7 @@ test.each<[string, MouseEventInit]>([
 test.each<[string, string, MouseEventInit]>([
     ["a normal click", '<a href="#narrow"><b>Link</b></a>', {}],
     ["the right button", '<a href="#narrow"><b>Link</b></a>', {button: 2}],
+    ["the right button with Ctrl", '<a href="#narrow"><b>Link</b></a>', {button: 2, ctrlKey: true}],
     ["a download", `<a href="${address}" download><b>File</b></a>`, {ctrlKey: true}],
     ["a link that runs a script", `<a href="javascript:;"><b>Button</b></a>`, {ctrlKey: true}],
     ["something else than a link", "<b>Text</b>", {ctrlKey: true}],
