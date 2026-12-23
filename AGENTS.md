@@ -100,6 +100,7 @@ pnpm test run ui/shell.test.ts           # one file of TypeScript tests
 cargo test --test isolation -- --ignored # logins stay apart; opens the app hidden
 cargo test --test log_file -- --ignored  # the app starts without logs; opens it hidden
 cargo test --test hostile_page -- --ignored # a page keeps to its place; opens the app hidden
+cargo test --test moved_server -- --ignored # pages follow a server to its new address; opens the app hidden
 cargo test --test outage -- --ignored    # pages open after an outage; opens the app hidden
 cargo test --test private_folders -- --ignored # not on Windows: other users can't read the files; opens the app hidden
 cargo test --test reopen -- --ignored    # only on Linux: starts again after a quit; takes the focus
