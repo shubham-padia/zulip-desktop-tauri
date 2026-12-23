@@ -80,7 +80,8 @@ jobs:
       - name: Check that organizations are isolated, and that logs are optional
         run: |
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test private_folders -- --ignored
+            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test private_folders \
+            --test reopen -- --ignored
       # The mistake that this looks for shows every time under Wayland, but not
       # under X11. Mutter is the part of GNOME that shows windows.
       - name: Check that a second start shows only the open page
