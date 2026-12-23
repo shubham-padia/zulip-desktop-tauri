@@ -43,6 +43,11 @@ export async function focus_page(): Promise<void> {
     await invoke("focus_page");
 }
 
+// Shows the menu bar if the user has hidden it, or hides it again.
+export async function show_menu_bar(): Promise<void> {
+    await invoke("show_menu_bar");
+}
+
 // Moves it down the list, or up if the number is negative.
 export async function move_organization(
     organization_id: OrganizationId,

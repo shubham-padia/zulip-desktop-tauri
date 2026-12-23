@@ -146,6 +146,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::retry_connection,
             commands::retry_unsaved_change,
             commands::save_logs,
+            commands::show_menu_bar,
             commands::show_saved_logs,
             commands::show_view,
             commands::subscribe,

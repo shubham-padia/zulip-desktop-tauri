@@ -1,6 +1,7 @@
 import {type TemplateResult, html, render} from "lit-html";
 import {keyed} from "lit-html/directives/keyed.js";
 
+import {listen_for_alt} from "../bridge/alt_key.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
@@ -55,6 +56,11 @@ export async function initialize(): Promise<void> {
     });
     window.addEventListener("offline", draw);
     document.addEventListener("keydown", on_keydown);
+    // On macOS, this does nothing.
+    listen_for_alt((event) => {
+        event.preventDefault();
+        run(commands.show_menu_bar());
+    });
     window.addEventListener("blur", leave_controls);
     // The user pressed F6 in the page of an organization.
     window.addEventListener("focus-rail", () => {

@@ -18,7 +18,7 @@ use crate::{
     app_state::{self, AppState},
     connections, custom_css, disconnect,
     downloads::{self, DownloadsFolder},
-    i18n, organization_menu,
+    i18n, menu, organization_menu,
     pages::{self, PageInsets, PageLayout},
     reset, restart, save_logs, shell,
     spelling::SpellingLanguages,
@@ -85,6 +85,11 @@ pub(crate) fn focus_shell(app: AppHandle) {
 #[tauri::command]
 pub(crate) fn focus_page(app: AppHandle) {
     pages::focus(&app);
+}
+
+#[tauri::command]
+pub(crate) fn show_menu_bar(app: AppHandle) -> tauri::Result<()> {
+    menu::show_hidden_bar(&app)
 }
 
 #[tauri::command]
