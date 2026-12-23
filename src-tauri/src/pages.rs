@@ -34,7 +34,7 @@ use crate::crashes;
 #[cfg(not(windows))]
 use crate::crashes::Crashes;
 use crate::{
-    app_state::{self, AppState, lock},
+    app_state::{self, AppState, StateChanged, lock},
     bridge::{self, PageConnections},
     connections::{self, Connections},
     custom_css, dialogs, downloads,
@@ -126,15 +126,50 @@ pub(crate) struct WaitingMoves(Mutex<HashMap<OrganizationId, ServerInfo>>);
 #[derive(Default)]
 pub(crate) struct Opening(Mutex<()>);
 
+/// How long the other pages wait for the first one, if it doesn't load.
+const LONGEST_HEAD_START: Duration = Duration::from_secs(3);
+
 /// Loads the page of every organization. This doesn't wait for them.
+///
+/// The page that the user waits for loads first, without the others, which
+/// would take the processor and the network from it.
 pub(crate) fn open_all(app: &AppHandle) {
-    let organization_ids = app.state::<AppState>().read(State::opening_order);
+    let first = app
+        .state::<AppState>()
+        .read(|state| state.opening_order().first().copied());
+    let Some(first) = first else { return };
     let app = app.clone();
-    async_runtime::spawn_blocking(move || {
+    async_runtime::spawn(async move {
+        open_in_turn(&app, vec![first]).await;
+        // It doesn't matter why this ends.
+        let _ = time::timeout(LONGEST_HEAD_START, wait_with_user(&app, first)).await;
+        // The user can have gone to another organization.
+        let organization_ids = app.state::<AppState>().read(State::opening_order);
+        open_in_turn(&app, organization_ids).await;
+    });
+}
+
+/// Waits while the user waits for the page of this organization.
+async fn wait_with_user(app: &AppHandle, organization_id: OrganizationId) {
+    while app
+        .state::<AppState>()
+        .read(|state| state.is_user_waiting_for(organization_id))
+    {
+        app.state::<StateChanged>().0.notified().await;
+    }
+}
+
+/// Opens those that are not open yet.
+async fn open_in_turn(app: &AppHandle, organization_ids: Vec<OrganizationId>) {
+    let app = app.clone();
+    let opening = async_runtime::spawn_blocking(move || {
         for organization_id in organization_ids {
             open(&app, organization_id);
         }
     });
+    if let Err(error) = opening.await {
+        log::error!("Could not open the pages: {error}");
+    }
 }
 
 /// Loads the page of an organization. It is shown when it is ready.

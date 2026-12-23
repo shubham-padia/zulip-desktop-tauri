@@ -3,6 +3,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
+use tokio::sync::Notify;
 use zulip_desktop_core::{Folders, Snapshot, State, last_used_folder};
 
 use crate::{
@@ -22,6 +23,10 @@ pub(crate) struct AppState {
     state: Mutex<State>,
     shell: Mutex<Option<Subscriber>>,
 }
+
+/// Wakes the task that waits for a change to the state. There is only one.
+#[derive(Default)]
+pub(crate) struct StateChanged(pub(crate) Notify);
 
 struct Subscriber {
     channel: Channel<Snapshot>,
@@ -77,6 +82,7 @@ impl AppState {
 pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
     let app_state = app.state::<AppState>();
     let result = change(&mut lock(&app_state.state));
+    app.state::<StateChanged>().0.notify_one();
     app_state.update_shell();
     pages::lay_out(app);
     shell::show_colors(app);

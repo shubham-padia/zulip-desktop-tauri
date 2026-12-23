@@ -395,6 +395,13 @@ impl State {
         organization_ids
     }
 
+    /// Whether the user looks at an organization whose page still loads.
+    #[must_use]
+    pub fn is_user_waiting_for(&self, organization_id: OrganizationId) -> bool {
+        self.active_organization_id() == Some(organization_id)
+            && self.page(organization_id).connection() == Connection::Loading
+    }
+
     #[must_use]
     pub const fn unread_counts(&self) -> &UnreadCounts {
         &self.unread_counts
@@ -1485,6 +1492,30 @@ mod tests {
         state.activate_organization(ids[1]).unwrap();
 
         assert_eq!(state.opening_order(), [ids[1], ids[0], ids[2]]);
+    }
+
+    #[test]
+    fn the_user_waits_only_for_the_active_organization_and_until_it_loads_or_fails() {
+        let mut state = Fixture::new().load();
+        let ids = add(&mut state, &["a.test", "b.test"]);
+        state.activate_organization(ids[0]).unwrap();
+        assert!(state.is_user_waiting_for(ids[0]));
+        assert!(!state.is_user_waiting_for(ids[1]));
+
+        state.activate_organization(ids[1]).unwrap();
+        assert!(!state.is_user_waiting_for(ids[0]));
+
+        state.update_page(ids[1], |page| {
+            page.server_answered();
+            page.page_loaded(PageContent::WebApp);
+        });
+        assert!(!state.is_user_waiting_for(ids[1]));
+
+        state.activate_organization(ids[0]).unwrap();
+        state.update_page(ids[0], |page| {
+            page.attempt_failed(ConnectionProblem::Unreachable, 0);
+        });
+        assert!(!state.is_user_waiting_for(ids[0]));
     }
 
     #[test]

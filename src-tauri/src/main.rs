@@ -56,7 +56,7 @@ use tauri_plugin_log::RotationStrategy;
 use zulip_desktop_core::{AppInfo, ServerClient, State};
 
 use crate::{
-    app_state::AppState,
+    app_state::{AppState, StateChanged},
     arguments::Arguments,
     badge::Badge,
     bridge::{LastShortcut, PageConnections, WaitingReports},
@@ -217,6 +217,7 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     let state = State::load(&folders, app_info)?;
     let proxy = state.proxy().cloned();
     app.manage(AppState::new(state));
+    app.manage(StateChanged::default());
     app.manage(AppMenu::default());
     app.manage(Tray::default());
     app.manage(Language::default());
