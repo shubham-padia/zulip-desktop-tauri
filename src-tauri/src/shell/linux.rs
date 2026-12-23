@@ -1,0 +1,98 @@
+//! What Tauri and `WebKitGTK` leave to the app in its own window.
+
+use std::cell::Cell;
+
+use gtk::{
+    gdk::{EventMask, EventVisibility, VisibilityState, WindowState},
+    glib,
+    prelude::{GtkWindowExt, WidgetExt, WidgetExtManual},
+};
+use tauri::{AppHandle, Manager, Window};
+use webkit2gtk::WebViewExt;
+
+use super::{WEBVIEW_LABEL, follow_full_screen, recover, window};
+use crate::pages;
+
+/// Places the pages again when the shell has a new size. The menu bar changes
+/// that size without an event for the window, and comes after such an event. The
+/// window can also say later that it is in full screen.
+pub(super) fn follow_size(app: &AppHandle) -> tauri::Result<()> {
+    let (Some(window), Some(shell)) = (window(app), app.get_webview(WEBVIEW_LABEL)) else {
+        return Ok(());
+    };
+    let app_to_change = app.clone();
+    window
+        .gtk_window()?
+        .connect_window_state_event(move |_, event| {
+            if event.changed_mask().contains(WindowState::FULLSCREEN) {
+                pages::lay_out(&app_to_change);
+                follow_full_screen(&app_to_change);
+            }
+            glib::Propagation::Proceed
+        });
+    let app = app.clone();
+    shell.with_webview(move |webview| {
+        let last_size = Cell::new((0, 0));
+        webview.inner().connect_size_allocate(move |_, place| {
+            let size = (place.width(), place.height());
+            if last_size.replace(size) != size {
+                pages::lay_out(&app);
+            }
+        });
+    })
+}
+
+/// Draws the window again when nothing covers it any longer.
+///
+/// A menu is also a window. On a desktop without a compositor, WebKitGTK leaves
+/// the area where it was gray in web views that are on top of each other.
+pub(super) fn draw_when_uncovered(window: &Window) -> tauri::Result<()> {
+    let window = window.gtk_window()?;
+    window.add_events(EventMask::VISIBILITY_NOTIFY_MASK);
+    window.connect_event(|window, event| {
+        let visibility = event
+            .downcast_ref::<EventVisibility>()
+            .map(EventVisibility::state);
+        if visibility == Some(VisibilityState::Unobscured) {
+            window.queue_draw();
+        }
+        glib::Propagation::Proceed
+    });
+    Ok(())
+}
+
+/// Tauri only does this on macOS. On Windows, WebView2 shows a page with a
+/// button to load the crashed one again.
+pub(super) fn watch_for_crash(app: &AppHandle) -> tauri::Result<()> {
+    let Some(shell) = app.get_webview(WEBVIEW_LABEL) else {
+        return Ok(());
+    };
+    let app = app.clone();
+    shell.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_web_process_terminated(move |_, _| recover(&app));
+    })
+}
+
+/// Shows the window, and leaves the hidden pages hidden. `Window::show` shows
+/// them too, and one can cover the page of the active organization.
+pub(super) fn show(window: &Window) -> tauri::Result<()> {
+    let window_to_show = window.clone();
+    window.run_on_main_thread(move || match window_to_show.gtk_window() {
+        Ok(window) => window.show(),
+        Err(error) => log::error!("Could not show the window: {error}"),
+    })
+}
+
+pub(super) fn activate(app: &AppHandle, token: &str) -> tauri::Result<()> {
+    let Some(window) = window(app) else {
+        return Ok(());
+    };
+    let window_to_activate = window.clone();
+    let token = token.to_owned();
+    window.run_on_main_thread(move || match window_to_activate.gtk_window() {
+        Ok(window) => window.set_startup_id(&token),
+        Err(error) => log::error!("Could not activate the window: {error}"),
+    })
+}

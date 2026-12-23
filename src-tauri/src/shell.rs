@@ -38,6 +38,8 @@ use crate::{
 
 #[cfg(target_os = "macos")]
 pub(crate) mod full_screen;
+#[cfg(target_os = "linux")]
+mod linux;
 
 const WINDOW_LABEL: &str = "main";
 pub(crate) const WEBVIEW_LABEL: &str = "shell";
@@ -71,7 +73,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Transparent);
     let window = window_place::build(app, builder, starts_hidden)?;
-    // `show_window` leaves out what the window contains.
+    // `linux::show` leaves out what the window contains.
     #[cfg(target_os = "linux")]
     gtk::prelude::WidgetExt::show_all(&window.default_vbox()?);
     let size = window.inner_size()?;
@@ -98,9 +100,9 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     #[cfg(target_os = "linux")]
     {
         menu::listen_for_keys(app, &window)?;
-        follow_size(app)?;
-        draw_when_uncovered(&window)?;
-        watch_for_crash(app)?;
+        linux::follow_size(app)?;
+        linux::draw_when_uncovered(&window)?;
+        linux::watch_for_crash(app)?;
     }
     // The app took the focus before it read this setting.
     #[cfg(target_os = "macos")]
@@ -163,83 +165,6 @@ fn is_own_page(url: &Url, development_url: Option<&Url>) -> bool {
         url.scheme() == "tauri"
     };
     is_bundled || is_dev() && development_url.is_some_and(|own| own.origin() == url.origin())
-}
-
-/// Places the pages again when the shell has a new size. The menu bar changes
-/// that size without an event for the window, and comes after such an event. The
-/// window can also say later that it is in full screen.
-#[cfg(target_os = "linux")]
-fn follow_size(app: &AppHandle) -> tauri::Result<()> {
-    use std::cell::Cell;
-
-    use gtk::{gdk::WindowState, glib, prelude::WidgetExt};
-
-    let (Some(window), Some(shell)) = (window(app), app.get_webview(WEBVIEW_LABEL)) else {
-        return Ok(());
-    };
-    let app_to_change = app.clone();
-    window
-        .gtk_window()?
-        .connect_window_state_event(move |_, event| {
-            if event.changed_mask().contains(WindowState::FULLSCREEN) {
-                pages::lay_out(&app_to_change);
-                follow_full_screen(&app_to_change);
-            }
-            glib::Propagation::Proceed
-        });
-    let app = app.clone();
-    shell.with_webview(move |webview| {
-        let last_size = Cell::new((0, 0));
-        webview.inner().connect_size_allocate(move |_, place| {
-            let size = (place.width(), place.height());
-            if last_size.replace(size) != size {
-                pages::lay_out(&app);
-            }
-        });
-    })
-}
-
-/// Draws the window again when nothing covers it any longer.
-///
-/// A menu is also a window. On a desktop without a compositor, WebKitGTK leaves
-/// the area where it was gray in web views that are on top of each other.
-#[cfg(target_os = "linux")]
-fn draw_when_uncovered(window: &Window) -> tauri::Result<()> {
-    use gtk::{
-        gdk::{EventMask, EventVisibility, VisibilityState},
-        glib,
-        prelude::{WidgetExt, WidgetExtManual},
-    };
-
-    let window = window.gtk_window()?;
-    window.add_events(EventMask::VISIBILITY_NOTIFY_MASK);
-    window.connect_event(|window, event| {
-        let visibility = event
-            .downcast_ref::<EventVisibility>()
-            .map(EventVisibility::state);
-        if visibility == Some(VisibilityState::Unobscured) {
-            window.queue_draw();
-        }
-        glib::Propagation::Proceed
-    });
-    Ok(())
-}
-
-/// Tauri only does this on macOS. On Windows, WebView2 shows a page with a
-/// button to load the crashed one again.
-#[cfg(target_os = "linux")]
-fn watch_for_crash(app: &AppHandle) -> tauri::Result<()> {
-    use webkit2gtk::WebViewExt;
-
-    let Some(shell) = app.get_webview(WEBVIEW_LABEL) else {
-        return Ok(());
-    };
-    let app = app.clone();
-    shell.with_webview(move |webview| {
-        webview
-            .inner()
-            .connect_web_process_terminated(move |_, _| recover(&app));
-    })
 }
 
 /// Loads the shell again after it crashed.
@@ -442,26 +367,11 @@ pub(crate) fn show(app: &AppHandle) {
 pub(crate) fn raise(app: &AppHandle, activation_token: Option<&str>) {
     #[cfg(target_os = "linux")]
     if let Some(token) = activation_token
-        && let Err(error) = activate(app, token)
+        && let Err(error) = linux::activate(app, token)
     {
         log::error!("Could not bring the window to the front: {error}");
     }
     show(app);
-}
-
-#[cfg(target_os = "linux")]
-fn activate(app: &AppHandle, token: &str) -> tauri::Result<()> {
-    use gtk::prelude::GtkWindowExt;
-
-    let Some(window) = window(app) else {
-        return Ok(());
-    };
-    let window_to_activate = window.clone();
-    let token = token.to_owned();
-    window.run_on_main_thread(move || match window_to_activate.gtk_window() {
-        Ok(window) => window.set_startup_id(&token),
-        Err(error) => log::error!("Could not activate the window: {error}"),
-    })
 }
 
 /// Gives the keyboard to the app's own page, inside of the window.
@@ -492,27 +402,12 @@ fn try_show(app: &AppHandle) -> tauri::Result<()> {
     let Some(window) = window(app) else {
         return Ok(());
     };
-    show_window(&window)?;
+    #[cfg(target_os = "linux")]
+    linux::show(&window)?;
+    #[cfg(not(target_os = "linux"))]
+    window.show()?;
     window.unminimize()?;
     window.set_focus()
-}
-
-#[cfg(not(target_os = "linux"))]
-fn show_window(window: &Window) -> tauri::Result<()> {
-    window.show()
-}
-
-/// Shows the window, and leaves the hidden pages hidden. `Window::show` shows
-/// them too, and one can cover the page of the active organization.
-#[cfg(target_os = "linux")]
-fn show_window(window: &Window) -> tauri::Result<()> {
-    use gtk::prelude::WidgetExt;
-
-    let window_to_show = window.clone();
-    window.run_on_main_thread(move || match window_to_show.gtk_window() {
-        Ok(window) => window.show(),
-        Err(error) => log::error!("Could not show the window: {error}"),
-    })
 }
 
 #[cfg(test)]
