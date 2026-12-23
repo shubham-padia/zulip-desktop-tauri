@@ -198,8 +198,8 @@ pub(crate) fn own_folders(app: &AppHandle) -> tauri::Result<[PathBuf; 4]> {
 /// lets everyone read its files.
 pub(crate) fn protect_folders(app: &AppHandle) -> tauri::Result<()> {
     // On macOS, the logs are somewhere else.
-    let logs = app.path().app_log_dir()?;
-    for folder in own_folders(app)?.iter().chain([&logs]) {
+    let _logs = app.path().app_log_dir()?;
+    for folder in &own_folders(app)? {
         if let Err(error) = make_private_folder(folder) {
             log::error!("Could not protect {}: {error}", folder.display());
         }
