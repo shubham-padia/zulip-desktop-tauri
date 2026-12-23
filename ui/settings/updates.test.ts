@@ -29,7 +29,7 @@ function show(update: UpdateStatus, changes: Partial<Snapshot> = {}): void {
 test.each<[UpdateStatus, string]>([
     [{kind: "idle"}, ""],
     [{kind: "checking"}, "Checking for updates…"],
-    [{kind: "up_to_date"}, "You have the latest version."],
+    [{kind: "up_to_date"}, "Zulip is up to date."],
     [
         {kind: "failed", is_offline: true},
         "Couldn't check for updates. Check your internet connection, then try again.",
@@ -82,7 +82,7 @@ test("the button keeps the focus while an update goes on", () => {
     show({kind: "ready", version: "6.1.0"});
 
     expect(document.activeElement).toBe(download);
-    expect(button("Install and restart")).toBe(download);
+    expect(button("Install and relaunch")).toBe(download);
 });
 
 test.each<[string, UpdateStatus]>([
@@ -98,7 +98,7 @@ test.each<[string, UpdateStatus]>([
 
 test("an update can be installed", () => {
     show({kind: "ready", version: "6.1.0"});
-    button("Install and restart").click();
+    button("Install and relaunch").click();
 
     expect(commands.restart_to_update).toHaveBeenCalledOnce();
 });

@@ -67,7 +67,7 @@ function custom_css_row({settings: {custom_css_file}, locked}: EffectiveSettings
                     run(choose_css_file());
                 }}
             >
-                ${has_file ? $t({defaultMessage: "Change"}) : $t({defaultMessage: "Choose file"})}</button
+                ${has_file ? $t({defaultMessage: "Change"}) : $t({defaultMessage: "Select file"})}</button
             >${
                 has_file
                     ? html`<button

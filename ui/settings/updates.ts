@@ -108,7 +108,7 @@ function next_step(
 ): {name: string; start: () => Promise<void>} {
     if (update.kind === "ready") {
         return {
-            name: $t({defaultMessage: "Install and restart"}),
+            name: $t({defaultMessage: "Install and relaunch"}),
             start: commands.restart_to_update,
         };
     }
@@ -140,7 +140,7 @@ function status_text(update: Snapshot["update"], updated_by_package_manager: boo
         case "checking":
             return $t({defaultMessage: "Checking for updates…"});
         case "up_to_date":
-            return $t({defaultMessage: "You have the latest version."});
+            return $t({defaultMessage: "Zulip is up to date."});
         case "failed":
             return update.is_offline
                 ? $t({

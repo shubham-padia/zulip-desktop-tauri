@@ -32,7 +32,7 @@ test("the user chooses, changes and removes a CSS file", () => {
     vi.mocked(commands.is_custom_css_file_missing).mockResolvedValue(false);
     open_settings();
     expect(text(".path")).toBe("No file");
-    button("Choose file").click();
+    button("Select file").click();
     expect(commands.choose_custom_css_file).toHaveBeenCalledOnce();
 
     open_settings("/home/maya/zulip.css");
@@ -45,7 +45,7 @@ test("the user chooses, changes and removes a CSS file", () => {
 
     button("Remove the CSS file").click();
     expect(commands.change_setting).toHaveBeenLastCalledWith("custom_css_file", null);
-    expect(document.activeElement).toBe(button("Choose file"));
+    expect(document.activeElement).toBe(button("Select file"));
 });
 
 test("the user learns that the CSS file can't be read", async () => {
