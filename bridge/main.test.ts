@@ -1,9 +1,11 @@
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
+import {keep_open} from "./close.ts";
 import {hide_website_navigation} from "./login_page.ts";
 import {watch_sounds} from "./sounds.ts";
 import {watch_user} from "./user.ts";
 
+vi.mock("./close.ts");
 vi.mock("./commands.ts");
 vi.mock("./full_screen.ts");
 vi.mock("./history.ts");
@@ -43,10 +45,12 @@ test("the page of the organization gets the bridge", async () => {
     expect(watch_user).toHaveBeenCalledOnce();
 });
 
-test("another site gets nothing", async () => {
+test("another site gets no bridge", async () => {
     const page = await open_page({origin: "https://login.example.org", is_frame: false});
 
     expect(page).not.toHaveProperty("electron_bridge");
+    // But it can't take the page away from the app.
+    expect(keep_open).toHaveBeenCalledOnce();
     // The user needs all of a page to log in on another site.
     expect(hide_website_navigation).not.toHaveBeenCalled();
     expect(watch_user).not.toHaveBeenCalled();
