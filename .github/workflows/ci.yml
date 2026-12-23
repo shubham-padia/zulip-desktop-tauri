@@ -96,11 +96,11 @@ jobs:
           dbus-run-session mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
             cargo test --locked -p zulip-desktop --features tauri/custom-protocol \
             --test notification_click --test shown_page -- --ignored
-      - name: Check who gets the keyboard, and that an open menu doesn't stop the end of the app
+      - name: Check what the keyboard and an open menu do
         if: runner.os == 'Linux'
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test open_menu -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test open_menu --test go_back -- --ignored
       # Openbox gives the window the keyboard, and lets a video cover the screen.
       - name: Check what the page of the open organization may do
         if: runner.os == 'Linux'
