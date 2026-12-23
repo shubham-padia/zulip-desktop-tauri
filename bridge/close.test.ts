@@ -10,4 +10,10 @@ test("a page stays when it closes itself", () => {
     window.close();
 
     expect(close).not.toHaveBeenCalled();
+
+    // A page can still use the name for something else.
+    const own_close = vi.fn();
+    Reflect.set(window, "close", own_close);
+    window.close();
+    expect(own_close).toHaveBeenCalledOnce();
 });

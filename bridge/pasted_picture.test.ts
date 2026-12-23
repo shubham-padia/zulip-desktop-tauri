@@ -49,9 +49,9 @@ const exec_command = vi.fn();
 vi.stubGlobal("document", Object.assign(document, {execCommand: exec_command}));
 watch_pastes();
 
-const on_paste = vi.fn<(files: File[]) => void>();
+const on_paste = vi.fn<(files: File[], event: Event) => void>();
 document.body.addEventListener("paste", (event) => {
-    on_paste([...event.clipboardData!.files]);
+    on_paste([...event.clipboardData!.files], event);
 });
 
 // Returns whether the web view itself still pastes something.
@@ -84,6 +84,7 @@ test("the page gets a picture that the web view left out", async () => {
         expect(on_paste).toHaveBeenCalledTimes(2);
     });
     const [file] = on_paste.mock.lastCall![0];
+    expect(on_paste.mock.lastCall![1]).toMatchObject({bubbles: true, cancelable: true});
     expect(file).toMatchObject({name: "image.png", type: "image/png", size: 3});
     expect(read_pasted_picture).toHaveBeenCalledTimes(1);
 });
@@ -138,9 +139,11 @@ test("nothing more happens without a picture", async () => {
 
     // Some programs copy text in a way that only the web view knows.
     expect(paste()).toBe(true);
+    await read_pasted_picture.mock.results[0]!.value;
     await Promise.resolve();
 
     expect(on_paste).toHaveBeenCalledTimes(1);
+    expect(exec_command).not.toHaveBeenCalled();
 });
 
 test("the app isn't asked if the web view gives the page a file", () => {
