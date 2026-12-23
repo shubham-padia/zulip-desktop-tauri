@@ -64,6 +64,7 @@ pub struct State {
     /// The one that the app uses until it stops.
     proxy: Proxy,
     moved_organization_id: Option<OrganizationId>,
+    imported_organization_ids: Vec<OrganizationId>,
     unimported_organizations_folder: Option<PathBuf>,
     unimported_settings_folder: Option<PathBuf>,
     view: View,
@@ -99,6 +100,9 @@ pub enum WindowContent<'state> {
 pub struct Snapshot {
     pub organizations: Vec<OrganizationSnapshot>,
     pub active_organization_id: Option<OrganizationId>,
+    /// Those that came from zulip-desktop since the app started. Their logins
+    /// didn't.
+    pub imported_organization_ids: Vec<OrganizationId>,
     /// The one that the user moved last, for a screen reader to say where it is.
     pub moved_organization_id: Option<OrganizationId>,
     pub settings: EffectiveSettings,
@@ -218,6 +222,7 @@ impl State {
             update: UpdateStatus::default(),
             proxy: Proxy::System,
             moved_organization_id: None,
+            imported_organization_ids: Vec::new(),
             unimported_organizations_folder: None,
             unimported_settings_folder: None,
             view: View::default(),
@@ -288,6 +293,7 @@ impl State {
         Snapshot {
             organizations,
             active_organization_id: self.saved.active_organization_id,
+            imported_organization_ids: self.imported_organization_ids.clone(),
             moved_organization_id: self.moved_organization_id,
             settings,
             app_version: self.app.version.clone(),
@@ -1012,6 +1018,12 @@ impl State {
         let mut organizations = self.saved.clone();
         let mut settings = self.settings.clone();
         log_all(&import.apply(&mut organizations, &mut settings.settings, &mut record));
+        self.imported_organization_ids = organizations
+            .organizations
+            .ids()
+            .into_iter()
+            .filter(|organization_id| self.organizations().get(*organization_id).is_none())
+            .collect();
         if self.save_settings(settings).is_ok() && self.save_organizations(organizations).is_ok() {
             log_error(record_file.write(&record));
         }
@@ -1166,13 +1178,18 @@ mod tests {
         fixture.write("electron/config/domain.json", &domains);
         fixture.write("electron/config/settings.json", &json!({"silent": true}));
 
-        let state = fixture.load();
+        let mut state = fixture.load();
         assert_eq!(names(&state), ["A"]);
         assert!(state.settings().settings.mute_sounds);
+        let imported = [state.active_organization_id().unwrap()];
+        state.add_organization(info("b.test")).unwrap();
+        // The user has to log in again only to the first one.
+        assert_eq!(state.snapshot().imported_organization_ids, imported);
 
         fixture.write("electron/config/domain.json", &json!({"domains": []}));
         let state = fixture.load();
-        assert_eq!(names(&state), ["A"]);
+        assert_eq!(names(&state), ["A", "b.test"]);
+        assert_eq!(state.snapshot().imported_organization_ids, []);
     }
 
     #[test]

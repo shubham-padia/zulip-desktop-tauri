@@ -77,6 +77,29 @@ test("the user learns about an old server once", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
 
+test("the user of zulip-desktop learns once that they have to log in again", () => {
+    const logged_out = {...a, connection: {type: "logged_out"} as const};
+    shell.show(example_snapshot(logged_out));
+    expect(document.querySelector(".notice")).toBeNull();
+
+    const imported = {imported_organization_ids: [a.organization_id]};
+    const snapshot = {...example_snapshot(logged_out), ...imported};
+    shell.show(snapshot);
+    expect(text(".notice p")).toBe(
+        "This is the new Zulip desktop app. Log in once more to each of your organizations.",
+    );
+    expect(announcement()).toBe(text(".notice p"));
+
+    shell.show({...example_snapshot(a), ...imported});
+    expect(document.querySelector(".notice")).toBeNull();
+
+    shell.show(snapshot);
+    button("Close").click();
+    expect(document.querySelector(".notice")).toBeNull();
+    shell.show(snapshot);
+    expect(document.querySelector(".notice")).toBeNull();
+});
+
 test.each(["organization", "add_organization", "settings"] as const)(
     "the user learns how to leave the full screen, for a moment, while they see %s",
     (view) => {
