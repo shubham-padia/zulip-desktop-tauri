@@ -27,7 +27,7 @@ use tempfile::NamedTempFile;
 use tokio::{sync::Notify, time};
 use zulip_desktop_core::{
     ClientProxy, Installation, JsonFile, Settings, UpdateHistory, UpdateStatus, may_offer,
-    update_channel,
+    replace_file, update_channel,
 };
 
 use crate::{
@@ -357,8 +357,7 @@ fn write_package(folder: &Path, package: &[u8]) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let mut file = NamedTempFile::new_in(folder)?;
     file.write_all(package)?;
-    file.persist(folder.join(PACKAGE))?;
-    Ok(())
+    replace_file(file, &folder.join(PACKAGE))
 }
 
 /// Other programs of the user can change the package here. The updater checks its

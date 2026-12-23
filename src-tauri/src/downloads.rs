@@ -19,7 +19,7 @@ use tokio::sync::OwnedMutexGuard;
 use ts_rs::TS;
 use zulip_desktop_core::{
     Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, Settings, StateError,
-    asks_where_to_save, is_uploaded_file, reserve_path, safe_file_name,
+    asks_where_to_save, is_uploaded_file, rename_file, reserve_path, safe_file_name,
 };
 
 use crate::{
@@ -454,10 +454,11 @@ async fn run_blocking<T: Send + 'static>(
 }
 
 fn move_file(from: &Path, to: &Path) -> io::Result<()> {
-    if fs::rename(from, to).is_ok() {
+    if rename_file(from, to).is_ok() {
         return Ok(());
     }
-    copy_to_disk_of(to.parent().unwrap_or(Path::new(".")), from)?.persist(to)?;
+    let copy = copy_to_disk_of(to.parent().unwrap_or(Path::new(".")), from)?;
+    rename_file(&copy, to)?;
     delete(from);
     Ok(())
 }
@@ -465,15 +466,14 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
 /// Moves a file under a name that isn't used yet, and returns its new path.
 fn move_into(from: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
     let destination = reserve_path(folder, name)?;
-    if fs::rename(from, &destination).is_ok() {
+    if rename_file(from, &destination).is_ok() {
         return Ok(destination);
     }
     // The user must not see the empty file during the copy.
     delete(&destination);
     let copy = copy_to_disk_of(folder, from)?;
     let destination = reserve_path(folder, name)?;
-    copy.persist(&destination)
-        .inspect_err(|_| delete(&destination))?;
+    rename_file(&copy, &destination).inspect_err(|_| delete(&destination))?;
     delete(from);
     Ok(destination)
 }
