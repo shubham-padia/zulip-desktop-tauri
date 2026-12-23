@@ -224,6 +224,8 @@ fn show(app: &AppHandle, content: &MenuContent) -> tauri::Result<()> {
             app.set_menu(build(app, &submenus)?)?;
         }
     }
+    #[cfg(target_os = "macos")]
+    name_for_system(&submenus)?;
     #[cfg(target_os = "linux")]
     keep_shortcuts(app)?;
     show_bar(app, content.is_bar_hidden)
@@ -266,6 +268,15 @@ fn submenus(app: &AppHandle, content: &MenuContent) -> tauri::Result<[Submenu<Wr
         tools_menu(app, content)?,
         help_menu(app)?,
     ])
+}
+
+/// Tells macOS which submenu is for windows, so that it adds its own items for
+/// them, and which one is for help, so that it adds the search. This has no
+/// effect on a submenu that isn't in the menu bar yet.
+#[cfg(target_os = "macos")]
+fn name_for_system([_, _, _, _, window, _, help]: &[Submenu<Wry>; 7]) -> tauri::Result<()> {
+    window.set_as_windows_menu_for_nsapp()?;
+    help.set_as_help_menu_for_nsapp()
 }
 
 fn build(app: &AppHandle, submenus: &[Submenu<Wry>]) -> tauri::Result<Menu<Wry>> {
@@ -576,8 +587,7 @@ fn window_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<
         menu = menu.item(&item.build(app)?);
     }
     let has_several = content.organizations.len() > 1;
-    let menu = menu
-        .separator()
+    menu.separator()
         .item(&item(
             app,
             Command::SwitchToNext,
@@ -592,10 +602,7 @@ fn window_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<
             Some("Ctrl+Shift+Tab"),
             has_several,
         )?)
-        .build()?;
-    #[cfg(target_os = "macos")]
-    menu.set_as_windows_menu_for_nsapp()?;
-    Ok(menu)
+        .build()
 }
 
 fn tools_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
@@ -654,7 +661,7 @@ fn help_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
         .website(Some(WEBSITE_URL))
         .license(Some("Apache-2.0"))
         .build();
-    let menu = SubmenuBuilder::new(app, tr("Help"))
+    SubmenuBuilder::new(app, tr("Help"))
         .item(
             &MenuItemBuilder::new(tr_with(
                 "Zulip Desktop v{version}",
@@ -678,10 +685,7 @@ fn help_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
             None,
             true,
         )?)
-        .build()?;
-    #[cfg(target_os = "macos")]
-    menu.set_as_help_menu_for_nsapp()?;
-    Ok(menu)
+        .build()
 }
 
 fn item(
