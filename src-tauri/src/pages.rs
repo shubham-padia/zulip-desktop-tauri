@@ -23,6 +23,8 @@ use tauri::{
         NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
     },
 };
+#[cfg(target_os = "macos")]
+use tokio::sync::mpsc;
 use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
@@ -32,14 +34,13 @@ use zulip_desktop_core::{
     ServerInfo, ServerUrl, State, StateError,
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 use crate::crashes;
-#[cfg(not(windows))]
-use crate::crashes::Crashes;
 use crate::{
     app_state::{self, AppState, StateChanged, lock},
     bridge::{self, PageConnections},
     connections::{self, Connections},
+    crashes::Crashes,
     custom_css, dialogs, downloads,
     i18n::tr,
     links,
@@ -502,7 +503,6 @@ fn close_webview(app: &AppHandle, organization_id: OrganizationId) {
     {
         log::error!("Could not close the page of an organization: {error}");
     }
-    #[cfg(not(windows))]
     app.state::<Crashes>().forget(organization_id);
     downloads::cancel(app, organization_id);
     app.state::<Logins>().stop(organization_id);
@@ -633,6 +633,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
                     connections::update_page(app, organization_id, |page| {
                         page.page_loaded(content);
                     });
+                    #[cfg(windows)]
+                    find_failed_load(&webview, organization_id);
                     custom_css::apply(&webview);
                     if let Err(error) = spelling::apply(&webview) {
                         log::error!("Could not turn spelling on or off: {error}");
@@ -733,6 +735,44 @@ fn watch_for_failed_load(
             true
         });
     })
+}
+
+/// WebView2 says of its own page for an error that it has loaded, and gives it the
+/// address of the page that is missing. Only a script in it can tell.
+#[cfg(windows)]
+fn find_failed_load(webview: &Webview, organization_id: OrganizationId) {
+    let app = webview.app_handle().clone();
+    let result = webview.eval_with_callback("location.protocol", move |protocol| {
+        if protocol == r#""chrome-error:""# {
+            crashes::recover_load(&app, organization_id);
+        }
+    });
+    if let Err(error) = result {
+        log::error!("Could not find out whether a page has loaded: {error}");
+    }
+}
+
+/// How much of its page the web view has, to find out whether that still grows.
+/// Returns `None` if the page doesn't answer.
+#[cfg(target_os = "macos")]
+pub(crate) async fn load_progress(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+) -> Option<String> {
+    const SCRIPT: &str = "[document.readyState, document.all.length, \
+        performance.getEntriesByType('resource').length].join()";
+    let webview = app.get_webview(&label(organization_id))?;
+    let (sender, mut answer) = mpsc::unbounded_channel();
+    let result = webview.eval_with_callback(SCRIPT, move |progress| {
+        // Nothing waits anymore if this took too long.
+        let _ = sender.send(progress);
+    });
+    if let Err(error) = result {
+        log::error!("Could not find out whether a page still loads: {error}");
+    }
+    let progress = time::timeout(LONGEST_ANSWER, answer.recv()).await.ok()??;
+    // This is what an error in the script gives.
+    (!progress.is_empty()).then_some(progress)
 }
 
 /// Allows what the web app needs, and nothing else.
