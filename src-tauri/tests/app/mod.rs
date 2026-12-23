@@ -1,5 +1,5 @@
-//! The real app, with data of its own and a server that a test controls. The app
-//! stays hidden.
+//! The real app, with data of its own and a server that a test controls. Only
+//! the test that types needs a window.
 
 use std::{
     env, fs,
@@ -44,10 +44,10 @@ impl Data {
         Ok(Self { profile, folders })
     }
 
-    pub(crate) fn start_app(&self) -> io::Result<App> {
+    pub(crate) fn start_app(&self, options: &[&str]) -> io::Result<App> {
         let process = Command::new(env!("CARGO_BIN_EXE_zulip-desktop"))
             .arg(format!("--profile={}", self.profile))
-            .arg("--hidden")
+            .args(options)
             .spawn()?;
         Ok(App { process })
     }
