@@ -31,6 +31,8 @@ mod notifications;
 mod opener;
 mod organization_icons;
 mod organization_menu;
+#[cfg(target_os = "macos")]
+mod page_dialogs;
 mod pages;
 #[cfg(target_os = "linux")]
 mod pasted_picture;
@@ -178,10 +180,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         builder.plugin(tauri_plugin_autostart::Builder::new().build())
     };
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .activate_ignoring_other_apps(takes_focus)
-        .enable_macos_default_menu(false)
-        .on_web_content_process_terminate(recover);
+    let builder = prepare_for_macos(builder, takes_focus);
     // This plugin can't start without its configuration.
     let builder = if updates::is_configured(context.config()) {
         builder.plugin(tauri_plugin_updater::Builder::new().build())
@@ -208,6 +207,21 @@ fn handle_event(app: &AppHandle, event: &RunEvent) {
         RunEvent::Reopen { .. } => shell::show(app),
         _ => {}
     }
+}
+
+#[cfg(target_os = "macos")]
+fn prepare_for_macos(
+    builder: tauri::Builder<tauri::Wry>,
+    takes_focus: bool,
+) -> tauri::Builder<tauri::Wry> {
+    builder
+        .activate_ignoring_other_apps(takes_focus)
+        .enable_macos_default_menu(false)
+        .on_web_content_process_terminate(recover)
+        .register_asynchronous_uri_scheme_protocol(
+            page_dialogs::SCHEME,
+            |context, request, responder| page_dialogs::handle(&context, &request, responder),
+        )
 }
 
 /// The other systems tell this to each web view.
@@ -256,6 +270,8 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(Connections::default());
     app.manage(crashes::Crashes::default());
     app.manage(RecentLinks::default());
+    #[cfg(target_os = "macos")]
+    app.manage(page_dialogs::PageDialogs::default());
     app.manage(shell::ShownColors::default());
     app.manage(sounds::Sounds::default());
     #[cfg(target_os = "linux")]
