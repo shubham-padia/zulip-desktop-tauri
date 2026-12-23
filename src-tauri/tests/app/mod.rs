@@ -6,7 +6,10 @@ use std::{
     net::{TcpListener, TcpStream},
     path::PathBuf,
     process::{Child, Command},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::UNIX_EPOCH,
 };
@@ -21,10 +24,13 @@ pub(crate) struct Data {
 
 impl Data {
     pub(crate) fn new(url: &ServerUrl) -> io::Result<Self> {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+
         // Windows soon uses the ID of a process again, and can leave a folder of
-        // the last test behind.
+        // the last test behind. Two tests can start at the same time.
         let now = UNIX_EPOCH.elapsed().map_err(io::Error::other)?;
-        let profile = format!("test{}", now.as_micros());
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let profile = format!("test{}n{number}", now.as_micros());
         let mut folders = folders(&format!("org.zulip.desktop.tauri.{profile}"));
 
         let mut saved = SavedOrganizations::default();
