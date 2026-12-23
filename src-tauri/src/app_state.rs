@@ -5,7 +5,7 @@ use std::{
     time::Instant,
 };
 
-use tauri::{AppHandle, Manager, ipc::Channel};
+use tauri::{AppHandle, Manager, async_runtime, ipc::Channel};
 use tokio::sync::Notify;
 use zulip_desktop_core::{OrganizationId, PageState, Settings, Snapshot, State};
 
@@ -80,12 +80,23 @@ impl AppState {
 /// Changes the state, and then shows the change everywhere.
 pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
     let app_state = app.state::<AppState>();
-    let (result, missing_icons) = {
+    let (result, missing_icons, choice) = {
         let mut state = lock(&app_state.state);
-        (change(&mut state), state.take_missing_icons(Instant::now()))
+        (
+            change(&mut state),
+            state.take_missing_icons(Instant::now()),
+            state.take_unsaved_choice(),
+        )
     };
     app.state::<StateChanged>().0.notify_one();
     organization_icons::load(app, missing_icons);
+    if let Some(choice) = choice {
+        async_runtime::spawn_blocking(move || {
+            if let Err(error) = choice.save() {
+                log::error!("Could not save the active organization: {error}");
+            }
+        });
+    }
     app_state.update_shell();
     pages::lay_out(app);
     shell::show_colors(app);

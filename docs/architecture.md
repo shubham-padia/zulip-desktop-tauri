@@ -33,7 +33,8 @@ load again at any time, and can't disagree with the menu or the tray icon.
 
 A change by the user is saved before it applies. If that fails, the state stays
 as it was, and the shell offers to try again. The active organization is an
-exception: the user can switch to it even if that can't be saved.
+exception: a slow disk must not hold up a switch, so another thread saves it
+afterwards.
 
 ## The Edit menu on Windows
 
