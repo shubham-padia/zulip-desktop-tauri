@@ -3,7 +3,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {press, start_shell} from "./test_shell.ts";
+import {button, press, start_shell} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -67,6 +67,19 @@ test.each(["add_organization", "settings"] as const)("Escape leaves %s", (view) 
     press("Escape");
 
     expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("organization");
+});
+
+test("settings that the menu opens have the focus", () => {
+    expect(document.activeElement).toBe(document.body);
+    shell.show({...example_snapshot(a), view: "settings"});
+    expect(document.activeElement).toBe(document.querySelector("main"));
+
+    // The button in the rail keeps it.
+    shell.show(example_snapshot(a));
+    const settings_button = button("Settings");
+    settings_button.focus();
+    shell.show({...example_snapshot(a), view: "settings"});
+    expect(document.activeElement).toBe(settings_button);
 });
 
 test("Escape does nothing where there is nothing to leave", () => {
