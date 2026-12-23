@@ -172,7 +172,7 @@ commands! {
     TogglePageDeveloperTools = "toggle-page-developer-tools",
     #[cfg(windows)]
     Undo = "undo",
-    #[cfg(windows)]
+    #[cfg(not(target_os = "macos"))]
     Redo = "redo",
     #[cfg(windows)]
     Cut = "cut",
@@ -722,7 +722,8 @@ pub(crate) fn follow_shortcut(
 }
 
 /// Runs the commands of the shortcuts that GTK doesn't follow. It never does
-/// that for the Tab key.
+/// that for the Tab key, and an item of the menu has only one shortcut. Other
+/// apps for Linux redo with Ctrl+Shift+Z, not with the Ctrl+Y of our item.
 ///
 /// On a French or Czech keyboard, for example, a digit needs Shift. There, GTK
 /// only follows a shortcut such as Ctrl+1 if the user also presses Shift.
@@ -732,7 +733,7 @@ pub(crate) fn listen_for_keys(app: &AppHandle, window: &Window) -> tauri::Result
 
     let app = app.clone();
     let command_for_event = move |app: &AppHandle, event: &EventKey| {
-        command_for_tab(event.keyval(), event.state()).or_else(|| {
+        command_for_key(event.keyval(), event.state()).or_else(|| {
             let digit = digit_with_shift(event)?;
             app.state::<AppState>()
                 .read(|state| command_for_digit(digit, &state.organizations().ids()))
@@ -793,7 +794,7 @@ fn pressed_modifiers(state: gtk::gdk::ModifierType) -> gtk::gdk::ModifierType {
 }
 
 #[cfg(target_os = "linux")]
-fn command_for_tab(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> Option<Command> {
+fn command_for_key(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> Option<Command> {
     use gtk::gdk::{ModifierType, keys::constants};
 
     let with_shift = ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK;
@@ -802,6 +803,8 @@ fn command_for_tab(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> O
         Some(Command::SwitchToNext)
     } else if [constants::Tab, constants::ISO_Left_Tab].contains(&key) && modifiers == with_shift {
         Some(Command::SwitchToPrevious)
+    } else if [constants::z, constants::Z].contains(&key) && modifiers == with_shift {
+        Some(Command::Redo)
     } else {
         None
     }
@@ -906,7 +909,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         #[cfg(windows)]
         Command::SelectAll => press_with_control(app, &[], Key::A)?,
         #[cfg(target_os = "linux")]
-        Command::Paste | Command::PasteAndMatchStyle => paste(app, command)?,
+        Command::Redo | Command::Paste | Command::PasteAndMatchStyle => edit(app, command)?,
         Command::Minimize => {
             if let Some(window) = shell::window(app) {
                 window.minimize()?;
@@ -943,14 +946,17 @@ fn press_with_control(
     Ok(())
 }
 
+/// Edits the text in the web view that has the focus.
+///
 /// Tauri has an item for "Paste and match style" only on macOS. Its item for
 /// "Paste" doesn't tell the app about a paste.
 #[cfg(target_os = "linux")]
-fn paste(app: &AppHandle, command: Command) -> tauri::Result<()> {
+fn edit(app: &AppHandle, command: Command) -> tauri::Result<()> {
     use gtk::prelude::WidgetExt;
     use webkit2gtk::WebViewExt;
 
     let editing_command = match command {
+        Command::Redo => "Redo",
         Command::PasteAndMatchStyle => "PasteAsPlainText",
         _ => "Paste",
     };
@@ -960,7 +966,9 @@ fn paste(app: &AppHandle, command: Command) -> tauri::Result<()> {
         webview.with_webview(move |webview| {
             let webview = webview.inner();
             if webview.is_focus() {
-                if let Some(organization_id) = organization_id {
+                if !matches!(command, Command::Redo)
+                    && let Some(organization_id) = organization_id
+                {
                     pasted_picture::keep(&app, organization_id);
                 }
                 webview.execute_editing_command(editing_command);
@@ -1047,7 +1055,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn tab_switches_only_with_control() {
+    fn keys_that_gtk_leaves_out_have_commands() {
         use gtk::gdk::{ModifierType, keys::constants};
 
         let control = ModifierType::CONTROL_MASK;
@@ -1067,9 +1075,13 @@ mod tests {
             (constants::Tab, ModifierType::empty(), None),
             (constants::ISO_Left_Tab, shift, None),
             (constants::Tab, control | ModifierType::MOD1_MASK, None),
+            (constants::Z, control | shift, Some(Command::Redo)),
+            // With Caps Lock, this is the lower-case letter.
+            (constants::z, control | shift, Some(Command::Redo)),
+            (constants::z, control, None),
             (constants::a, control, None),
         ] {
-            assert_eq!(command_for_tab(key, modifiers), expected);
+            assert_eq!(command_for_key(key, modifiers), expected);
         }
     }
 
