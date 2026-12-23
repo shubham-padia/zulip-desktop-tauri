@@ -128,9 +128,7 @@ pub(crate) struct Opening(Mutex<()>);
 
 /// Loads the page of every organization. This doesn't wait for them.
 pub(crate) fn open_all(app: &AppHandle) {
-    let organization_ids = app
-        .state::<AppState>()
-        .read(|state| state.organizations().ids());
+    let organization_ids = app.state::<AppState>().read(State::opening_order);
     let app = app.clone();
     async_runtime::spawn_blocking(move || {
         for organization_id in organization_ids {
@@ -519,6 +517,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         .profile_identifier(*organization_id.as_bytes())
         // A page that is throttled would show notifications late.
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        // It would take the keyboard from the page that the user sees.
+        .focused(false)
         // This handler would keep files from reaching the page's own upload box.
         .disable_drag_drop_handler()
         .background_color(shell::page_background(app, &window))
