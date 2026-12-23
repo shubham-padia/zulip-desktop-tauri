@@ -20,6 +20,10 @@ pub enum FindOrganizationError {
     NoCertificates,
     #[error("there is no organization at {0}")]
     NotFound(ServerUrl),
+    #[error("{0} doesn't answer")]
+    Unreachable(ServerUrl),
+    #[error("{0} answers that it has a problem")]
+    ServerError(ServerUrl),
     #[error("the certificate of {0} is not valid")]
     InvalidCertificate(ServerUrl),
 }
@@ -47,11 +51,11 @@ pub async fn find_organization(
                 ServerError::InvalidCertificate(..) => {
                     FindOrganizationError::InvalidCertificate(url)
                 }
-                ServerError::Unreachable(_)
-                | ServerError::Failing(_)
-                | ServerError::TooLong
-                | ServerError::RefusedRedirect
-                | ServerError::Invalid(_) => FindOrganizationError::NotFound(url),
+                ServerError::Unreachable(_) => FindOrganizationError::Unreachable(url),
+                ServerError::Failing(_) => FindOrganizationError::ServerError(url),
+                ServerError::TooLong | ServerError::RefusedRedirect | ServerError::Invalid(_) => {
+                    FindOrganizationError::NotFound(url)
+                }
             }
         })
 }
@@ -78,15 +82,15 @@ mod tests {
     fn a_wrong_address_is_explained() {
         // Nothing listens at this port.
         let unused = "127.0.0.1:1";
-        let not_found =
-            FindOrganizationError::NotFound(format!("https://{unused}").parse().unwrap());
+        let unreachable =
+            FindOrganizationError::Unreachable(format!("https://{unused}").parse().unwrap());
         for (address, error) in [
             ("", FindOrganizationError::InvalidAddress),
             (
                 "ftp://zulip.example.com",
                 FindOrganizationError::InvalidAddress,
             ),
-            (unused, not_found),
+            (unused, unreachable),
         ] {
             assert_eq!(find(address), Err(error), "{address}");
         }
@@ -101,8 +105,16 @@ mod tests {
             json!("invalid_address")
         );
         assert_eq!(
-            json!(FindOrganizationError::NotFound(url)),
+            json!(FindOrganizationError::NotFound(url.clone())),
             json!({"not_found": "https://zulip.example.com"})
+        );
+        assert_eq!(
+            json!(FindOrganizationError::ServerError(url.clone())),
+            json!({"server_error": "https://zulip.example.com"})
+        );
+        assert_eq!(
+            json!(FindOrganizationError::Unreachable(url)),
+            json!({"unreachable": "https://zulip.example.com"})
         );
     }
 }

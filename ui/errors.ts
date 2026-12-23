@@ -27,7 +27,9 @@ export function is_command_error(error: unknown): error is CommandError {
             "invalid_certificate" in error ||
             "invalid_setting" in error ||
             "not_found" in error ||
-            "not_saved" in error)
+            "not_saved" in error ||
+            "server_error" in error ||
+            "unreachable" in error)
     );
 }
 

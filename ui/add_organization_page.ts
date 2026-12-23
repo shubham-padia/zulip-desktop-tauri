@@ -334,6 +334,28 @@ function explain(error: unknown): Problem {
                 ),
             };
         }
+        if ("server_error" in error) {
+            return {
+                text: $t(
+                    {
+                        defaultMessage:
+                            "{address} has a problem right now. Try again in a few minutes.",
+                    },
+                    {address: display_url(error.server_error)},
+                ),
+            };
+        }
+        if ("unreachable" in error) {
+            return {
+                text: $t(
+                    {
+                        defaultMessage:
+                            "Can't reach {address}. Check the address and your internet connection, and try again.",
+                    },
+                    {address: display_url(error.unreachable)},
+                ),
+            };
+        }
         if ("invalid_certificate" in error) {
             return {
                 text: $t(

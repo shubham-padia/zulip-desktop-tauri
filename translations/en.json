@@ -1,4 +1,5 @@
 {
+    "{address} has a problem right now. Try again in a few minutes.": "{address} has a problem right now. Try again in a few minutes.",
     "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.": "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
     "{count, number} more": "{count, number} more",
     "{count, number} more, {unread_count, number} unread": "{count, number} more, {unread_count, number} unread",
@@ -41,6 +42,7 @@
     "can't connect": "can't connect",
     "Can't connect": "Can't connect",
     "Can't connect securely": "Can't connect securely",
+    "Can't reach {address}. Check the address and your internet connection, and try again.": "Can't reach {address}. Check the address and your internet connection, and try again.",
     "Can't use your administrator's settings": "Can't use your administrator's settings",
     "Can't use your proxy settings": "Can't use your proxy settings",
     "Cancel": "Cancel",
