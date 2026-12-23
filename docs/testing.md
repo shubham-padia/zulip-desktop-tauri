@@ -56,6 +56,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `hidden_print`       | Linux          | only the open page can print                                     |
 | `hung_page`          | Linux          | a page can load again if it hangs; add `--test-threads=1`        |
 | `links`              | Linux          | links open in the browser                                        |
+| `list_menu`          | Linux          | the list keeps the keyboard after its menu                       |
 | `login`              | Linux          | a login comes back from the browser                              |
 | `notification_click` | Linux          | a click on a notification shows the window                       |
 | `open_menu`          | Linux          | the app quits while a menu is open                               |

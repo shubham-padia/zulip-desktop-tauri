@@ -35,6 +35,16 @@ pub(crate) fn bring(app: &App, user: &mut Enigo) -> Result<RECT, Box<dyn Error>>
 /// This minimizes the windows of other programs that cover the place. On
 /// GitHub's computers, that can be a terminal.
 pub(crate) fn click(app: &App, user: &mut Enigo, place: POINT) -> Result<(), Box<dyn Error>> {
+    press(app, user, place, Button::Left)
+}
+
+/// Clicks with one of the buttons, as `click` does.
+pub(crate) fn press(
+    app: &App,
+    user: &mut Enigo,
+    place: POINT,
+    button: Button,
+) -> Result<(), Box<dyn Error>> {
     let window = find(app)?;
     for _ in 0..MOST_WINDOWS {
         let on_top = HWND::WindowFromPoint(place)
@@ -42,7 +52,7 @@ pub(crate) fn click(app: &App, user: &mut Enigo, place: POINT) -> Result<(), Box
             .ok_or("no window is there")?;
         if on_top.ptr() == window.ptr() {
             user.move_mouse(place.x, place.y, Coordinate::Abs)?;
-            user.button(Button::Left, Direction::Click)?;
+            user.button(button, Direction::Click)?;
             return Ok(());
         }
         on_top.ShowWindow(co::SW::MINIMIZE);

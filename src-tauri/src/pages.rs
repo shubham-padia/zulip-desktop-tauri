@@ -41,8 +41,6 @@ use zulip_desktop_core::{
 
 #[cfg(windows)]
 use crate::crashes;
-#[cfg(target_os = "linux")]
-use crate::memory;
 use crate::{
     app_state::{self, AppState, StateChanged, lock},
     bridge::{self, PageConnections},
@@ -57,6 +55,8 @@ use crate::{
     platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
 };
+#[cfg(target_os = "linux")]
+use crate::{memory, organization_menu::KeyMenu};
 
 /// How long to wait before the app tries again to open a page.
 const OPENING_INTERVAL: Duration = Duration::from_mins(1);
@@ -1176,6 +1176,9 @@ pub(crate) fn focus(app: &AppHandle) {
 
 fn try_focus(app: &AppHandle) -> tauri::Result<()> {
     if !shell::has_focus(app) {
+        // A menu can still have it. The page gets it after that.
+        #[cfg(target_os = "linux")]
+        app.state::<KeyMenu>().forget_list();
         return Ok(());
     }
     let shown = *lock(&app.state::<PageLayout>().shown);

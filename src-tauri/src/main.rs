@@ -311,6 +311,8 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(WaitingMoves::default());
     app.manage(Opening::default());
     app.manage(PrintLimit::default());
+    #[cfg(target_os = "linux")]
+    app.manage(organization_menu::KeyMenu::default());
     app.manage(Badge::default());
     app.manage(PageNotifications::default());
     app.manage(UnsavedChange::default());

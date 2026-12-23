@@ -118,6 +118,39 @@ test("a control loses the focus when the page takes the keyboard", () => {
     expect(document.activeElement).toBe(button("Settings"));
 });
 
+test("the list has the keyboard again after a menu that a key opened", () => {
+    let is_menu_open = true;
+    vi.mocked(commands.open_organization_menu).mockImplementation(async () => {
+        await vi.waitUntil(() => !is_menu_open);
+    });
+    const open_menu = (event: MouseEventInit): void => {
+        button("a").focus();
+        button("a").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, ...event}));
+        window.dispatchEvent(new Event("blur"));
+        expect(document.activeElement).toBe(document.body);
+    };
+    open_menu({buttons: 0});
+    window.dispatchEvent(new Event("focus"));
+    expect(document.activeElement).toBe(button("a"));
+
+    // After a click, the page gets it.
+    open_menu({buttons: 2});
+    window.dispatchEvent(new Event("focus"));
+    expect(document.activeElement).toBe(document.body);
+
+    // The page has had the keyboard since that menu.
+    open_menu({buttons: 0});
+    is_menu_open = false;
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    shell.show(
+        example_snapshot({
+            ...a,
+            connection: {type: "failed", problem: "unreachable", next_attempt: null},
+        }),
+    );
+    expect(document.activeElement).toBe(document.querySelector("main"));
+});
+
 test("a screen reader says what is wrong with the organization that opens", () => {
     // The page of the organization had the keyboard.
     window.dispatchEvent(new Event("blur"));

@@ -1,5 +1,8 @@
 //! The menu that opens with a right-click on an organization in the list.
 
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{
     AppHandle, LogicalPosition, Manager,
     menu::{ContextMenu, Menu, MenuBuilder, MenuId, MenuItemBuilder},
@@ -11,8 +14,35 @@ use crate::{
     bridge::{PageConnections, PageMessage, WebAppEvent},
     clipboard, disconnect,
     i18n::tr,
-    shell, unsaved,
+    pages, shell, unsaved,
 };
+
+/// Whether a menu that a key opened has the focus of the window. On Linux, a menu
+/// is a window of its own.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+pub(crate) struct KeyMenu {
+    is_open: AtomicBool,
+    took_focus: AtomicBool,
+}
+
+#[cfg(target_os = "linux")]
+impl KeyMenu {
+    pub(crate) fn window_lost_focus(&self) {
+        let is_open = self.is_open.load(Ordering::Relaxed);
+        self.took_focus.store(is_open, Ordering::Relaxed);
+    }
+
+    /// The page gets the keyboard together with the window, and not the list.
+    pub(crate) fn forget_list(&self) {
+        self.took_focus.store(false, Ordering::Relaxed);
+    }
+
+    /// Whether the window only lost the focus to the menu the last time.
+    pub(crate) fn took_focus(&self) -> bool {
+        self.took_focus.load(Ordering::Relaxed)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Command {
@@ -79,20 +109,35 @@ impl Command {
     }
 }
 
-/// Opens the menu at a place in the window, or else at the mouse pointer.
+/// Opens the menu at a place in the window, or else at the mouse pointer. This
+/// returns when the menu has closed.
 pub(crate) fn open(
     app: &AppHandle,
     organization_id: OrganizationId,
+    is_from_mouse: bool,
     position: Option<LogicalPosition<f64>>,
 ) -> tauri::Result<()> {
     let Some(window) = shell::window(app) else {
         return Ok(());
     };
     let menu = build(app, organization_id)?;
-    match position {
+    #[cfg(target_os = "linux")]
+    let key_menu = app.state::<KeyMenu>();
+    #[cfg(target_os = "linux")]
+    key_menu.is_open.store(!is_from_mouse, Ordering::Relaxed);
+    let result = match position {
         Some(position) => menu.popup_at(window, position),
         None => menu.popup(window),
+    };
+    #[cfg(target_os = "linux")]
+    key_menu.is_open.store(false, Ordering::Relaxed);
+    result?;
+    // The click took the keyboard from the page. After a key, it stays in the
+    // list. The item that the user chose runs after this.
+    if is_from_mouse {
+        pages::focus(app);
     }
+    Ok(())
 }
 
 fn build(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<Menu<tauri::Wry>> {
@@ -148,13 +193,17 @@ pub(crate) fn move_by(
 fn show_notification_settings(app: &AppHandle, organization_id: OrganizationId) {
     let result = app_state::change(app, |state| state.activate_organization(organization_id));
     match result {
-        Ok(()) => app.state::<PageConnections>().send(
-            app,
-            organization_id,
-            PageMessage::Event {
-                name: WebAppEvent::ShowNotificationSettings,
-            },
-        ),
+        Ok(()) => {
+            app.state::<PageConnections>().send(
+                app,
+                organization_id,
+                PageMessage::Event {
+                    name: WebAppEvent::ShowNotificationSettings,
+                },
+            );
+            // After a key, the list still has the keyboard.
+            pages::focus(app);
+        }
         Err(error) => log::error!("Could not show an organization: {error}"),
     }
 }

@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager, Window};
 use webkit2gtk::WebViewExt;
 
 use super::{WEBVIEW_LABEL, follow_full_screen, recover, window};
-use crate::pages;
+use crate::{organization_menu::KeyMenu, pages};
 
 /// Places the pages again when the shell has a new size. The menu bar changes
 /// that size without an event for the window, and comes after such an event. The
@@ -57,6 +57,17 @@ pub(super) fn draw_when_uncovered(window: &Window) -> tauri::Result<()> {
         if visibility == Some(VisibilityState::Unobscured) {
             window.queue_draw();
         }
+        glib::Propagation::Proceed
+    });
+    Ok(())
+}
+
+/// Notes whether a menu takes the focus while it is open. The events of Tauri
+/// only come after that.
+pub(super) fn follow_key_menu(app: &AppHandle, window: &Window) -> tauri::Result<()> {
+    let app = app.clone();
+    window.gtk_window()?.connect_focus_out_event(move |_, _| {
+        app.state::<KeyMenu>().window_lost_focus();
         glib::Propagation::Proceed
     });
     Ok(())

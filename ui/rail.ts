@@ -40,6 +40,7 @@ let shown_organization_id: OrganizationId | null = null;
 // False once the user has scrolled away from the open organization.
 let is_open_organization_in_view = false;
 let rail_height = 0;
+let is_menu_from_key = false;
 let last_snapshot: Snapshot | undefined;
 // What a screen reader says after an organization has moved.
 let announcement = "";
@@ -321,7 +322,7 @@ function organization_button(
             if (is_dragging()) {
                 return;
             }
-            run(commands.open_organization_menu(organization_id, menu_position(event)));
+            run(open_menu(organization_id, event));
         }}
     >
         <span class="org-cell"
@@ -350,6 +351,26 @@ function step_of_key({key, altKey, ctrlKey, metaKey, shiftKey}: KeyboardEvent): 
 // Windows, that button is up again by now, and the event has its place.
 function menu_position({buttons, clientX, clientY}: MouseEvent): [number, number] | null {
     return buttons === 0 ? [clientX, clientY] : null;
+}
+
+async function open_menu(organization_id: OrganizationId, event: MouseEvent): Promise<void> {
+    const is_mouse_used = is_from_mouse(event);
+    is_menu_from_key = !is_mouse_used;
+    try {
+        // This takes until the menu has closed.
+        await commands.open_organization_menu(organization_id, is_mouse_used, menu_position(event));
+    } finally {
+        is_menu_from_key = false;
+    }
+}
+
+export function is_menu_open_from_key(): boolean {
+    return is_menu_from_key;
+}
+
+// A key has no button, except in WebKitGTK.
+function is_from_mouse({button, buttons}: MouseEvent): boolean {
+    return buttons !== 0 || (platform() === "windows" && button === 2);
 }
 
 // Two accounts on one server have the same icon.

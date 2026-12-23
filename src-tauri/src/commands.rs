@@ -156,10 +156,11 @@ pub(crate) fn retry_connection(app: AppHandle, organization_id: Option<Organizat
 pub(crate) fn open_organization_menu(
     app: AppHandle,
     organization_id: OrganizationId,
+    is_from_mouse: bool,
     position: Option<(f64, f64)>,
 ) {
     let position = position.map(LogicalPosition::from);
-    if let Err(error) = organization_menu::open(&app, organization_id, position) {
+    if let Err(error) = organization_menu::open(&app, organization_id, is_from_mouse, position) {
         log::error!("Could not open the menu of an organization: {error}");
     }
 }

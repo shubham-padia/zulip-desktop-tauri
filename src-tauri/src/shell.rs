@@ -34,7 +34,7 @@ use crate::{
     proxy, restart, window_place,
 };
 #[cfg(target_os = "linux")]
-use crate::{input_method, menu};
+use crate::{input_method, menu, organization_menu::KeyMenu};
 
 #[cfg(target_os = "macos")]
 pub(crate) mod full_screen;
@@ -102,6 +102,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         menu::listen_for_keys(app, &window)?;
         linux::follow_size(app)?;
         linux::draw_when_uncovered(&window)?;
+        linux::follow_key_menu(app, &window)?;
         linux::watch_for_crash(app)?;
         if let Some(shell) = app.get_webview(WEBVIEW_LABEL) {
             input_method::show_unconfirmed_text(&shell)?;
@@ -126,7 +127,9 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
             close(&app);
         }
         WindowEvent::Focused(true) if focus_events.is_new(Instant::now()) => {
-            pages::focus(&app);
+            if !is_back_from_menu(&app) {
+                pages::focus(&app);
+            }
             custom_css::window_focused(&app);
             app.state::<PrintLimit>()
                 .window_got_keyboard(Instant::now());
@@ -137,6 +140,21 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         _ => {}
     });
     Ok(())
+}
+
+/// Whether the window has the focus again after a menu that a key opened. The
+/// user goes on in the list of organizations then.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(unused_variables, reason = "the menu takes no focus elsewhere")
+)]
+fn is_back_from_menu(app: &AppHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        app.state::<KeyMenu>().took_focus()
+    }
+    #[cfg(not(target_os = "linux"))]
+    false
 }
 
 /// When the window last got the focus.

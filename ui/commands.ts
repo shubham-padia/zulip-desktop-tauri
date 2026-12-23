@@ -74,9 +74,14 @@ export async function disconnect_organization(organization_id: OrganizationId): 
 // The position is in the window. Without one, the menu opens at the mouse pointer.
 export async function open_organization_menu(
     organization_id: OrganizationId,
+    is_from_mouse: boolean,
     position: [number, number] | null,
 ): Promise<void> {
-    await invoke("open_organization_menu", {organizationId: organization_id, position});
+    await invoke("open_organization_menu", {
+        organizationId: organization_id,
+        isFromMouse: is_from_mouse,
+        position,
+    });
 }
 
 export async function reload_page(organization_id: OrganizationId): Promise<void> {

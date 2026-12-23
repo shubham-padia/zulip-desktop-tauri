@@ -39,7 +39,7 @@ import {
     forget_icons_of_changed,
 } from "./organization.ts";
 import {platform} from "./platform.ts";
-import {initialize_rail, render_rail} from "./rail.ts";
+import {initialize_rail, is_menu_open_from_key, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
 import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
 import {settings_state} from "./settings/state.ts";
@@ -56,6 +56,8 @@ let shown_view: ShellView | undefined;
 let countdown: ReturnType<typeof setTimeout> | undefined;
 let shown_problem:
     {organization_id: OrganizationId; title: string; announcement: string} | undefined;
+
+let control_before_menu: HTMLElement | undefined;
 
 // The page of an organization covers this element.
 let web_area: Element | null = null;
@@ -82,7 +84,10 @@ export async function initialize(): Promise<void> {
         run(commands.show_menu_bar());
     });
     window.addEventListener("blur", leave_controls);
-    window.addEventListener("focus", focus_problem);
+    window.addEventListener("focus", () => {
+        return_from_menu();
+        focus_problem();
+    });
     // The user pressed F6 in the page of an organization.
     window.addEventListener("focus-rail", () => {
         if (!focus_area(rail_or_notice())) {
@@ -368,9 +373,22 @@ function on_keydown(event: KeyboardEvent): void {
 // The page of an organization takes the keyboard. Without this, the outline would
 // stay around a control here, although the keys go to the page.
 function leave_controls(): void {
-    if (web_area !== null && document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
+    const {activeElement: focused} = document;
+    if (web_area === null || !(focused instanceof HTMLElement) || focused === document.body) {
+        return;
     }
+    if (is_menu_open_from_key()) {
+        control_before_menu = focused;
+    }
+    focused.blur();
+}
+
+// On Linux, a menu takes the keyboard too. The user goes on in the list after it.
+function return_from_menu(): void {
+    if (web_area !== null) {
+        control_before_menu?.focus({focusVisible: true});
+    }
+    control_before_menu = undefined;
 }
 
 // Moves the keyboard between the rail and what is beside it.
