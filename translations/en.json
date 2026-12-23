@@ -2,6 +2,7 @@
     "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.": "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
     "{count, number} more": "{count, number} more",
     "{count, number} more, {unread_count, number} unread": "{count, number} more, {unread_count, number} unread",
+    "{count, plural, one {# setting found} other {# settings found}}": "{count, plural, one {# setting found} other {# settings found}}",
     "{count, plural, one {# unread message} other {# unread messages}}": "{count, plural, one {# unread message} other {# unread messages}}",
     "{name} ({user})": "{name} ({user})",
     "{name} (not logged in)": "{name} (not logged in)",

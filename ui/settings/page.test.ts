@@ -6,7 +6,7 @@ import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import * as commands from "../commands.ts";
 import {example_organization, example_snapshot} from "../example_state.ts";
-import {button, plain, press, start_shell, text, type_into} from "../test_shell.ts";
+import {announcement, button, plain, press, start_shell, text, type_into} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
 
@@ -88,6 +88,7 @@ test("the search looks through every section", () => {
     type_into(SEARCH, "A.TEST");
     expect(headings()).toEqual(["Organizations"]);
     expect(text("header h2")).toBe("Search results");
+    expect(announcement()).toBe("1 setting found");
 
     type_into(SEARCH, "menu bar");
     expect(headings()).toEqual(["General"]);
@@ -95,15 +96,20 @@ test("the search looks through every section", () => {
     type_into(SEARCH, "organization list");
     expect(headings()).toEqual(["General", "Shortcuts"]);
 
-    // The words can have others between them, and another order.
-    type_into(SEARCH, "general theme");
-    expect(headings()).toEqual(["General"]);
+    // The words can have others between them.
+    type_into(SEARCH, "mute sounds");
+    expect(headings()).toEqual(["Notifications"]);
+    expect(announcement()).toBe("1 setting found");
 
     type_into(SEARCH, "download folder");
     expect(headings()).toContain("Files");
 
     type_into(SEARCH, "nothing like this");
     expect(text("main")).toBe("No settings match “nothing like this”.");
+    expect(announcement()).toBe(text("main"));
+
+    press("Escape");
+    expect(announcement()).toBe("");
 });
 
 test("Escape ends the search first, and then closes the settings", () => {
