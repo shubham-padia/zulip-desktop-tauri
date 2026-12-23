@@ -186,6 +186,17 @@ test("Alt shows the menu bar", () => {
     expect(commands.show_menu_bar).toHaveBeenCalledOnce();
 });
 
+test("copying nothing keeps what was copied before", () => {
+    const event = new KeyboardEvent("keydown", {
+        key: "c",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+    });
+
+    expect(button("a").dispatchEvent(event)).toBe(false);
+});
+
 test("without the rail, F6 moves the keyboard to a notice", () => {
     const snapshot = {...example_snapshot(a), save_error: "failed" as const};
     snapshot.settings.settings.show_sidebar = false;

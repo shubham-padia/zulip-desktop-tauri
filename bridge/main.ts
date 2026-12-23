@@ -1,6 +1,7 @@
 import {keep_open} from "./close.ts";
 import {replace_dialogs} from "./dialogs.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
+import {keep_clipboard} from "./empty_copy.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
@@ -20,6 +21,7 @@ const granted = Promise.resolve("granted");
 // A site that the user logs in through can do this too.
 if (window.top === window) {
     keep_open();
+    keep_clipboard();
     if (is_macos) {
         replace_dialogs();
     }

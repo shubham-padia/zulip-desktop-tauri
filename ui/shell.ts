@@ -4,6 +4,7 @@ import assert from "minimalistic-assert";
 
 import {listen_for_alt} from "../bridge/alt_key.ts";
 import {is_area_key} from "../bridge/area_key.ts";
+import {keep_clipboard} from "../bridge/empty_copy.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
@@ -71,6 +72,7 @@ export async function initialize(): Promise<void> {
     });
     window.addEventListener("offline", draw);
     document.addEventListener("keydown", on_keydown);
+    keep_clipboard();
     // On macOS, this does nothing.
     listen_for_alt((event) => {
         event.preventDefault();
