@@ -8,7 +8,7 @@ mod picture;
 #[cfg(windows)]
 mod windows;
 
-use std::{collections::HashMap, error::Error, pin::pin, sync::Mutex};
+use std::{collections::HashMap, error::Error, pin::pin, sync::Mutex, time::Instant};
 
 #[cfg(target_os = "linux")]
 use linux as native;
@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager, async_runtime};
 use tokio::sync::oneshot;
 #[cfg(windows)]
 use windows as native;
-use zulip_desktop_core::{OrganizationId, Settings};
+use zulip_desktop_core::{OrganizationId, RateLimit, Settings};
 
 use crate::{
     app_state::{self, AppState, lock},
@@ -111,6 +111,11 @@ pub(crate) async fn show(
 /// notifications until the user looks at them.
 const MOST_PER_ORGANIZATION: usize = 50;
 
+/// How many notifications a page can show in a while. The app needs a connection
+/// for each on Linux, and has only so many for everything.
+const MAXIMUM_NEW: usize = 60;
+const LIMIT_SECONDS: u64 = 10;
+
 /// The notifications from pages that the user can still see, by the number
 /// that the page gave them.
 #[derive(Default)]
@@ -118,6 +123,7 @@ pub(crate) struct PageNotifications(Mutex<OpenNotifications>);
 
 #[derive(Default)]
 struct OpenNotifications {
+    limit: RateLimit<MAXIMUM_NEW, LIMIT_SECONDS>,
     last_age: u64,
     notifications: HashMap<(OrganizationId, u32), OpenNotification>,
 }
@@ -131,6 +137,10 @@ struct OpenNotification {
 }
 
 impl PageNotifications {
+    fn allows(&self, organization_id: OrganizationId, now: Instant) -> bool {
+        lock(&self.0).limit.allows(organization_id, now)
+    }
+
     /// Returns what identifies the notification, and what ends when it has to
     /// close.
     fn open(&self, organization_id: OrganizationId, number: u32) -> (u64, oneshot::Receiver<()>) {
@@ -196,9 +206,17 @@ pub(crate) fn show_from_page(
     number: u32,
     notification: Notification,
 ) {
-    let (age, closed) = app
-        .state::<PageNotifications>()
-        .open(organization_id, number);
+    let notifications = app.state::<PageNotifications>();
+    if !notifications.allows(organization_id, Instant::now()) {
+        // To the page, this is like one that the user has closed at once.
+        app.state::<PageConnections>().send(
+            app,
+            organization_id,
+            PageMessage::NotificationClosed { number },
+        );
+        return;
+    }
+    let (age, closed) = notifications.open(organization_id, number);
     let app = app.clone();
     async_runtime::spawn(async move {
         let closed = async {
@@ -234,6 +252,8 @@ fn show_organization(app: &AppHandle, organization_id: OrganizationId) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use oneshot::error::TryRecvError;
 
     use super::*;
@@ -300,5 +320,17 @@ mod tests {
         assert!(is_closed(&mut open[0]));
         assert!(!open[1..].iter_mut().any(is_closed));
         assert!(!is_closed(&mut of_other_organization));
+    }
+
+    #[test]
+    fn a_page_can_only_show_so_many_at_once() {
+        let notifications = PageNotifications::default();
+        let id = OrganizationId::generate();
+        let now = Instant::now();
+
+        assert!((0..60).all(|_| notifications.allows(id, now)));
+        assert!(!notifications.allows(id, now));
+        assert!(notifications.allows(OrganizationId::generate(), now));
+        assert!(notifications.allows(id, now + Duration::from_secs(10)));
     }
 }
