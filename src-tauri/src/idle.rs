@@ -39,7 +39,21 @@ pub(crate) fn watch(app: &AppHandle) {
 }
 
 pub(crate) fn is_idle() -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && !has_mutter().unwrap_or_default() {
+        return None;
+    }
     UserIdle::get_time()
         .ok()
         .map(|time| time.as_seconds() >= IDLE_AFTER_SECONDS)
+}
+
+/// Under Wayland, only Mutter tells `user_idle2` when the user was last active.
+/// Without it, that asks the X server. This one knows only of the user's input in
+/// apps for X11, and `user_idle2` crashes if there is none.
+#[cfg(target_os = "linux")]
+fn has_mutter() -> zbus::Result<bool> {
+    let connection = zbus::blocking::Connection::session()?;
+    let bus = zbus::blocking::fdo::DBusProxy::new(&connection)?;
+    Ok(bus.name_has_owner("org.gnome.Mutter.IdleMonitor".try_into()?)?)
 }
