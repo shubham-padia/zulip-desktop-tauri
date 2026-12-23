@@ -199,7 +199,7 @@ impl PageState {
     }
 
     /// From an invitation, this leads to the login page. See
-    /// `ServerUrl::back_target`.
+    /// `ServerUrl::back_script`.
     #[must_use]
     pub const fn can_go_back(&self) -> bool {
         self.can_go_back

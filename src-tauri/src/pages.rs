@@ -332,7 +332,7 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
             // The other systems do this by themselves.
             #[cfg(target_os = "macos")]
             save_draft(app, organization_id);
-            if !leave_page(app, organization_id, ServerUrl::reload_target) {
+            if !leave_page(app, organization_id) {
                 load_again(app, organization_id);
             }
         }
@@ -353,31 +353,34 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
     connections::check(app, organization_id);
 }
 
-/// Opens another page in place of the one that an organization shows, if
-/// `find_target` has one for its address. Returns whether it did.
-fn leave_page(
-    app: &AppHandle,
-    organization_id: OrganizationId,
-    find_target: impl FnOnce(&ServerUrl, &Url) -> Option<Url>,
-) -> bool {
-    let Some(webview) = app.get_webview(&label(organization_id)) else {
-        return false;
-    };
-    // The main thread answers this, and it can be waiting for the state.
-    let Ok(page_url) = webview.url() else {
-        return false;
-    };
-    let target = app.state::<AppState>().read(|state| {
-        let organization = state.organizations().get(organization_id)?;
-        find_target(&organization.url, &page_url)
-    });
-    let Some(target) = target else {
+/// Opens the page that `ServerUrl::reload_target` has for the one that an
+/// organization shows. Returns whether there is one.
+fn leave_page(app: &AppHandle, organization_id: OrganizationId) -> bool {
+    let Some((webview, target)) = find_for_page(app, organization_id, ServerUrl::reload_target)
+    else {
         return false;
     };
     if let Err(error) = webview.navigate(target) {
         log::error!("Could not leave the page of an organization: {error}");
     }
     true
+}
+
+/// Returns the web view of an organization, with what `find` has for the address
+/// of its page.
+fn find_for_page<T>(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    find: impl FnOnce(&ServerUrl, &Url) -> Option<T>,
+) -> Option<(Webview, T)> {
+    let webview = app.get_webview(&label(organization_id))?;
+    // The main thread answers this, and it can be waiting for the state.
+    let page_url = webview.url().ok()?;
+    let found = app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id)?;
+        find(&organization.url, &page_url)
+    })?;
+    Some((webview, found))
 }
 
 /// Ends a page that doesn't respond, because nothing else can stop it. It loads
@@ -420,10 +423,12 @@ pub(crate) fn reload_all(app: &AppHandle) {
 }
 
 pub(crate) fn go_back(app: &AppHandle, organization_id: OrganizationId) {
-    if leave_page(app, organization_id, ServerUrl::back_target) {
-        return;
-    }
-    if let Err(error) = run_script(app, organization_id, "history.back()") {
+    let script = find_for_page(app, organization_id, |url, page_url| {
+        Some(url.back_script(page_url))
+    });
+    if let Some((webview, script)) = script
+        && let Err(error) = webview.eval(script)
+    {
         log::error!("Could not go back: {error}");
     }
 }
