@@ -65,9 +65,12 @@ struct Appearance {
     has_sound: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
 pub(crate) enum Outcome {
-    Clicked,
+    Clicked {
+        /// See `shell::raise`.
+        activation_token: Option<String>,
+    },
     Closed,
 }
 
@@ -111,8 +114,8 @@ pub(crate) async fn show(
 /// notifications until the user looks at them.
 const MOST_PER_ORGANIZATION: usize = 50;
 
-/// How many notifications a page can show in a while. The app needs a connection
-/// for each on Linux, and has only so many for everything.
+/// How many notifications a page can show in a while. It could ask for them faster
+/// than the system shows them.
 const MAXIMUM_NEW: usize = 60;
 const LIMIT_SECONDS: u64 = 10;
 
@@ -230,8 +233,8 @@ pub(crate) fn show_from_page(
             return;
         }
         let message = match outcome {
-            Outcome::Clicked => {
-                show_organization(&app, organization_id);
+            Outcome::Clicked { activation_token } => {
+                show_organization(&app, organization_id, activation_token.as_deref());
                 PageMessage::NotificationClicked { number }
             }
             Outcome::Closed => PageMessage::NotificationClosed { number },
@@ -241,13 +244,17 @@ pub(crate) fn show_from_page(
     });
 }
 
-fn show_organization(app: &AppHandle, organization_id: OrganizationId) {
+fn show_organization(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    activation_token: Option<&str>,
+) {
     // This fails if the user has removed the organization since.
     let activated = app_state::change(app, |state| state.activate_organization(organization_id));
     if let Err(error) = activated {
         log::warn!("Could not open the organization of a notification: {error}");
     }
-    shell::show(app);
+    shell::raise(app, activation_token);
 }
 
 #[cfg(test)]

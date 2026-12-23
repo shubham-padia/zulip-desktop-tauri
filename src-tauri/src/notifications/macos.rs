@@ -34,7 +34,7 @@ pub(super) async fn show(
     let id = handle.notification_id().to_owned();
     tokio::select! {
         response = handle.response() => Ok(if response?.is_default_action() {
-            Outcome::Clicked
+            Outcome::Clicked { activation_token: None }
         } else {
             Outcome::Closed
         }),

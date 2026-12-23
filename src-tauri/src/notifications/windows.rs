@@ -29,7 +29,9 @@ pub(super) async fn show(
             .text1(&notification.body)
             .sound(appearance.has_sound.then_some(Sound::Default))
             .on_activated(move |_| {
-                let _ = clicked.send(Outcome::Clicked);
+                let _ = clicked.send(Outcome::Clicked {
+                    activation_token: None,
+                });
                 Ok(())
             })
             .on_dismissed(move |reason| {
