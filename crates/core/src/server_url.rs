@@ -85,6 +85,13 @@ impl ServerUrl {
         self.origin() == url.origin()
     }
 
+    /// Whether a page tells the user to look for the email that Zulip sent, with
+    /// the link that goes on.
+    #[must_use]
+    pub fn is_waiting_for_email(&self, page_url: &Url) -> bool {
+        self.contains(page_url) && page_url.path() == "/accounts/send_confirm/"
+    }
+
     /// Reads the address of an icon, which is a path on some servers and a
     /// whole URL on others. An empty one would lead to the front page.
     #[must_use]

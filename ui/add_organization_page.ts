@@ -299,7 +299,7 @@ async function add_account(organization_id: string): Promise<void> {
     const question = set_status({type: "connecting", found: undefined});
     redraw();
     try {
-        await commands.add_account(organization_id);
+        await commands.add_account(organization_id, address);
     } catch (error) {
         if (question === last_question) {
             stop_connecting({type: "failed", problem: explain(error)});

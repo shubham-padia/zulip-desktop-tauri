@@ -388,7 +388,7 @@ test("another account can be added to an organization that is already there", as
     const add = button("Add another account");
     add.click();
     expect(add.isConnected).toBe(false);
-    expect(commands.add_account).toHaveBeenCalledExactlyOnceWith(a.organization_id);
+    expect(commands.add_account).toHaveBeenCalledExactlyOnceWith(a.organization_id, "b.test");
 
     await vi.advanceTimersByTimeAsync(0);
     expect(text(".field-error")).toContain("Zulip couldn't save your last change.");
