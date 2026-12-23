@@ -85,6 +85,8 @@ pub(crate) fn restart(app: &AppHandle) {
 }
 
 fn save_and_end(app: &AppHandle, end: impl FnOnce(&AppHandle) + Send + 'static) {
+    #[cfg(target_os = "linux")]
+    close_open_menu();
     save_drafts(app);
     // What the user types from now on would be lost.
     if let Err(error) = shell::hide(app) {
@@ -94,6 +96,23 @@ fn save_and_end(app: &AppHandle, end: impl FnOnce(&AppHandle) + Send + 'static) 
     async_runtime::spawn(async move {
         time::sleep(SAVE_TIME).await;
         end(&app);
+    });
+}
+
+/// While the menu of an organization is open, `muda` waits for it in a loop of its
+/// own, and Tauri handles nothing. That loop still runs what GTK has to do.
+#[cfg(target_os = "linux")]
+fn close_open_menu() {
+    use gtk::{
+        MenuShell, glib,
+        prelude::{Cast, MenuShellExt},
+    };
+
+    glib::MainContext::default().invoke(|| {
+        let menu = gtk::grab_get_current().and_then(|widget| widget.downcast::<MenuShell>().ok());
+        if let Some(menu) = menu {
+            menu.cancel();
+        }
     });
 }
 

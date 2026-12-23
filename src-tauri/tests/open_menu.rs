@@ -1,5 +1,5 @@
-//! Checks that the app ends when the system asks for it while the menu of an
-//! organization is open. The main thread handles nothing else then.
+//! Checks that the app quits when the system asks for it while the menu of an
+//! organization is open. Nothing else runs on the main thread then.
 //!
 //! The shell opens the menu, so it has to be a part of the app. Run
 //! `pnpm build:ui`, and then this with `--features tauri/custom-protocol`. It
@@ -29,7 +29,7 @@ const ORGANIZATION: [&str; 2] = ["30", "53"];
 
 #[test]
 #[ignore = "it opens the app, and takes the mouse"]
-fn the_app_ends_while_the_menu_of_an_organization_is_open() {
+fn the_app_quits_while_the_menu_of_an_organization_is_open() {
     let (sender, pages) = mpsc::channel();
     let (listener, address) = app::listen().unwrap();
     app::serve(listener, move |path| {
@@ -50,7 +50,14 @@ fn the_app_ends_while_the_menu_of_an_organization_is_open() {
     let asked_to_end = Command::new("kill").arg(process_id).status();
     assert!(asked_to_end.unwrap().success());
 
-    assert!(wait_until(MOST_QUIT_TIME, || Ok(app.process.try_wait()?.is_some())).unwrap());
+    let mut status = None;
+    wait_until(MOST_QUIT_TIME, || {
+        status = app.process.try_wait()?;
+        Ok(status.is_some())
+    })
+    .unwrap();
+    // It fails if it ends because it didn't respond.
+    assert!(status.is_some_and(|status| status.success()));
 }
 
 /// Clicks until the menu is there, because the shell may still start.
