@@ -26,19 +26,28 @@ function shortcuts_after(...events: Event[]): string[] {
 test("keys that the menu can't have are shortcuts", () => {
     const shortcuts = shortcuts_after(
         new KeyboardEvent("keydown", {key: "F5"}),
+        new KeyboardEvent("keydown", {key: "F6"}),
         new KeyboardEvent("keydown", {key: "+", ctrlKey: true}),
         new KeyboardEvent("keydown", {key: "+", code: "NumpadAdd", ctrlKey: true}),
         new KeyboardEvent("keydown", {key: "-", code: "NumpadSubtract", ctrlKey: true}),
         new KeyboardEvent("keydown", {key: "0", code: "Numpad0", ctrlKey: true}),
     );
 
-    expect(shortcuts).toEqual(["reload_all", "zoom_in", "zoom_in", "zoom_out", "reset_zoom"]);
+    expect(shortcuts).toEqual([
+        "reload_all",
+        "focus_rail",
+        "zoom_in",
+        "zoom_in",
+        "zoom_out",
+        "reset_zoom",
+    ]);
 });
 
 test("other keys are for the page", () => {
     const shortcuts = shortcuts_after(
         new KeyboardEvent("keydown", {key: "+"}),
         new KeyboardEvent("keydown", {key: "0", code: "Numpad0"}),
+        new KeyboardEvent("keydown", {key: "F6", altKey: true}),
         // The menu has this one.
         new KeyboardEvent("keydown", {key: "=", ctrlKey: true}),
         // AltGr counts as both on Windows, and can type any character.

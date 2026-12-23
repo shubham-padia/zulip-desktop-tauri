@@ -334,6 +334,15 @@ pub(crate) fn focus(app: &AppHandle) {
     }
 }
 
+/// Gives the keyboard to the list of organizations. `ui/shell.ts` listens for
+/// this event.
+pub(crate) fn focus_rail(app: &AppHandle) -> tauri::Result<()> {
+    focus(app);
+    app.get_webview(WEBVIEW_LABEL).map_or(Ok(()), |webview| {
+        webview.eval(r#"window.dispatchEvent(new Event("focus-rail"));"#)
+    })
+}
+
 fn try_show(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     app.show()?;

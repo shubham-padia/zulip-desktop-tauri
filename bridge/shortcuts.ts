@@ -7,6 +7,17 @@ function shortcut_for_key(event: KeyboardEvent): PageShortcut | undefined {
     if (event.key === "F5") {
         return "reload_all";
     }
+    // The Tab key never leaves the page. The web app doesn't use this key, and
+    // browsers use it for the same.
+    if (
+        event.key === "F6" &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+    ) {
+        return "focus_rail";
+    }
     if (event.altKey || !(event.ctrlKey || event.metaKey)) {
         return undefined;
     }
