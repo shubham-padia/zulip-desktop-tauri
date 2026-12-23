@@ -102,12 +102,15 @@ app asks for that. So the app starts itself again with a variable that turns thi
 on. First it tries whether the system permits it, because no page would open
 otherwise. Some systems, such as Ubuntu 24.04, can refuse it, and then the app
 goes on without it. So does the AppImage, whose folder the pages could not read.
-The user can also turn it off, with
-`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`. The log always says when the
-pages are not isolated.
 
 Pages can still use the fonts in the user's font folders. But a font there that
 is a link to another folder in the home folder is missing.
+
+This can't find everything that WebKitGTK needs for a page. If a page can't start
+with the sandbox, WebKitGTK ends the app. The app then says so, and never tries
+without the sandbox by itself. The user can set
+`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` for that. The log always says when the
+pages are not isolated.
 
 ## Tests
 
