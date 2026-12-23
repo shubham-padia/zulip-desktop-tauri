@@ -1,5 +1,6 @@
 import {keep_open} from "./close.ts";
 import {replace_dialogs} from "./dialogs.ts";
+import {watch_picture_drags} from "./dragged_picture.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
 import {keep_clipboard} from "./empty_copy.ts";
 import {watch_full_screen} from "./full_screen.ts";
@@ -58,5 +59,6 @@ if (window.top === window && window.location.origin === page_origin) {
     }
     if (navigator.userAgent.includes("Linux")) {
         watch_pastes();
+        watch_picture_drags();
     }
 }

@@ -2,6 +2,7 @@ import {afterEach, beforeEach, expect, test, vi} from "vitest";
 
 import {keep_open} from "./close.ts";
 import {replace_dialogs} from "./dialogs.ts";
+import {watch_picture_drags} from "./dragged_picture.ts";
 import {keep_clipboard} from "./empty_copy.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
@@ -16,6 +17,7 @@ import {watch_user} from "./user.ts";
 vi.mock("./close.ts");
 vi.mock("./commands.ts");
 vi.mock("./dialogs.ts");
+vi.mock("./dragged_picture.ts");
 vi.mock("./empty_copy.ts");
 vi.mock("./full_screen.ts");
 vi.mock("./history.ts");
@@ -80,6 +82,7 @@ test.each([
     // macOS has another key for this.
     expect(vi.mocked(watch_new_window_clicks).mock.calls).toEqual(calls.new_windows);
     expect(watch_pastes).toHaveBeenCalledTimes(calls.pastes);
+    expect(watch_picture_drags).toHaveBeenCalledTimes(calls.pastes);
     expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
     expect(replace_print).toHaveBeenCalledTimes(calls.print);
     expect(listen_for_shortcuts).toHaveBeenCalledExactlyOnceWith(system === "macos");
