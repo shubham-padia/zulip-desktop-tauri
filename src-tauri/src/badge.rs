@@ -31,13 +31,23 @@ pub(crate) fn update(app: &AppHandle) -> tauri::Result<()> {
     };
     app.state::<Badge>().0.update(count, |&count| {
         #[cfg(target_os = "macos")]
-        let result = window.set_badge_count((count > 0).then_some(count.into()));
+        let result = window.set_badge_label(dock_label(count));
         #[cfg(target_os = "linux")]
         let result = tell_dock(app, count);
         #[cfg(windows)]
         let result = window.set_overlay_icon(overlay(count)?);
         result
     })
+}
+
+/// Like in zulip-desktop, a large number doesn't cover the icon.
+#[cfg(target_os = "macos")]
+fn dock_label(count: u32) -> Option<String> {
+    match count {
+        0 => None,
+        1..100 => Some(count.to_string()),
+        100.. => Some(">99".to_owned()),
+    }
 }
 
 /// Tells the dock of KDE, Ubuntu and others the number.
@@ -131,6 +141,22 @@ mod tests {
         ] {
             let expected = Variant::parse(None, expected).unwrap();
             assert_eq!(dock_message("Zulip", count), expected);
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_number_does_not_cover_the_icon() {
+        for (count, expected) in [
+            (0, None),
+            (99, Some("99".to_owned())),
+            (100, Some(">99".to_owned())),
+        ] {
+            assert_eq!(dock_label(count), expected);
         }
     }
 }
