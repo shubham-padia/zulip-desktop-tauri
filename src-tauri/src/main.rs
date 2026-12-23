@@ -32,6 +32,8 @@ mod opener;
 mod organization_icons;
 mod organization_menu;
 mod pages;
+#[cfg(target_os = "linux")]
+mod pasted_picture;
 mod platform;
 mod print;
 mod proxy;
@@ -114,6 +116,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .invoke_handler(tauri::generate_handler![
             bridge::close_notification,
             bridge::connect_page,
+            #[cfg(target_os = "linux")]
+            bridge::read_pasted_picture,
             bridge::report_page_event,
             bridge::show_notification,
             bridge::wait_for_login_token,
@@ -251,6 +255,8 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(RecentLinks::default());
     app.manage(shell::ShownColors::default());
     app.manage(sounds::Sounds::default());
+    #[cfg(target_os = "linux")]
+    app.manage(pasted_picture::PastedPicture::default());
     app.manage(Spelling::default());
     app.manage(CustomCss::default());
     app.manage(SavedLogs::default());

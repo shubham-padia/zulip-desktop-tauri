@@ -48,6 +48,7 @@ const SHELL_COMMANDS: &[&str] = &[
 const BRIDGE_COMMANDS: &[&str] = &[
     "close_notification",
     "connect_page",
+    "read_pasted_picture",
     "report_page_event",
     "show_notification",
     "wait_for_login_token",

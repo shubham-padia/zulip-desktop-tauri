@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-pasted-picture"
+description = "Enables the read_pasted_picture command without any pre-configured scope."
+commands.allow = ["read_pasted_picture"]
+
+[[permission]]
+identifier = "deny-read-pasted-picture"
+description = "Denies the read_pasted_picture command without any pre-configured scope."
+commands.deny = ["read_pasted_picture"]
