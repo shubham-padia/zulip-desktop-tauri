@@ -2,6 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
+    time::Instant,
 };
 
 use serde::{Deserialize, Serialize};
@@ -12,9 +13,10 @@ use url::Url;
 
 use crate::{
     Account, Connection, ConnectionProblem, EffectiveSettings, ElectronImport, EnterpriseConfig,
-    ImportRecord, JsonFile, JsonFileError, Organization, OrganizationId, PageState, Platform,
-    Proxy, ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl, Settings,
-    UnreadCounts, UpdateStatus, User, server_client::loses_encryption,
+    IconError, ImportRecord, JsonFile, JsonFileError, Organization, OrganizationId, PageState,
+    Platform, Proxy, ProxyProblem, SavedOrganizations, SavedSettings, ServerInfo, ServerUrl,
+    Settings, UnreadCounts, UpdateStatus, User, organization_icons::OrganizationIcons,
+    server_client::loses_encryption,
 };
 
 /// Where the app finds its files.
@@ -46,6 +48,7 @@ pub struct State {
     organizations_copy: JsonFile,
     settings_file: JsonFile,
     saved: SavedOrganizations,
+    icons: OrganizationIcons,
     settings: SavedSettings,
     /// Whether a part of the saved settings could not be read.
     are_settings_damaged: bool,
@@ -119,6 +122,7 @@ pub struct OrganizationSnapshot {
     pub name: String,
     pub account: Option<Account>,
     pub url: ServerUrl,
+    /// The app's own copy, if there is one.
     pub icon_url: Option<Url>,
     pub unread_count: u32,
     pub connection: Connection,
@@ -203,6 +207,7 @@ impl State {
             organizations_copy,
             settings_file,
             saved: organizations.unwrap_or_default(),
+            icons: OrganizationIcons::default(),
             settings: settings.unwrap_or_default(),
             are_settings_damaged,
             enterprise: read_enterprise_config(&folders.enterprise_config),
@@ -228,6 +233,13 @@ impl State {
         state.remember_use();
         log_error(state.organizations_copy.write(&state.saved));
         state.proxy = state.settings().proxy();
+        state.icons = OrganizationIcons::load(
+            folders.config.join("organization-icons"),
+            state
+                .organizations()
+                .iter()
+                .filter_map(|organization| organization.icon_url.as_ref()),
+        );
         Ok(state)
     }
 
@@ -248,8 +260,11 @@ impl State {
                     name: organization.name.clone(),
                     account: self.account(organization),
                     url: organization.url.clone(),
-                    // The app's own page loads this.
-                    icon_url: organization.icon_url.clone().filter(|_| may_connect),
+                    icon_url: organization.icon_url.as_ref().and_then(|url| {
+                        // The app's own page loads this.
+                        let copy_url = self.icons.copy_url(url);
+                        copy_url.or_else(|| may_connect.then(|| url.clone()))
+                    }),
                     unread_count: self.unread_counts.get(organization_id),
                     connection: if may_connect {
                         page.connection()
@@ -687,6 +702,43 @@ impl State {
                 }
             }
         }
+    }
+
+    /// The icons to load and save now. Each is only given again after a while.
+    pub fn take_missing_icons(&mut self, now: Instant) -> Vec<Url> {
+        if self.proxy().is_err() {
+            return Vec::new();
+        }
+        let icon_urls = self.saved.organizations.iter();
+        icon_urls
+            .filter_map(|organization| organization.icon_url.as_ref())
+            .filter(|url| self.icons.start_attempt(url, now))
+            .cloned()
+            .collect()
+    }
+
+    /// Makes the app load a missing icon at once, because the server is back.
+    pub fn retry_icon(&mut self, organization_id: OrganizationId) {
+        let organization = self.saved.organizations.get(organization_id);
+        if let Some(url) = organization.and_then(|organization| organization.icon_url.as_ref()) {
+            self.icons.forget_attempt(url);
+        }
+    }
+
+    /// Keeps a copy of an icon, to show it while the server is down.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if this isn't a picture, or can't be written.
+    pub fn save_icon(&mut self, icon_url: &Url, content: &[u8]) -> Result<(), IconError> {
+        self.icons.save(icon_url, content)
+    }
+
+    /// Reads the copy of an icon by its name in the snapshot. Also returns its
+    /// type, such as `image/png`.
+    #[must_use]
+    pub fn read_icon(&self, name: &str) -> Option<(&'static str, Vec<u8>)> {
+        self.icons.read(name)
     }
 
     /// Saves what pages have said, before the app ends.
@@ -1358,6 +1410,39 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_is_shown_from_its_copy() {
+        let fixture = Fixture::new();
+        let icon_url: Url = "https://a.test/icon.png".parse().unwrap();
+        let mut state = fixture.load();
+        let organization_id = state
+            .add_organization(ServerInfo {
+                icon_url: Some(icon_url.clone()),
+                ..ServerInfo::not_yet_known("https://a.test".parse().unwrap())
+            })
+            .unwrap();
+        let shown = |state: &State| state.snapshot().organizations[0].icon_url.clone().unwrap();
+        let now = Instant::now();
+        let is_missing = |state: &mut State| !state.take_missing_icons(now).is_empty();
+        assert_eq!(shown(&state), icon_url);
+        assert!(is_missing(&mut state));
+        assert!(!is_missing(&mut state));
+
+        state.retry_icon(organization_id);
+        assert!(is_missing(&mut state));
+
+        state.save_icon(&icon_url, b"GIF89a").unwrap();
+        let mut state = fixture.load();
+        let copy_url = shown(&state);
+        assert_ne!(copy_url, icon_url);
+        let name = copy_url.path().trim_start_matches('/');
+        assert_eq!(
+            state.read_icon(name),
+            Some(("image/gif", b"GIF89a".to_vec()))
+        );
+        assert!(!is_missing(&mut state));
+    }
+
+    #[test]
     fn nothing_connects_around_a_proxy_that_the_app_cannot_use() {
         let fixture = Fixture::new();
         let info = ServerInfo {
@@ -1379,8 +1464,9 @@ mod tests {
             Some(ProxyProblem::NoUsableServer)
         );
 
-        let state = fixture.load();
+        let mut state = fixture.load();
         assert_eq!(state.proxy(), Err(ProxyProblem::NoUsableServer));
+        assert_eq!(state.take_missing_icons(Instant::now()).len(), 0);
         let organization = &state.snapshot().organizations[0];
         assert_eq!(organization.icon_url, None);
         assert_eq!(

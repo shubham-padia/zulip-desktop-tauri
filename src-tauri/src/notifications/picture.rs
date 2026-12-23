@@ -1,6 +1,7 @@
 use std::{
     io::{self, BufWriter, Cursor, Write},
     path::Path,
+    time::Duration,
 };
 
 use png::{BitDepth, ColorType, Decoder, DecodingError, Encoder, Transformations};
@@ -12,6 +13,8 @@ use zulip_desktop_core::{Organization, ServerClient};
 
 const SIZE_IN_PIXELS: u32 = 96;
 const LENGTH: usize = (SIZE_IN_PIXELS * SIZE_IN_PIXELS * 4) as usize;
+/// A notification is more useful without its picture than late.
+const TIMEOUT: Duration = Duration::from_secs(2);
 /// Zulip makes avatars of 100 pixels.
 const LARGEST_SIDE: u32 = 512;
 
@@ -59,7 +62,11 @@ impl PictureSource {
             Self::Ready(picture) => return Some(picture),
             Self::Elsewhere(url) => url,
         };
-        let file = match app.state::<ServerClient>().fetch_picture(url).await {
+        let file = match app
+            .state::<ServerClient>()
+            .fetch_picture(url, TIMEOUT)
+            .await
+        {
             Ok(file) => file,
             Err(error) => {
                 log::warn!("Could not load the picture of a notification: {error}");

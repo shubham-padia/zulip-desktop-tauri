@@ -29,6 +29,7 @@ mod login;
 mod menu;
 mod notifications;
 mod opener;
+mod organization_icons;
 mod organization_menu;
 mod pages;
 mod platform;
@@ -152,6 +153,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::show_view,
             commands::subscribe,
         ])
+        .register_uri_scheme_protocol(organization_icons::SCHEME, |context, request| {
+            organization_icons::answer(&context, &request)
+        })
         .on_menu_event(|app, event| menu::handle(app, event.id()))
         .on_menu_event(|app, event| organization_menu::handle(app, event.id()))
         .setup(move |app| {
@@ -180,8 +184,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let app = builder
         .build(context)
         .inspect_err(|error| dialogs::show_without_app(&start_failure(error)))?;
-    app.run(|app, event| match event {
-        RunEvent::ExitRequested { code, .. } => updates::exit_requested(app, code),
+    app.run(|app, event| handle_event(app, &event));
+    Ok(())
+}
+
+fn handle_event(app: &AppHandle, event: &RunEvent) {
+    match event {
+        RunEvent::ExitRequested { code, .. } => updates::exit_requested(app, *code),
         RunEvent::Exit => {
             #[cfg(target_os = "macos")]
             restart::finish_pages(app);
@@ -191,8 +200,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => shell::show(app),
         _ => {}
-    });
-    Ok(())
+    }
 }
 
 /// The other systems tell this to each web view.

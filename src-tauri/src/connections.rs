@@ -139,6 +139,7 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
         };
         let Some(problem) = problem else {
             if update_page(&app, organization_id, PageState::server_answered) == Some(true) {
+                app_state::change(&app, |state| state.retry_icon(organization_id));
                 pages::load_after_problem(&app, organization_id);
             }
             if let Some(url) = canonical_url {
