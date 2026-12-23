@@ -618,6 +618,31 @@ mod tests {
     }
 
     #[test]
+    fn a_size_counts_only_for_its_own_file() {
+        let folder = TempDir::new().unwrap();
+        let [file, longer_file] = ["1", "2"].map(|name| folder.path().join(name));
+        fs::write(&file, "half").unwrap();
+        fs::write(&longer_file, "complete").unwrap();
+        let source = source();
+        let mut downloads = Downloads::default();
+        for (file, size) in [(&file, 4), (&longer_file, 8)] {
+            let destination = Destination::Path(FILE.into());
+            downloads.start(source.clone(), file.clone(), destination);
+            downloads.expect_size(file, size);
+        }
+
+        for file in [file, longer_file] {
+            assert_eq!(
+                downloads.end(&source, Some(&file), true),
+                [EndedDownload::Save {
+                    file: file.clone(),
+                    destination: FILE.into(),
+                }]
+            );
+        }
+    }
+
+    #[test]
     fn an_unclear_end_becomes_clear_with_the_other_one() {
         let (mut downloads, source) = start_two();
 
