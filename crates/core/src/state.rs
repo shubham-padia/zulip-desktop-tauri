@@ -385,6 +385,16 @@ impl State {
         self.saved.active_organization_id
     }
 
+    /// Every organization, in the order in which their pages should open. The
+    /// user waits only for the active one.
+    #[must_use]
+    pub fn opening_order(&self) -> Vec<OrganizationId> {
+        let mut organization_ids = self.organizations().ids();
+        organization_ids
+            .sort_by_key(|organization_id| Some(*organization_id) != self.active_organization_id());
+        organization_ids
+    }
+
     #[must_use]
     pub const fn unread_counts(&self) -> &UnreadCounts {
         &self.unread_counts
@@ -1466,6 +1476,15 @@ mod tests {
             Err(StateError::AlreadyAdded(ids[0]))
         );
         assert_eq!(state.organizations().len(), 1);
+    }
+
+    #[test]
+    fn the_active_organization_opens_first() {
+        let mut state = Fixture::new().load();
+        let ids = add(&mut state, &["a.test", "b.test", "c.test"]);
+        state.activate_organization(ids[1]).unwrap();
+
+        assert_eq!(state.opening_order(), [ids[1], ids[0], ids[2]]);
     }
 
     #[test]
