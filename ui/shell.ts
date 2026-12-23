@@ -38,12 +38,15 @@ import {set_draw} from "./redraw.ts";
 import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
 import {settings_state} from "./settings/state.ts";
 
+// Without any organization, the form to add one welcomes the user.
+type ShellView = View | "welcome";
+
 const pane = document.createElement("div");
 pane.className = "pane";
 
 let last_snapshot: Snapshot | undefined;
 let shown_language: string | null | undefined;
-let shown_view: View | "welcome" | undefined;
+let shown_view: ShellView | undefined;
 let countdown: ReturnType<typeof setTimeout> | undefined;
 
 // The page of an organization covers this element.
@@ -116,23 +119,10 @@ function draw(): void {
     clearTimeout(countdown);
     const is_first_start = snapshot.view !== "settings" && snapshot.organizations.length === 0;
     const view = is_first_start ? "welcome" : snapshot.view;
-    if (view === "settings" && view !== shown_view) {
-        settings_state.visit += 1;
-        settings_state.section_visit += 1;
-        // The user can look at the settings in the middle of adding an
-        // organization.
-        settings_state.view_before =
-            shown_view === "add_organization" ? "add_organization" : "organization";
-    }
-    const has_form = view === "add_organization" || view === "welcome";
-    const is_form_new = has_form && view !== shown_view;
-    const are_settings_new = view === "settings" && view !== shown_view;
-    // A look at the settings doesn't end what the user was doing.
-    const has_left_form = view === "organization" && view !== shown_view;
-    shown_view = view;
-    if (has_left_form) {
-        // This also stops an attempt to connect.
-        reset_add_organization_page();
+    const is_view_new = view !== shown_view;
+    if (is_view_new) {
+        prepare_view(view, shown_view);
+        shown_view = view;
     }
     // This also starts and ends the notice about the full screen.
     const shown_notice = notice(snapshot);
@@ -147,9 +137,30 @@ function draw(): void {
         );
     });
     follow_web_area();
-    if (is_form_new) {
+    if (is_view_new) {
+        focus_view(view);
+    }
+}
+
+function prepare_view(view: ShellView, view_before: ShellView | undefined): void {
+    if (view === "settings") {
+        settings_state.visit += 1;
+        settings_state.section_visit += 1;
+        // The user can look at the settings in the middle of adding an
+        // organization.
+        settings_state.view_before =
+            view_before === "add_organization" ? "add_organization" : "organization";
+    } else if (view === "organization") {
+        // A look at the settings doesn't end what the user was doing, but this
+        // does. It also stops an attempt to connect.
+        reset_add_organization_page();
+    }
+}
+
+function focus_view(view: ShellView): void {
+    if (view === "add_organization" || view === "welcome") {
         focus_address();
-    } else if (are_settings_new && document.activeElement === document.body) {
+    } else if (view === "settings" && document.activeElement === document.body) {
         // The user came from the menu.
         pane.querySelector("main")!.focus();
     }
