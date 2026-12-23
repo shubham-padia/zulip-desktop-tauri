@@ -378,6 +378,19 @@ test("the buttons for a page need a page", () => {
     expect(is_turned_off("Go back")).toBe(true);
 });
 
+test.each(["Do not disturb", "Reload", "Go back"])(
+    "only a mouse click on %s gives the keyboard to the page",
+    (label) => {
+        shell.show(example_snapshot({...a, can_go_back: true}));
+        // This is what the space bar does.
+        button(label).dispatchEvent(new MouseEvent("click", {detail: 0}));
+        expect(commands.focus_page).not.toHaveBeenCalled();
+
+        button(label).dispatchEvent(new MouseEvent("click", {detail: 1}));
+        expect(commands.focus_page).toHaveBeenCalledOnce();
+    },
+);
+
 test("the user can't go back while the app shows a problem instead of the page", () => {
     shell.show(
         example_snapshot({
@@ -424,7 +437,6 @@ test("a button switches do not disturb", () => {
     expect(button("Do not disturb").ariaPressed).toBe("false");
     button("Do not disturb").click();
     expect(commands.change_setting).toHaveBeenLastCalledWith("do_not_disturb", true);
-    expect(commands.focus_page).toHaveBeenCalledOnce();
 
     snapshot.settings.settings.do_not_disturb = true;
     shell.show(snapshot);

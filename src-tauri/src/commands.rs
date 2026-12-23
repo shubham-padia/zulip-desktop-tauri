@@ -110,13 +110,11 @@ pub(crate) fn disconnect_organization(app: AppHandle, organization_id: Organizat
 #[tauri::command]
 pub(crate) fn reload_page(app: AppHandle, organization_id: OrganizationId) {
     pages::reload(&app, organization_id);
-    pages::focus(&app);
 }
 
 #[tauri::command]
 pub(crate) fn go_back(app: AppHandle, organization_id: OrganizationId) {
     pages::go_back(&app, organization_id);
-    pages::focus(&app);
 }
 
 /// Asks the server of an organization again now, or without an ID, that of
