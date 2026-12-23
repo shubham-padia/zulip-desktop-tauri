@@ -575,8 +575,7 @@ impl State {
                 .or_else(|| saved.organizations.previous(None));
         }
         self.save_organizations(saved)?;
-        self.unread_counts.remove(organization_id);
-        self.pages.remove(&organization_id);
+        self.forget_page(organization_id);
         self.remember_use();
         Ok(())
     }
@@ -833,8 +832,7 @@ impl State {
             .relocate(organization_id, info.url.clone());
         saved.organizations.refresh(organization_id, info);
         self.keep_organizations(saved);
-        self.unread_counts.remove(organization_id);
-        self.pages.remove(&organization_id);
+        self.forget_page(organization_id);
         self.relocated.insert(organization_id);
         true
     }
@@ -890,10 +888,15 @@ impl State {
                 .map(|existing| existing.organization_id);
         }
         self.keep_organizations(saved);
-        self.unread_counts.remove(organization_id);
-        self.pages.remove(&organization_id);
+        self.forget_page(organization_id);
         self.remember_use();
         true
+    }
+
+    /// Forgets the page of an organization that is gone, or has moved.
+    fn forget_page(&mut self, organization_id: OrganizationId) {
+        self.unread_counts.remove(organization_id);
+        self.pages.remove(&organization_id);
     }
 
     /// Returns whether the count changed.
