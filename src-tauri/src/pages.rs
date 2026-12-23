@@ -32,8 +32,6 @@ use zulip_desktop_core::{
     ServerInfo, ServerUrl, State, StateError,
 };
 
-#[cfg(windows)]
-use crate::crashes;
 #[cfg(target_os = "linux")]
 use crate::memory;
 use crate::{
@@ -47,6 +45,8 @@ use crate::{
     platform, proxy, shell, spelling,
     zoom::{self, ZoomLevels},
 };
+#[cfg(windows)]
+use crate::{crashes, menu};
 
 #[cfg(target_os = "macos")]
 use layout::LONGEST_ANSWER;
@@ -60,18 +60,19 @@ const OPENING_INTERVAL: Duration = Duration::from_mins(1);
 
 /// The address of the page that each web view of an organization has now. When the
 /// app opens another one, WebKitGTK says at once that the web view is there,
-/// although the old page stays until the server answers.
+/// although the old page stays until the server answers. On Windows, `menu::take_key`
+/// needs the address while the web view waits for it.
 #[derive(Default)]
 pub(crate) struct ArrivedPages(Mutex<HashMap<OrganizationId, Url>>);
 
 impl ArrivedPages {
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", windows, test))]
     fn arrived(&self, organization_id: OrganizationId, url: Url) {
         lock(&self.0).insert(organization_id, url);
     }
 
-    /// Whether the page belongs to a server. The other systems don't need this,
-    /// so there is no address there.
+    /// Whether the page belongs to a server. macOS doesn't need this, so
+    /// there is no address there.
     fn is_from(&self, organization_id: OrganizationId, server: &ServerUrl) -> bool {
         lock(&self.0)
             .get(&organization_id)
@@ -582,6 +583,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     )?;
     #[cfg(target_os = "linux")]
     linux::prepare(&webview, organization_id)?;
+    #[cfg(windows)]
+    menu::listen_for_keys(&webview)?;
     zoom::apply(&webview, organization_id)?;
     webview.hide()
 }
@@ -597,6 +600,11 @@ fn follow_load(
         return;
     }
     let app = webview.app_handle();
+    // Both events, in case WebView2 shows a page again that it kept, and sends only
+    // the last one.
+    #[cfg(windows)]
+    app.state::<ArrivedPages>()
+        .arrived(organization_id, payload.url().clone());
     match payload.event() {
         PageLoadEvent::Started => {
             app.state::<Logins>().stop(organization_id);
@@ -747,13 +755,24 @@ fn answer_permission_request(is_at_home: bool, permission: PermissionKind) -> Pe
 /// Whether the web view of an organization is at the organization's address,
 /// and not at that of another site that it logs in through.
 pub(crate) fn is_at_home(app: &AppHandle, organization_id: OrganizationId) -> bool {
-    let home = app.state::<AppState>().read(|state| {
-        let organization = state.organizations().get(organization_id)?;
-        Some(organization.url.clone())
-    });
-    home.is_some_and(|home| {
+    home(app, organization_id).is_some_and(|home| {
         is_at(app, organization_id, &home)
             && app.state::<ArrivedPages>().is_from(organization_id, &home)
+    })
+}
+
+/// Like `is_at_home`, but doesn't ask the web view. So it also works while the web
+/// view waits for the app.
+#[cfg(windows)]
+pub(crate) fn comes_from_home(app: &AppHandle, organization_id: OrganizationId) -> bool {
+    home(app, organization_id)
+        .is_some_and(|home| app.state::<ArrivedPages>().is_from(organization_id, &home))
+}
+
+fn home(app: &AppHandle, organization_id: OrganizationId) -> Option<ServerUrl> {
+    app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(organization_id)?;
+        Some(organization.url.clone())
     })
 }
 

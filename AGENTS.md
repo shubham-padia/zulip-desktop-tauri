@@ -57,6 +57,8 @@ The source of truth is the zulip/zulip repository.
 - `crates/core/`: the app's logic, in Rust that doesn't know about Tauri.
   State, settings, storage, links and networking are here, with most of
   the tests.
+- `crates/webview-keys/`: the only package with `unsafe` code. It tells the app
+  about the keys in a web view on Windows.
 - `src-tauri/`: the app itself. It connects the core to windows, web views
   and the operating system.
 - `ui/`: the app's own page, called the **shell**, in TypeScript.

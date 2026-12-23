@@ -8,7 +8,7 @@ vi.mock("./commands.ts");
 
 const report_page_event = vi.mocked(commands.report_page_event);
 
-listen_for_shortcuts(false);
+listen_for_shortcuts({is_macos: false, is_windows: false});
 
 beforeEach(() => {
     vi.clearAllMocks();

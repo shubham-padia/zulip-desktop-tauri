@@ -44,6 +44,21 @@ menu takes it and presses it again, without end. So the app has items of its own
 that aren't shortcuts, and show the key only in their text. They press it with
 `enigo`, because Windows has only an unsafe function for that.
 
+## Shortcuts on Windows
+
+WebView2 gives a key only to the page that has the keyboard, so the menu never
+sees its own shortcuts. `crates/webview-keys/` asks WebView2 about each key first,
+and `take_key` in `menu.rs` decides whether it belongs to the menu. A shortcut in
+the menu has to be in `command_for_key` too.
+
+This also works on pages of other sites, such as during a login, because no page
+takes part in it. Ctrl+Shift+C is the exception: the web app formats code with it,
+so its page gets the key first. `bridge/shortcuts.ts` gives it back if the page has
+no use for it, and the app accepts that once for each time that the user pressed it.
+
+That package is the only one that may contain `unsafe` code, because nothing safe
+gives this event to an app. Each block says why it is right.
+
 ## Messages
 
 - **The shell** calls the commands in `commands.rs`. `ui/commands.ts` has a

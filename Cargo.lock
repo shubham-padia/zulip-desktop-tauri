@@ -6311,6 +6311,7 @@ dependencies = [
  "zbus",
  "zip",
  "zulip-desktop-core",
+ "zulip-desktop-webview-keys",
 ]
 
 [[package]]
@@ -6338,6 +6339,14 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "zulip-desktop-webview-keys"
+version = "0.1.0"
+dependencies = [
+ "webview2-com",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

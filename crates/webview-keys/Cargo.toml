@@ -1,0 +1,34 @@
+[package]
+name = "zulip-desktop-webview-keys"
+description = "Tells the app about a key before a web view on Windows gets it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39.1"
+windows-core = "0.62.2"
+
+# The same as in the rest of the workspace, which forbids `unsafe_code`. Only
+# this package may use it, because nothing safe gives this event to an app.
+[lints.rust]
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+expect_used = "warn"
+panic = "warn"
+unwrap_used = "warn"
+dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+# Each block says why it is right, and does only one thing.
+multiple_unsafe_ops_per_block = "warn"
+undocumented_unsafe_blocks = "warn"

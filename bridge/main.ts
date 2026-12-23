@@ -17,6 +17,7 @@ import {watch_user} from "./user.ts";
 declare const page_origin: string;
 
 const is_macos = navigator.userAgent.includes("Macintosh");
+const is_windows = navigator.userAgent.includes("Windows");
 const granted = Promise.resolve("granted");
 
 // A site that the user logs in through can do this too.
@@ -49,9 +50,9 @@ if (window.top === window && window.location.origin === page_origin) {
     hide_website_navigation();
     sounds.watch_sounds();
     watch_user();
-    listen_for_shortcuts(is_macos);
+    listen_for_shortcuts({is_macos, is_windows});
     // WebView2 does these by itself.
-    if (!navigator.userAgent.includes("Windows")) {
+    if (!is_windows) {
         replace_print();
         watch_new_window_clicks(is_macos);
     }

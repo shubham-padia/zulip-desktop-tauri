@@ -65,6 +65,7 @@ tokio = { version = "1.55.0", features = ["rt", "signal"] }
 enigo = { version = "0.6.1", default-features = false }
 tauri-winrt-notification = "0.8.1"
 winsafe = { version = "0.0.29", features = ["gui"] }
+zulip-desktop-webview-keys = { path = "../crates/webview-keys" }
 
 [lints]
 workspace = true

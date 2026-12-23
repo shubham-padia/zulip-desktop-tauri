@@ -22,8 +22,6 @@ use tauri::TitleBarStyle;
 #[cfg(windows)]
 use winsafe::HWND;
 
-#[cfg(windows)]
-use crate::badge;
 use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
@@ -33,6 +31,8 @@ use crate::{
     print::PrintLimit,
     proxy, restart, window_place,
 };
+#[cfg(windows)]
+use crate::{badge, menu};
 #[cfg(target_os = "linux")]
 use crate::{input_method, menu, organization_menu::KeyMenu};
 
@@ -106,6 +106,10 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         size,
     )?;
     show_colors(app);
+    #[cfg(windows)]
+    if let Some(shell) = app.get_webview(WEBVIEW_LABEL) {
+        menu::listen_for_keys(&shell)?;
+    }
     #[cfg(target_os = "linux")]
     {
         linux::color_first_frame(app, frame_color)?;

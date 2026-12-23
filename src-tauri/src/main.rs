@@ -84,7 +84,7 @@ use crate::{
     i18n::Language,
     links::RecentLinks,
     login::Logins,
-    menu::AppMenu,
+    menu::{AppMenu, OfferedKey},
     notifications::PageNotifications,
     pages::{ArrivedPages, Opening, PageLayout, WaitingMoves},
     print::PrintLimit,
@@ -305,6 +305,7 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(PageConnections::default());
     app.manage(WaitingReports::default());
     app.manage(LastShortcut::default());
+    app.manage(OfferedKey::default());
     app.manage(AppClipboard::default());
     app.manage(PageLayout::default());
     app.manage(ArrivedPages::default());

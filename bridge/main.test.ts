@@ -85,7 +85,10 @@ test.each([
     expect(watch_picture_drags).toHaveBeenCalledTimes(calls.pastes);
     expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
     expect(replace_print).toHaveBeenCalledTimes(calls.print);
-    expect(listen_for_shortcuts).toHaveBeenCalledExactlyOnceWith(system === "macos");
+    expect(listen_for_shortcuts).toHaveBeenCalledExactlyOnceWith({
+        is_macos: system === "macos",
+        is_windows: system === "windows",
+    });
 });
 
 test("another site only gets the dialogs on macOS", async () => {

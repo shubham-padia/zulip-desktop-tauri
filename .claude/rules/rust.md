@@ -21,7 +21,8 @@ paths:
   states, so that wrong combinations don't compile.
 - Deserialize outside data into precise structs, and test the malformed
   cases.
-- The workspace forbids `unsafe`. Find a safe crate, or ask.
+- The workspace forbids `unsafe`, except in `crates/webview-keys/`. Find a safe
+  crate, or ask.
 - Put platform code behind one interface per feature, not `#[cfg]` in the
   middle of the logic. Prefer `cfg!`, which the compiler checks on every
   platform.

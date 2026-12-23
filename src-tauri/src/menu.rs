@@ -1,8 +1,13 @@
 //! The menu, and the keyboard shortcuts in it.
 
+#[cfg(windows)]
+use std::time::Duration;
 use std::{
     error::Error,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -20,12 +25,18 @@ use tauri::{
         MenuItemBuilder, Submenu, SubmenuBuilder,
     },
 };
+#[cfg(windows)]
+use tokio::{sync::oneshot, time};
+#[cfg(windows)]
+use winsafe::co::VK;
 use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settings, State, View};
+#[cfg(windows)]
+use zulip_desktop_webview_keys::PressedKey;
 
 #[cfg(target_os = "linux")]
 use crate::pasted_picture;
 use crate::{
-    app_state::{self, AppState, Shown},
+    app_state::{self, AppState, Shown, lock},
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{display_name, tr, tr_with},
@@ -39,6 +50,8 @@ const SUPPORT_URL: &str = "https://zulip.com/help/contact-support";
 /// The organizations after these have no shortcut.
 const LAST_DIGIT: usize = 9;
 const SWITCH_PREFIX: &str = "switch-to-";
+#[cfg(windows)]
+const KEY_CHECK_INTERVAL: Duration = Duration::from_millis(10);
 
 #[derive(Default)]
 pub(crate) struct AppMenu {
@@ -221,6 +234,12 @@ impl Command {
                 | Self::ToggleMenuBar
                 | Self::SwitchTo(_)
         )
+    }
+
+    /// Whether this runs again and again while the user holds its keys down.
+    #[cfg(windows)]
+    const fn can_repeat(self) -> bool {
+        matches!(self, Self::ZoomIn | Self::ZoomOut)
     }
 }
 
@@ -754,6 +773,11 @@ pub(crate) fn handle(app: &AppHandle, menu_id: &MenuId) {
     }
 }
 
+/// The organization whose page got the keys of "Copy Zulip URL" from the user, and
+/// can give them back to the menu once. Only Windows needs this.
+#[derive(Default)]
+pub(crate) struct OfferedKey(Mutex<Option<OrganizationId>>);
+
 /// Does what the user asked for in the page of an organization, with a shortcut
 /// that the menu can't have.
 pub(crate) fn follow_shortcut(
@@ -771,6 +795,13 @@ pub(crate) fn follow_shortcut(
     }
     let result = match shortcut {
         PageShortcut::Back => run(app, Command::Back),
+        PageShortcut::CopyAddress => {
+            // Otherwise, a page could replace what the user copied at any time.
+            if lock(&app.state::<OfferedKey>().0).take() != Some(organization_id) {
+                return;
+            }
+            run(app, Command::CopyAddress)
+        }
         PageShortcut::FocusRail => shell::focus_rail(app).map_err(Into::into),
         PageShortcut::Forward => run(app, Command::Forward),
         PageShortcut::Print => print::print(app).map_err(Into::into),
@@ -934,6 +965,145 @@ fn command_for_key(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> O
     } else {
         None
     }
+}
+
+/// Runs the commands of the shortcuts, which a web view on Windows doesn't pass
+/// on to the menu.
+#[cfg(windows)]
+pub(crate) fn listen_for_keys(webview: &Webview) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    let organization_id = pages::organization_id(webview.label());
+    webview.with_webview(move |webview| {
+        let take = move |key| take_key(&app, organization_id, key);
+        if let Err(error) = zulip_desktop_webview_keys::listen(&webview.controller(), take) {
+            log::error!("Could not listen for the shortcuts of the menu: {error}");
+        }
+    })
+}
+
+/// Returns whether the key is a shortcut of the menu. The page doesn't get such
+/// a key, also if its item is grey.
+#[cfg(windows)]
+fn take_key(app: &AppHandle, organization_id: Option<OrganizationId>, key: PressedKey) -> bool {
+    let is_down = |modifier| winsafe::GetKeyState(modifier).0;
+    let (command, is_allowed) = app.state::<AppState>().read(|state| {
+        let command = command_for_key(key.code, is_down, &state.organizations().ids());
+        let is_allowed = command.is_some_and(|command| MenuContent::new(state).allows(command));
+        (command, is_allowed)
+    });
+    let Some(command) = command else {
+        return false;
+    };
+    // While the user writes a message, the web app formats code with this one. If it
+    // has no use for the key, `bridge/shortcuts.ts` gives it back.
+    if command == Command::CopyAddress
+        && let Some(organization_id) = organization_id
+        && pages::comes_from_home(app, organization_id)
+    {
+        *lock(&app.state::<OfferedKey>().0) = Some(organization_id);
+        return false;
+    }
+    if is_allowed && (!key.is_repeat || command.can_repeat()) {
+        let app = app.clone();
+        // The web view waits for the end of this function, and the command can
+        // need the web view.
+        tauri::async_runtime::spawn(async move {
+            if u32::from(VK::TAB.raw()) == key.code && !is_released(&app, VK::TAB).await {
+                return;
+            }
+            let result = app.clone().run_on_main_thread(move || {
+                if let Err(error) = run(&app, command) {
+                    log::error!("The shortcut for {command:?} failed: {error}");
+                }
+            });
+            if let Err(error) = result {
+                log::error!("Could not run {command:?}: {error}");
+            }
+        });
+    }
+    true
+}
+
+/// Waits until the user releases a key. Returns `false` if the user goes to
+/// another app before that.
+///
+/// A web view that gets the focus while Tab is down moves to its first field.
+/// This also happens to the page that the user leaves.
+#[cfg(windows)]
+async fn is_released(app: &AppHandle, key: VK) -> bool {
+    while shell::has_focus(app) {
+        let (sender, is_down) = oneshot::channel();
+        // `GetAsyncKeyState` already changes before the web view gets the key. This
+        // changes with it, but only on the main thread.
+        let result = app.run_on_main_thread(move || {
+            // Nothing waits anymore if the app ends.
+            let _ = sender.send(winsafe::GetKeyState(key).0);
+        });
+        if result.is_err() {
+            return false;
+        }
+        match is_down.await {
+            Ok(true) => time::sleep(KEY_CHECK_INTERVAL).await,
+            Ok(false) => return true,
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Returns the command of a key and exactly these modifiers. `AltGr` is Control
+/// and Alt together, and writes a character.
+///
+/// The web view has the shortcuts of the Edit and History menus itself. Without
+/// the arrow, the page would think that the user pressed only Alt, which shows a
+/// hidden menu bar.
+#[cfg(windows)]
+fn command_for_key(
+    code: u32,
+    is_down: impl Fn(VK) -> bool,
+    organization_ids: &[OrganizationId],
+) -> Option<Command> {
+    if is_down(VK::LWIN) || is_down(VK::RWIN) {
+        return None;
+    }
+    let commands: &[(VK, Command)] = match [VK::CONTROL, VK::SHIFT, VK::MENU].map(is_down) {
+        [false, false, false] => &[(VK::F11, Command::ToggleFullScreen)],
+        [true, false, false] => {
+            let digits = (u32::from(VK::CHAR_1.raw())..).take(LAST_DIGIT);
+            for (digit, organization_id) in digits.zip(organization_ids) {
+                if code == digit {
+                    return Some(Command::SwitchTo(*organization_id));
+                }
+            }
+            &[
+                (VK::OEM_COMMA, Command::ShowSettings),
+                (VK::CHAR_M, Command::Minimize),
+                (VK::CHAR_W, Command::Close),
+                (VK::CHAR_Q, Command::Quit),
+                (VK::CHAR_R, Command::Reload),
+                (VK::OEM_PLUS, Command::ZoomIn),
+                (VK::OEM_MINUS, Command::ZoomOut),
+                (VK::CHAR_0, Command::ResetZoom),
+                (VK::TAB, Command::SwitchToNext),
+            ]
+        }
+        [true, true, false] => &[
+            (VK::CHAR_N, Command::AddOrganization),
+            (VK::CHAR_M, Command::ToggleDoNotDisturb),
+            (VK::CHAR_K, Command::ShowKeyboardShortcuts),
+            (VK::CHAR_C, Command::CopyAddress),
+            (VK::CHAR_R, Command::ReloadAll),
+            (VK::CHAR_S, Command::ToggleSidebar),
+            (VK::CHAR_I, Command::ToggleAppDeveloperTools),
+            (VK::CHAR_U, Command::TogglePageDeveloperTools),
+            (VK::TAB, Command::SwitchToPrevious),
+        ],
+        _ => &[],
+    };
+    commands
+        .iter()
+        .find(|(key, _)| u32::from(key.raw()) == code)
+        .map(|(_, command)| *command)
 }
 
 /// Shows a menu bar that the user has hidden, until the next time.
@@ -1222,6 +1392,50 @@ mod tests {
     fn the_items_of_other_menus_are_ignored() {
         for id in ["tray-quit", "switch-to-nothing", ""] {
             assert_eq!(Command::from_id(&MenuId::new(id)), None, "{id}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_shortcut_needs_exactly_its_keys() {
+        let organization_ids = [OrganizationId::generate(), OrganizationId::generate()];
+        let command = |modifiers: &[VK], key: VK| {
+            let is_down = |modifier| modifiers.contains(&modifier);
+            command_for_key(key.raw().into(), is_down, &organization_ids)
+        };
+
+        for (modifiers, key, expected) in [
+            (&[][..], VK::F11, Command::ToggleFullScreen),
+            (&[VK::CONTROL], VK::CHAR_Q, Command::Quit),
+            (&[VK::CONTROL], VK::TAB, Command::SwitchToNext),
+            (
+                &[VK::CONTROL],
+                VK::CHAR_2,
+                Command::SwitchTo(organization_ids[1]),
+            ),
+            (
+                &[VK::CONTROL, VK::SHIFT],
+                VK::CHAR_M,
+                Command::ToggleDoNotDisturb,
+            ),
+        ] {
+            assert_eq!(command(modifiers, key), Some(expected));
+        }
+        for (modifiers, key) in [
+            (&[][..], VK::CHAR_Q),
+            (&[], VK::LEFT),
+            (&[VK::SHIFT], VK::CHAR_2),
+            (&[VK::CONTROL], VK::F11),
+            // There are only two organizations.
+            (&[VK::CONTROL], VK::CHAR_3),
+            // The web view has these.
+            (&[VK::CONTROL], VK::CHAR_C),
+            (&[VK::MENU], VK::LEFT),
+            // AltGr writes "@" with this key on a German keyboard.
+            (&[VK::CONTROL, VK::MENU], VK::CHAR_Q),
+            (&[VK::LWIN, VK::CONTROL], VK::CHAR_2),
+        ] {
+            assert_eq!(command(modifiers, key), None, "{modifiers:?} {key:?}");
         }
     }
 
