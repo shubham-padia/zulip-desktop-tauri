@@ -42,16 +42,47 @@ export function set_translation({locale, messages}: Translation): void {
 
 // People look for the name of a language in that language.
 export function name_of_language(locale: string): string {
+    switch (locale) {
+        // Chromium only has English names for these, as in WebView2.
+        case "be":
+            return "Беларуская";
+        case "bqi":
+            return "Bakhtiari";
+        case "cy":
+            return "Cymraeg";
+        case "eu":
+            return "Euskara";
+        case "gl":
+            return "Galego";
+        case "mn":
+            return "Монгол";
+        case "nn":
+            return "Norsk nynorsk";
+        case "si":
+            return "සිංහල";
+
+        // Each of these also has a translation for another country.
+        case "en":
+            locale = "en-US";
+            break;
+        case "pt":
+            locale = "pt-BR";
+            break;
+    }
+
     let name: string | undefined;
     try {
-        name = new Intl.DisplayNames([locale], {type: "language"}).of(locale);
+        name = new Intl.DisplayNames([locale], {
+            type: "language",
+            languageDisplay: "standard",
+        }).of(locale);
     } catch {
         // A code from the system or a file can be anything.
+        return locale;
     }
-    name ??= locale;
     // Many languages write their name in lowercase in a sentence, but this goes
     // into a list.
-    return name.charAt(0).toUpperCase() + name.slice(1);
+    return (name ?? locale).replace(/^./u, (letter) => letter.toLocaleUpperCase(locale));
 }
 
 // Tag every string that a user can see with this. A tool collects the tagged
