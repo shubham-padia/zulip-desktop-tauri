@@ -134,14 +134,24 @@ pub(crate) fn local_paths(addresses: &[impl AsRef<str>]) -> Vec<PathBuf> {
 }
 
 /// Leaves out folders, and what only looks like a file.
-///
+pub(crate) async fn existing_files(paths: Vec<PathBuf>) -> Vec<String> {
+    find_files(paths, Some).await
+}
+
+/// Like `existing_files`, but follows links. So the user can read which files
+/// these really are.
+pub(crate) async fn real_files(paths: Vec<PathBuf>) -> Vec<String> {
+    find_files(paths, |path| path.canonicalize().ok()).await
+}
+
 /// A folder on the network can answer late or never, so another thread looks at
 /// the paths.
-pub(crate) async fn existing_files(paths: Vec<PathBuf>) -> Vec<String> {
-    let files = async_runtime::spawn_blocking(|| {
+async fn find_files(paths: Vec<PathBuf>, follow: fn(PathBuf) -> Option<PathBuf>) -> Vec<String> {
+    let files = async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
             .filter(|path| path.is_file() && !is_in_system_folder(path))
+            .filter_map(follow)
             .filter_map(|path| path.into_os_string().into_string().ok())
             .collect()
     });
@@ -226,6 +236,21 @@ mod tests {
         let files = async_runtime::block_on(existing_files(paths));
 
         assert_eq!(files, [file.path().to_str().unwrap()]);
+    }
+
+    #[test]
+    fn a_link_to_a_file_can_be_followed() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        let [file, link] = ["file", "link"].map(|name| folder.join(name));
+        std::fs::write(&file, "").unwrap();
+        symlink(&file, &link).unwrap();
+        let detour = format!("{}{}./file", folder.display(), "/".repeat(1000));
+
+        let files = async_runtime::block_on(real_files(vec![link.clone(), detour.into()]));
+        assert_eq!(files, [file.to_str().unwrap(); 2]);
+        let files = async_runtime::block_on(existing_files(vec![link.clone()]));
+        assert_eq!(files, [link.to_str().unwrap()]);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-offer-pasted-files"
+description = "Enables the offer_pasted_files command without any pre-configured scope."
+commands.allow = ["offer_pasted_files"]
+
+[[permission]]
+identifier = "deny-offer-pasted-files"
+description = "Denies the offer_pasted_files command without any pre-configured scope."
+commands.deny = ["offer_pasted_files"]

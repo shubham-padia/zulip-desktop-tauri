@@ -2,10 +2,13 @@
 import {beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
-import {watch_pastes} from "./pasted_picture.ts";
+import {get_offered_files} from "./offered_files.ts";
+import {receive_pasted_files, watch_pastes} from "./pasted_picture.ts";
 
 vi.mock("./commands.ts");
+vi.mock("./offered_files.ts");
 
+const offer_pasted_files = vi.mocked(commands.offer_pasted_files);
 const read_pasted_picture = vi.mocked(commands.read_pasted_picture);
 
 // jsdom has neither of these.
@@ -22,6 +25,7 @@ class FakeDataTransfer {
     get types(): string[] {
         return [
             ...(this.html === "" ? [] : ["text/html"]),
+            ...(this.address === "" ? [] : ["text/uri-list"]),
             ...(this.files.length === 0 ? [] : ["Files"]),
         ];
     }
@@ -144,6 +148,58 @@ test("the page gets the name of a custom emoji, which has no picture", async () 
     await vi.waitFor(() => {
         expect(exec_command).toHaveBeenCalledExactlyOnceWith("insertText", false, ":zulip:");
     });
+});
+
+test("the page gets the files that the user copied in a file manager", async () => {
+    offer_pasted_files.mockResolvedValue(true);
+    const file = new File(["content"], "file.txt");
+    vi.mocked(get_offered_files).mockImplementation((_key, on_files) => {
+        const files = new DataTransfer();
+        files.items.add(file);
+        on_files(files);
+    });
+
+    const pastes_path = paste({address: "file:///file.txt"});
+
+    receive_pasted_files("some-key");
+
+    await offer_pasted_files.mock.results[0]!.value;
+    await Promise.resolve();
+    expect(on_paste).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(get_offered_files).mock.lastCall![0]).toBe("some-key");
+    const [files, event] = on_paste.mock.lastCall!;
+    expect(files).toEqual([file]);
+    expect(event).toMatchObject({target: document.body, bubbles: true, cancelable: true});
+    expect(offer_pasted_files).toHaveBeenCalledTimes(1);
+    expect(exec_command).not.toHaveBeenCalled();
+    expect(pastes_path).toBe(false);
+});
+
+test("nothing is pasted if the user doesn't want to upload the files", async () => {
+    // The app then sends no message.
+    offer_pasted_files.mockResolvedValue(true);
+
+    expect(paste({address: "file:///file.txt"})).toBe(false);
+    await offer_pasted_files.mock.results[0]!.value;
+    await Promise.resolve();
+
+    expect(on_paste).toHaveBeenCalledOnce();
+    expect(exec_command).not.toHaveBeenCalled();
+});
+
+test("the page gets an address that isn't of a file", async () => {
+    offer_pasted_files.mockResolvedValue(false);
+
+    paste({address: "https://example.com/\r\n"});
+
+    await vi.waitFor(() => {
+        expect(exec_command).toHaveBeenCalledExactlyOnceWith(
+            "insertText",
+            false,
+            "https://example.com/",
+        );
+    });
+    expect(get_offered_files).not.toHaveBeenCalled();
 });
 
 test.each(["<b>Hello</b>", '<img src="a.png"> and text', '<img src="a.png"><img src="b.png">'])(

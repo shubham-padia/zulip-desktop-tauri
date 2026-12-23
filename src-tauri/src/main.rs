@@ -129,6 +129,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             bridge::close_notification,
             bridge::connect_page,
             #[cfg(target_os = "linux")]
+            bridge::offer_pasted_files,
+            #[cfg(target_os = "linux")]
             bridge::read_pasted_picture,
             bridge::report_page_event,
             bridge::show_notification,

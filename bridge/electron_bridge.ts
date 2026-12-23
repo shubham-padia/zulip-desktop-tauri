@@ -6,6 +6,7 @@ import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
 import {receive_drop} from "./drops.ts";
 import {type NotificationData, PageNotifications} from "./notifications.ts";
+import {receive_pasted_files} from "./pasted_picture.ts";
 import {mute_notification_sounds} from "./sounds.ts";
 
 type Listener = () => void;
@@ -49,6 +50,9 @@ export function create_electron_bridge(): ElectronBridge {
                 break;
             case "files_dropped":
                 receive_drop(message.key, message);
+                break;
+            case "files_pasted":
+                receive_pasted_files(message.key);
                 break;
             case "notification_clicked":
                 notifications.clicked(message.number);

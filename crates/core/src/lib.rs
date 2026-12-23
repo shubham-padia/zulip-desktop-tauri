@@ -20,6 +20,7 @@ mod organization;
 mod organization_icons;
 mod page_reports;
 mod page_state;
+mod pasted_files;
 mod private_folder;
 mod proxy;
 mod proxy_bypass;
@@ -64,6 +65,7 @@ pub use page_state::{
     CertificateProblem, Connection, ConnectionProblem, LoginSiteFailure, LoginSiteProblem,
     PageContent, PageState,
 };
+pub use pasted_files::list_files;
 pub use private_folder::make_private_folder;
 pub use proxy::{PacUrl, Proxy, ProxyMode, ProxyProblem};
 pub use proxy_bypass::ProxyBypass;

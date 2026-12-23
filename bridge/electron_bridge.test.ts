@@ -3,10 +3,12 @@ import {beforeEach, expect, test, vi} from "vitest";
 import * as commands from "./commands.ts";
 import {receive_drop} from "./drops.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
+import {receive_pasted_files} from "./pasted_picture.ts";
 import {mute_notification_sounds} from "./sounds.ts";
 
 vi.mock("./commands.ts");
 vi.mock("./drops.ts");
+vi.mock("./pasted_picture.ts");
 vi.mock("./sounds.ts");
 
 const connect_page = vi.mocked(commands.connect_page);
@@ -103,6 +105,15 @@ test("the page gets the files that the user drops on it", () => {
     on_message(message);
 
     expect(receive_drop).toHaveBeenCalledExactlyOnceWith("a-key", message);
+});
+
+test("the page gets the files that the user pastes", () => {
+    create_electron_bridge();
+    const [on_message] = connect_page.mock.lastCall!;
+
+    on_message({type: "files_pasted", key: "a-key"});
+
+    expect(receive_pasted_files).toHaveBeenCalledExactlyOnceWith("a-key");
 });
 
 test("a login token comes from the clipboard", async () => {
