@@ -174,7 +174,7 @@ async fn watch_load(app: &AppHandle, organization_id: OrganizationId) {
         // A large page can take longer on a slow network.
         let progress = pages::load_progress(app, organization_id).await;
         if !page.has_started() || progress.is_some() && progress == last_progress {
-            crashes::recover_load(app, organization_id);
+            crashes::recover_load(app, organization_id, None);
             return;
         }
         last_progress = progress;

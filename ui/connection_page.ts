@@ -153,11 +153,11 @@ export function connection_problem_page(
         problem,
         settings.proxy_mode,
     );
-    // The app never gives up such a page by itself, because the user could lose
-    // what they were writing.
-    const is_unresponsive = problem === "unresponsive";
+    // The app never gives up a page that doesn't respond by itself, because the
+    // user could lose what they were writing.
+    const only_user_retries = problem === "unresponsive" || problem === "login_site_unreachable";
     // The button keeps the focus while it is turned off.
-    const is_trying = next_attempt === null && !is_unresponsive;
+    const is_trying = next_attempt === null && !only_user_retries;
     return html`<main tabindex="-1" class="page">
         ${page_header(organization)}
         <div class="card">
@@ -165,7 +165,7 @@ export function connection_problem_page(
             <p>${text}</p>
             ${reason ? html`<p class="soft links">${reason}</p>` : nothing}
             <p class="retry soft">
-                ${is_unresponsive ? nothing : next_attempt_text(organization.organization_id)}
+                ${only_user_retries ? nothing : next_attempt_text(organization.organization_id)}
             </p>
             <div class="buttons">
                 <button
@@ -178,7 +178,7 @@ export function connection_problem_page(
                         }
                     }}
                 >
-                    ${is_unresponsive ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
+                    ${only_user_retries ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
                 >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
             </div>
         </div>
@@ -356,6 +356,18 @@ function explain(
                               defaultMessage:
                                   "The server may be down for a short time, it may have moved, or your network may need a proxy.",
                           }),
+                offers_network_settings: true,
+            };
+        case "login_site_unreachable":
+            return {
+                title: $t({defaultMessage: "Can't open the login page"}),
+                text: $t(
+                    {
+                        defaultMessage:
+                            "{name} uses another website to log in, and that website doesn't answer. It may be down for a short time, or it may only work in your organization's network.",
+                    },
+                    {name},
+                ),
                 offers_network_settings: true,
             };
         case "server_error":

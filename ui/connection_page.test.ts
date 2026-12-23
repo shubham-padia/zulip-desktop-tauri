@@ -83,6 +83,7 @@ test("the page to log in is the organization's own", () => {
 
 test.each<[ConnectionProblem, string]>([
     ["unreachable", "Can't connect"],
+    ["login_site_unreachable", "Can't open the login page"],
     ["server_error", "Server error"],
     [{invalid_certificate: "expired"}, "Can't connect securely"],
     ["crashed", "Stopped working"],
@@ -159,17 +160,20 @@ test("a page that crashed doesn't need a network to explain that", () => {
     expect(text("h1")).toBe("Stopped working");
 });
 
-test("the user decides whether to reload a page that doesn't respond", () => {
-    show_problem("unresponsive", null);
-    expect(text(".retry")).toBe("");
+test.each<ConnectionProblem>(["unresponsive", "login_site_unreachable"])(
+    "the user decides when to reload a page that is %j",
+    (problem) => {
+        show_problem(problem, null);
+        expect(text(".retry")).toBe("");
 
-    const reload = document.querySelector<HTMLButtonElement>("main button")!;
-    expect(reload.textContent.trim()).toBe("Reload");
-    expect(reload.ariaDisabled).toBeNull();
-    reload.click();
+        const reload = document.querySelector<HTMLButtonElement>("main button")!;
+        expect(reload.textContent.trim()).toBe("Reload");
+        expect(reload.ariaDisabled).toBeNull();
+        reload.click();
 
-    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
-});
+        expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    },
+);
 
 test("a screen reader says that the page has a problem", () => {
     shell.show(example_snapshot(a));

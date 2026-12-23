@@ -75,15 +75,17 @@ fn watch_for_hang(webview: &Webview, organization_id: OrganizationId) -> tauri::
 fn watch_for_failed_load(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let app = webview.app_handle().clone();
     webview.with_webview(move |webview| {
-        webview.inner().connect_load_failed(move |_, _, _, error| {
-            // Another page loads instead, or the link was a download.
-            if error.matches(NetworkError::Cancelled) || error.kind::<PolicyError>().is_some() {
-                return false;
-            }
-            log::warn!("The page of {organization_id} could not load: {error}");
-            crashes::recover_load(&app, organization_id);
-            true
-        });
+        webview
+            .inner()
+            .connect_load_failed(move |_, _, url, error| {
+                // Another page loads instead, or the link was a download.
+                if error.matches(NetworkError::Cancelled) || error.kind::<PolicyError>().is_some() {
+                    return false;
+                }
+                log::warn!("The page of {organization_id} could not load: {error}");
+                crashes::recover_load(&app, organization_id, Url::parse(url).ok().as_ref());
+                true
+            });
     })
 }
 

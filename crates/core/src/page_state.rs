@@ -38,6 +38,9 @@ pub enum ConnectionProblem {
     Unreachable,
     /// The server answers that it has a problem.
     ServerError,
+    /// The site that the organization logs in through doesn't answer. The server
+    /// knows nothing of that, so only the user decides when to try again.
+    LoginSiteUnreachable,
     InvalidCertificate(CertificateProblem),
     /// This computer has no certificates to check any server with. The app looks
     /// for them only when it starts.
@@ -266,6 +269,19 @@ impl PageState {
         self.failure.is_none()
     }
 
+    /// The web view could not load the page of another site to log in. Returns
+    /// whether this is the first problem.
+    pub const fn login_site_failed(&mut self) -> bool {
+        let is_first = self.load_failed();
+        if is_first {
+            self.failure = Some(Failure {
+                problem: ConnectionProblem::LoginSiteUnreachable,
+                next_attempt: None,
+            });
+        }
+        is_first
+    }
+
     /// Keeps a link that a login asked for while the user wasn't there.
     pub fn keep_login_link(&mut self, url: Url, now: SystemTime) {
         if matches!(url.scheme(), "http" | "https") {
@@ -425,6 +441,31 @@ mod tests {
         page.page_loaded(PageContent::WebApp);
         page.attempt_failed(DOWN, 5);
         assert!(!page.is_usable());
+    }
+
+    #[test]
+    fn a_login_site_that_does_not_answer_is_not_the_problem_of_the_server() {
+        let mut page = PageState::default();
+        page.server_answered();
+        page.page_loaded(PageContent::Login);
+        page.loading_started();
+
+        assert!(page.login_site_failed());
+        let failed = Connection::Failed {
+            problem: ConnectionProblem::LoginSiteUnreachable,
+            next_attempt: None,
+        };
+        assert_eq!(page.connection(), failed);
+        // WebKitGTK also says this after a failure.
+        page.page_loaded(PageContent::LoginElsewhere);
+        assert_eq!(page.connection(), failed);
+
+        // The user tries again.
+        page.attempt_started();
+        assert!(page.server_answered());
+        page.loading_started();
+        page.page_loaded(PageContent::Login);
+        assert_eq!(page.connection(), Connection::LoggedOut);
     }
 
     #[test]

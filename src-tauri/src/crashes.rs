@@ -6,14 +6,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Manager};
-use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageState};
+use tauri::{AppHandle, Manager, Url};
+use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageContent, PageState};
 
-#[cfg(not(windows))]
-use crate::pages;
 use crate::{
     app_state::{self, lock},
-    connections,
+    connections::{self, Connections},
+    pages,
 };
 
 /// A page that fails later than this worked, so the next failure is a new
@@ -75,9 +74,22 @@ pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
     }
 }
 
-/// Asks the server what is wrong, and loads the page again once it answers. If
-/// only the page fails, this waits longer each time.
-pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId) {
+/// Says that another site doesn't answer, if the page is there to log in. Its URL
+/// is known unless the page is the organization's own.
+///
+/// Otherwise, this asks the server what is wrong, and loads the page again once it
+/// answers. If only the page fails, this waits longer each time.
+pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId, url: Option<&Url>) {
+    if let Some(url) = url
+        && pages::content_at(app, organization_id, url) == Some(PageContent::LoginElsewhere)
+    {
+        if app_state::update_page(app, organization_id, PageState::login_site_failed) == Some(true)
+        {
+            // An answer of the server would replace the page that explains this.
+            app.state::<Connections>().forget(organization_id);
+        }
+        return;
+    }
     log::warn!("The page of organization {organization_id} could not load");
     // Otherwise the app already asks the server until it answers.
     if app_state::update_page(app, organization_id, PageState::load_failed) != Some(true) {

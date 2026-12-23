@@ -305,9 +305,17 @@ pub(crate) fn opening_failed(
 /// do something, before `PageState` knows this.
 pub(crate) fn content(app: &AppHandle, organization_id: OrganizationId) -> Option<PageContent> {
     let url = app.get_webview(&label(organization_id))?.url().ok()?;
+    content_at(app, organization_id, &url)
+}
+
+pub(crate) fn content_at(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    url: &Url,
+) -> Option<PageContent> {
     app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
-        Some(PageContent::at(&organization.url, &url))
+        Some(PageContent::at(&organization.url, url))
     })
 }
 
@@ -782,7 +790,7 @@ fn follow_load(
             let content = PageContent::at(organization_url, payload.url());
             app_state::update_page(app, organization_id, |page| page.page_loaded(content));
             #[cfg(windows)]
-            find_failed_load(webview, organization_id);
+            find_failed_load(webview, organization_id, payload.url());
             custom_css::apply(webview);
             if let Err(error) = spelling::apply(webview) {
                 log::error!("Could not turn spelling on or off: {error}");
@@ -794,11 +802,12 @@ fn follow_load(
 /// WebView2 says of its own page for an error that it has loaded, and gives it the
 /// address of the page that is missing. Only a script in it can tell.
 #[cfg(windows)]
-fn find_failed_load(webview: &Webview, organization_id: OrganizationId) {
+fn find_failed_load(webview: &Webview, organization_id: OrganizationId, url: &Url) {
     let app = webview.app_handle().clone();
+    let url = url.clone();
     let result = webview.eval_with_callback("location.protocol", move |protocol| {
         if protocol == r#""chrome-error:""# {
-            crashes::recover_load(&app, organization_id);
+            crashes::recover_load(&app, organization_id, Some(&url));
         }
     });
     if let Err(error) = result {

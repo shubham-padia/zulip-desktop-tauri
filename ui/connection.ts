@@ -26,6 +26,7 @@ export function connection_mark(connection: Connection): ConnectionMark | null {
 function problem_mark(problem: ConnectionProblem): ConnectionMark {
     switch (problem) {
         case "unreachable":
+        case "login_site_unreachable":
             return {
                 description: $t({defaultMessage: "can't connect"}),
                 title: $t({defaultMessage: "Can't connect"}),
