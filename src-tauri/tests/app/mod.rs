@@ -1,5 +1,4 @@
-//! The real app, with data of its own and a server that a test controls. Only
-//! the test that types needs a window.
+//! The real app, with data of its own and a server that a test controls.
 
 use std::{
     env, fs,

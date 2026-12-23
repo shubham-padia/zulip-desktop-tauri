@@ -3,12 +3,12 @@
 #![cfg(windows)]
 
 mod app;
+mod empty_pages;
 mod window;
 
-use std::{sync::mpsc, time::Duration};
+use std::time::Duration;
 
 use winsafe::{RECT, co};
-use zulip_desktop_core::ServerUrl;
 
 use crate::app::{App, Data};
 
@@ -19,16 +19,10 @@ const SHADOW: i32 = 8;
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn the_first_window_is_not_behind_the_taskbar() {
-    let (sender, requests) = mpsc::channel();
-    let (listener, address) = app::listen().unwrap();
-    app::serve(listener, move |path| {
-        // The test stops listening when it has its result.
-        let _ = sender.send(path.to_owned());
-        (path == "/").then(String::new)
-    });
-    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let (url, pages) = empty_pages::serve().unwrap();
+    let data = Data::new(&url).unwrap();
     let app = App::start(data.command(&["--unfocused"])).unwrap();
-    while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
+    pages.recv_timeout(TIMEOUT).unwrap();
 
     let window = window::find(&app).unwrap().unwrap();
     let place = window.GetWindowRect().unwrap();
