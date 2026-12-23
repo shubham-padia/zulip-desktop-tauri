@@ -259,7 +259,10 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
         log::error!("Could not check whether the app starts at login: {error}");
     }
     #[cfg(target_os = "macos")]
-    spelling::turn_on_in_system();
+    {
+        spelling::turn_on_in_system();
+        spelling::keep_typed_text();
+    }
     shell::open(app.handle(), arguments)?;
     if let Err(error) = reset_result {
         reset::explain_failure(app.handle(), error.as_ref());
