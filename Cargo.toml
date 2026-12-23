@@ -10,7 +10,8 @@ publish = false
 rust-version = "1.100"
 
 # A smaller app. Don't add `panic = "abort"`: an error in one part of the app
-# would then end all of it.
+# would then end all of it, also one that `log_file.rs` catches on a full disk. The
+# tests don't use this profile, so they wouldn't notice.
 [profile.release]
 codegen-units = 1
 lto = "fat"
