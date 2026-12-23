@@ -104,6 +104,9 @@ The user can also turn it off, with
 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`. The log always says when the
 pages are not isolated.
 
+Pages can still use the fonts in the user's font folders. But a font there that
+is a link to another folder in the home folder is missing.
+
 ## Tests
 
 - `cargo test -p zulip-desktop-core` has most tests. They need no window, so keep

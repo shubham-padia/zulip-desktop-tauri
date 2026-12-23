@@ -1,0 +1,75 @@
+name: Linux packages
+
+# This builds the whole app once more, so it only runs when a package can change.
+on:
+  push:
+    branches: [main, work/**]
+    paths:
+      - .github/workflows/linux-packages.yml
+      - Cargo.lock
+      - src-tauri/Cargo.toml
+      - src-tauri/src/main.rs
+      - src-tauri/src/sandbox.rs
+      - src-tauri/tauri.conf.json
+      - tools/check-linux-package
+  pull_request:
+    paths:
+      - .github/workflows/linux-packages.yml
+      - Cargo.lock
+      - src-tauri/Cargo.toml
+      - src-tauri/src/main.rs
+      - src-tauri/src/sandbox.rs
+      - src-tauri/tauri.conf.json
+      - tools/check-linux-package
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the libraries that Tauri needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Other branches read this cache. GitHub has little space for more.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Every package contains this file.
+      - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
+      - run: pnpm tauri build --ci -- --locked
+      - name: Install and start the app from each package
+        run: |
+          tools/check-linux-package target/release/bundle/deb/*.deb \
+            ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+          # Fedora supports two versions. Replace the older one every half a year.
+          tools/check-linux-package target/release/bundle/rpm/*.rpm \
+            registry.fedoraproject.org/fedora:44@sha256:b8670ec4ae7a81d1494fc7e40e1aa8a4fc6b26646441ec48a162857456b90d86
+          tools/check-linux-package target/release/bundle/rpm/*.rpm \
+            registry.fedoraproject.org/fedora:45@sha256:278bbb8021a5529d295f10999b12253c788bd9c51552637ce1e66386a9669ca0
