@@ -117,6 +117,8 @@ pub(crate) fn build(
     let Some(place) = *lock(&app.state::<SavedPlace>().place) else {
         return builder
             .inner_size(DEFAULT_SIZE.0.into(), DEFAULT_SIZE.1.into())
+            .prevent_overflow()
+            .center()
             .build();
     };
     let (position, (width, height)) = place.on_screens(&screens(app)?);
