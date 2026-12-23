@@ -107,7 +107,7 @@ jobs:
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session sh -c '
             openbox &
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test hidden_print --test links --test video_place -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test hidden_print --test links --test login --test video_place -- --ignored
           '
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'
