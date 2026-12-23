@@ -23,6 +23,7 @@ pub(crate) fn explain(app: &AppHandle) {
     explain_incomplete_import(app);
     explain_missing_organizations(app);
     explain_damaged_settings(app);
+    explain_restored_settings(app);
 }
 
 /// Only an administrator can repair the file, so the user has to ask for that.
@@ -72,6 +73,19 @@ fn explain_damaged_settings(app: &AppHandle) {
     let text = tr_with(
         "Your settings are damaged, so Zulip uses the default for those that it can't read. \
          Check them, above all the proxy. The damaged settings are still in {directory}.",
+        &[("directory", &folder)],
+    );
+    dialogs::report(app, title, text);
+}
+
+fn explain_restored_settings(app: &AppHandle) {
+    let Some(folder) = shown_folder(app, State::restored_settings_folder) else {
+        return;
+    };
+    let title = tr("Check your settings");
+    let text = tr_with(
+        "Your settings are damaged, so Zulip uses the last ones that it saved. Check them, above \
+         all the proxy. The damaged settings are still in {directory}.",
         &[("directory", &folder)],
     );
     dialogs::report(app, title, text);

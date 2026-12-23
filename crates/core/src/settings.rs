@@ -197,6 +197,10 @@ pub struct SavedSettings {
 }
 
 impl SavedSettings {
+    pub(crate) const FILE_NAME: &str = "settings.json";
+    /// The last settings that the app saved, in case the file is damaged.
+    pub(crate) const COPY_NAME: &str = "settings.copy.json";
+
     /// Reads saved settings. Also returns a description of each part that was
     /// not valid.
     #[must_use]

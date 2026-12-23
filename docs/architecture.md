@@ -78,6 +78,8 @@ The app's folder in the system's folder for settings has:
   file in one step, and keeps a copy of one that is damaged.
 - `organizations.copy.json`: the same list again. If the first file is damaged,
   the app takes from here what it can't read there.
+- `settings.copy.json`: the last settings that the app saved. If the first file is
+  damaged, the app uses all of these.
 - `organization-icons/`: copies of the organizations' icons, for when a server is
   down.
 - `updates.json`: what happened to the last update.
