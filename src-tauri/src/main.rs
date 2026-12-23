@@ -206,6 +206,8 @@ fn handle_event(app: &AppHandle, event: &RunEvent) {
         // The user clicked the icon in the Dock.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => restart::reopen(app),
+        #[cfg(target_os = "macos")]
+        RunEvent::MainEventsCleared => pages::macos::take_keyboard_from_hidden_page(app),
         _ => {}
     }
 }

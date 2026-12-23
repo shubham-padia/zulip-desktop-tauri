@@ -13,7 +13,10 @@ mod web_app;
 use std::{
     error::Error,
     num::TryFromIntError,
-    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -38,6 +41,34 @@ const PAGE: &str = r#"<!DOCTYPE html>
     document.addEventListener("visibilitychange", () => fetch(`/${document.visibilityState}`));
 </script>
 "#;
+
+/// The second page puts the cursor in its field again and again.
+const FIELD_PAGE: &str = r#"<!DOCTYPE html>
+<title>Zulip</title>
+<input>
+<script>
+    addEventListener("keydown", ({key}) => fetch(`/key/${key}/NUMBER`));
+    let times = 0;
+    if (NUMBER === 1) {
+        setInterval(() => {
+            document.querySelector("input").blur();
+            document.querySelector("input").focus();
+            times += 1;
+            if (times === 10) fetch("/field_used");
+        }, 100);
+    }
+</script>
+"#;
+
+#[test]
+#[ignore = "it opens the app, and takes the focus"]
+fn a_hidden_page_does_not_take_the_keyboard() {
+    let (_data, _app, events) = start(numbered(FIELD_PAGE)).unwrap();
+    let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
+
+    while events.recv_timeout(TIMEOUT).unwrap() != "/field_used" {}
+    type_until(&mut user, &events, "/key/q/0");
+}
 
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
@@ -67,6 +98,15 @@ fn typing_and_closing_work_after_the_full_screen() {
     type_until(&mut user, &events, "/key/q/window");
 }
 
+/// The page that loads first gets the number 0.
+fn numbered(page: &'static str) -> impl Fn() -> String {
+    let loads = AtomicUsize::new(0);
+    move || {
+        let number = loads.fetch_add(1, Ordering::Relaxed);
+        page.replace("NUMBER", &number.to_string())
+    }
+}
+
 /// Starts the app, and returns what its pages report.
 fn start(
     page: impl Fn() -> String + Send + Sync + 'static,
@@ -77,7 +117,9 @@ fn start(
     app::serve(listener, move |path| match path {
         "/" => Some(page()),
         "/api/v1/server_settings" => Some(settings.clone()),
-        "/hidden" | "/visible" | "/key/q/full_screen" | "/key/q/window" => {
+        _ if path.starts_with("/key/")
+            || matches!(path, "/field_used" | "/hidden" | "/visible") =>
+        {
             // The test stops listening when it has its result.
             let _ = sender.send(path.to_owned());
             Some(String::new())
