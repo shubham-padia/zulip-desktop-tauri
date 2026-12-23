@@ -294,6 +294,13 @@ function organization_button(
         @pointerdown=${(event: PointerEvent) => {
             start_press(event, index, organizations);
         }}
+        @pointermove=${(event: PointerEvent) => {
+            // There is no `pointerdown` while another button is pressed. After
+            // the menu, WebKit still thinks that of the right button.
+            if (event.button === 0 && event.buttons % 2 === 1) {
+                start_press(event, index, organizations);
+            }
+        }}
         @click=${(event: MouseEvent) => {
             if (!is_end_of_drag(event)) {
                 run(commands.activate_organization(organization_id));

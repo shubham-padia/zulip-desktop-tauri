@@ -80,8 +80,13 @@ function pointer(type: string, y: number, options: PointerEventInit = {}): void 
     );
 }
 
-function press_on(name: string, y: number, options: PointerEventInit = {}): void {
-    const event = new PointerEvent("pointerdown", {
+function press_on(
+    name: string,
+    y: number,
+    options: PointerEventInit = {},
+    type = "pointerdown",
+): void {
+    const event = new PointerEvent(type, {
         clientY: y,
         button: 0,
         buttons: 1,
@@ -193,6 +198,20 @@ test.each([
     {name: "second finger", options: {isPrimary: false}},
 ])("a $name doesn't start a drag", ({options}) => {
     press_on("a", 30, options);
+    pointer("pointermove", 90);
+
+    expect(offsets()).toEqual([0, 0, 0]);
+});
+
+test("a drag starts even if the browser thinks that another button is pressed", () => {
+    press_on("a", 30, {buttons: 3}, "pointermove");
+    pointer("pointermove", 90, {button: -1, buttons: 3});
+
+    expect(offsets()).not.toEqual([0, 0, 0]);
+});
+
+test("a pointer that only moves doesn't start a drag", () => {
+    press_on("a", 30, {buttons: 0}, "pointermove");
     pointer("pointermove", 90);
 
     expect(offsets()).toEqual([0, 0, 0]);
