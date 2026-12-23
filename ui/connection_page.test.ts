@@ -172,6 +172,25 @@ test("the page counts down to the next attempt", () => {
     expect(text(".retry")).toBe("Trying again in 2 minutes.");
 });
 
+test("the page counts down although the clock is set back", () => {
+    show_problem("unreachable", 5000);
+    const an_hour_ago = Date.now() - 60 * 60 * 1000;
+    vi.setSystemTime(an_hour_ago);
+
+    vi.advanceTimersByTime(1000);
+    expect(text(".retry")).toBe("Trying again in 4 seconds.");
+});
+
+test("a page is slow to load although the clock is set back", () => {
+    shell.show(example_snapshot(a));
+    shell.show(example_snapshot({...a, connection: {type: "loading"}}));
+    const an_hour_ago = Date.now() - 60 * 60 * 1000;
+    vi.setSystemTime(an_hour_ago);
+
+    vi.advanceTimersByTime(15_000);
+    expect(text("main [role=status]")).toBe("This is taking longer than usual.");
+});
+
 test("the user doesn't have to wait for the next attempt", () => {
     show_problem("unreachable");
     button("Try now").focus();

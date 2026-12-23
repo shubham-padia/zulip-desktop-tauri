@@ -33,10 +33,43 @@ type Explanation = {
 
 const LONGEST_USUAL_LOADING_MS = 15_000;
 
+type Attempt = {next_attempt: number; seen_at: number; delay: number};
+
+// These times are from `performance.now`, since the user can change the clock.
 // When the app first drew each organization that is still loading.
 const loading_since = new Map<OrganizationId, number>();
+const attempts = new Map<OrganizationId, Attempt>();
 
-export function follow_loading(organizations: OrganizationSnapshot[]): void {
+export function follow_connections(organizations: OrganizationSnapshot[]): void {
+    follow_loading(organizations);
+    follow_attempts(organizations);
+}
+
+// Remembers how long each next attempt takes, while the clock is still the one
+// that the app used for its time.
+function follow_attempts(organizations: OrganizationSnapshot[]): void {
+    const last_attempts = new Map(attempts);
+    attempts.clear();
+    for (const {organization_id, connection} of organizations) {
+        if (connection.type !== "failed" || connection.next_attempt === null) {
+            continue;
+        }
+        const {next_attempt} = connection;
+        const last = last_attempts.get(organization_id);
+        attempts.set(
+            organization_id,
+            last?.next_attempt === next_attempt
+                ? last
+                : {
+                      next_attempt,
+                      seen_at: performance.now(),
+                      delay: next_attempt - Date.now(),
+                  },
+        );
+    }
+}
+
+function follow_loading(organizations: OrganizationSnapshot[]): void {
     const loading = new Set(
         organizations
             .filter(({connection}) => connection.type === "loading")
@@ -49,15 +82,15 @@ export function follow_loading(organizations: OrganizationSnapshot[]): void {
     }
     for (const organization_id of loading) {
         if (!loading_since.has(organization_id)) {
-            loading_since.set(organization_id, Date.now());
+            loading_since.set(organization_id, performance.now());
         }
     }
 }
 
 // How long until the page says that the organization is slow.
 export function usual_loading_time_left({organization_id}: OrganizationSnapshot): number {
-    const since = loading_since.get(organization_id) ?? Date.now();
-    return Math.max(0, since + LONGEST_USUAL_LOADING_MS - Date.now());
+    const since = loading_since.get(organization_id) ?? performance.now();
+    return Math.max(0, since + LONGEST_USUAL_LOADING_MS - performance.now());
 }
 
 export function loading_page(organization: OrganizationSnapshot): TemplateResult {
@@ -121,7 +154,9 @@ export function connection_problem_page(
             <h1>${title}</h1>
             <p>${text}</p>
             ${reason ? html`<p class="soft links">${reason}</p>` : nothing}
-            <p class="retry soft">${is_unresponsive ? nothing : next_attempt_text(next_attempt)}</p>
+            <p class="retry soft">
+                ${is_unresponsive ? nothing : next_attempt_text(organization.organization_id)}
+            </p>
             <div class="buttons">
                 <button
                     type="button"
@@ -327,11 +362,15 @@ function explain(organization: OrganizationSnapshot, problem: PageProblem): Expl
     }
 }
 
-function next_attempt_text(next_attempt: number | null): string {
-    if (next_attempt === null) {
+function next_attempt_text(organization_id: OrganizationId): string {
+    const attempt = attempts.get(organization_id);
+    if (attempt === undefined) {
         return $t({defaultMessage: "Connecting…"});
     }
-    const seconds = Math.max(1, Math.ceil((next_attempt - Date.now()) / 1000));
+    const seconds = Math.max(
+        1,
+        Math.ceil((attempt.seen_at + attempt.delay - performance.now()) / 1000),
+    );
     if (seconds > 90) {
         return $t(
             {

@@ -18,7 +18,7 @@ import * as commands from "./commands.ts";
 import {
     connection_problem_page,
     connection_problem_title,
-    follow_loading,
+    follow_connections,
     loading_page,
     no_certificates_page,
     proxy_problem_page,
@@ -107,7 +107,7 @@ function draw(): void {
     const {settings, locked} = last_snapshot.settings;
     const snapshot = {...last_snapshot, settings: {settings: with_unsaved(settings), locked}};
     show_theme(snapshot);
-    follow_loading(snapshot.organizations);
+    follow_connections(snapshot.organizations);
     clearTimeout(countdown);
     const is_first_start = snapshot.view !== "settings" && snapshot.organizations.length === 0;
     const view = is_first_start ? "welcome" : snapshot.view;
