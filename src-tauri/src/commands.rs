@@ -67,10 +67,22 @@ pub(crate) async fn add_account(
     Ok(())
 }
 
-/// Adds an organization that `find_organization` found, and shows it.
+/// Adds an organization that `find_organization` found, and shows it. If the
+/// user got there with an invitation, this opens the invitation.
 #[tauri::command]
-pub(crate) async fn add_organization(app: AppHandle, info: ServerInfo) -> Result<(), StateError> {
-    let organization_id = app_state::change(&app, |state| state.add_organization(info))?;
+pub(crate) async fn add_organization(
+    app: AppHandle,
+    info: ServerInfo,
+    address: String,
+) -> Result<(), StateError> {
+    let invitation = info.url.invitation(&address);
+    let organization_id = app_state::change(&app, |state| {
+        state.add_organization(info).inspect(|organization_id| {
+            if let Some(invitation) = invitation {
+                state.update_page(*organization_id, |page| page.invite(invitation));
+            }
+        })
+    })?;
     pages::open(&app, organization_id);
     Ok(())
 }

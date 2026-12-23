@@ -17,7 +17,8 @@ use std::{io::ErrorKind, path::PathBuf};
 
 use serde::Deserialize;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Webview, Window, Wry, async_runtime,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, Window, Wry,
+    async_runtime,
     utils::config::BackgroundThrottlingPolicy,
     webview::{
         NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
@@ -398,12 +399,22 @@ pub(crate) fn load_after_problem(app: &AppHandle, organization_id: OrganizationI
     }
 }
 
+/// Where a page starts, which is the web app or an invitation to it.
+fn start_url(app: &AppHandle, organization: &Organization) -> Url {
+    app.state::<AppState>().read(|state| {
+        let page = state.page(organization.organization_id);
+        page.invitation()
+            .unwrap_or_else(|| organization.url.as_url())
+            .clone()
+    })
+}
+
 /// Loads the web app again.
 fn load(app: &AppHandle, organization_id: OrganizationId) {
-    let url = app.state::<AppState>().read(|state| {
-        let organization = state.organizations().get(organization_id)?;
-        Some(organization.url.as_url().clone())
-    });
+    let organization = app
+        .state::<AppState>()
+        .read(|state| state.organizations().get(organization_id).cloned());
+    let url = organization.map(|organization| start_url(app, &organization));
     // The other systems do this by themselves.
     #[cfg(target_os = "macos")]
     save_draft(app, organization_id);
@@ -598,8 +609,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     let app_for_links = app.clone();
     let label = label(organization_id);
     app.add_capability(bridge::capability(&label, organization))?;
-    let url = organization.url.as_url();
-    let builder = WebviewBuilder::<Wry>::new(label, proxy::first_url(url))
+    let url = start_url(app, organization);
+    let builder = WebviewBuilder::<Wry>::new(label, proxy::first_url(&url))
         .user_agent(&platform::user_agent())
         // Its own cookies and storage, which no other organization can read.
         .profile_identifier(*organization_id.as_bytes())
@@ -666,7 +677,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
 
     let webview = proxy::open_webview(
         &window,
-        Some(url),
+        Some(&url),
         builder,
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(0, 0),
