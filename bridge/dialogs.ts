@@ -1,7 +1,7 @@
 type DialogType = "alert" | "confirm";
 
 // On macOS, a web view ignores `alert` and `confirm`. The page has to wait for
-// the answer, so this can't be a command.  See src-tauri/src/page_dialogs.rs.
+// the answer, so this can't be a command. See src-tauri/src/page_dialogs.rs.
 export function replace_dialogs(): void {
     Object.defineProperties(window, {
         alert: {
