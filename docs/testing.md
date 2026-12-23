@@ -14,6 +14,8 @@ to write one.
   of its own, and checks that accounts don't share logins. On Windows,
   `end_of_session` does the same for drafts when the user logs out. There,
   `keyboard` checks that a page gets what the user types. It shows the window.
+  So does `background_page`, on Linux and Windows. It crashes a hidden page while
+  the user types somewhere else.
 - `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
   that it starts when it can't write its logs. `hostile_page` does the same for
   what a page may not do to the rest of the app. On Linux, `arriving_page` does
