@@ -261,6 +261,7 @@
     "This is taking longer than usual.": "This is taking longer than usual.",
     "This logs you out of every organization and removes all app settings from this computer. You can't undo it.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it.",
     "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.",
+    "This looks like an email address. Enter the address of your organization, or <accounts>find your accounts by email</accounts>.": "This looks like an email address. Enter the address of your organization, or <accounts>find your accounts by email</accounts>.",
     "This system can't follow them, so Zulip didn't connect. Change them in the network settings.": "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
     "This system can't follow what your administrator chose, so Zulip didn't connect.": "This system can't follow what your administrator chose, so Zulip didn't connect.",
     "To install version {version}, your computer asks for permission.": "To install version {version}, your computer asks for permission.",

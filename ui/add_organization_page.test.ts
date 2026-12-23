@@ -320,6 +320,24 @@ test.each<[FindOrganizationError, string]>([
     expect(document.querySelector(".field-error")).toBeNull();
 });
 
+test("the page helps people who type their email address", async () => {
+    vi.mocked(commands.find_organization).mockRejectedValue("invalid_address");
+    type_into(FIELD, " iago@example.com ");
+
+    await submit();
+
+    expect(text(".field-error")).toBe(
+        "This looks like an email address. Enter the address of your organization, or find your accounts by email.",
+    );
+    const link = document.querySelector<HTMLAnchorElement>(".field-error a")!;
+    expect(link.href).toBe("https://zulipchat.com/accounts/find/");
+    expect(document.activeElement).toBe(field());
+
+    type_into(FIELD, "https://iago:secret@zulip.example.com");
+    await submit();
+    expect(text(".field-error")).toBe("Enter an address such as your-org.zulipchat.com.");
+});
+
 test.each<[StateError, string]>([
     [
         {already_added: a.organization_id},
