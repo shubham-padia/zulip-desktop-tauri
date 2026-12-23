@@ -27,6 +27,7 @@ use crate::{
     dialogs,
     i18n::{tr, tr_with},
     notifications::{self, Notification, Outcome, Topic},
+    opener,
     pages::PageLayout,
     temporary, unsaved,
 };
@@ -463,10 +464,22 @@ async fn notify(app: &AppHandle, file: PathBuf) {
         picture: None,
     };
     let outcome = notifications::show(app, notification, future::pending()).await;
-    if outcome == Outcome::Clicked
-        && let Err(error) = reveal_item_in_dir(file)
+    if outcome == Outcome::Clicked {
+        show_in_folder(&file);
+    }
+}
+
+/// Selects the file in the user's file manager. Not every one on Linux can do
+/// that, but each can open the folder.
+pub(crate) fn show_in_folder(file: &Path) {
+    let Err(error) = reveal_item_in_dir(file) else {
+        return;
+    };
+    log::warn!("Could not select a file in its folder: {error}");
+    if let Some(folder) = file.parent()
+        && let Err(error) = opener::open(folder)
     {
-        log::error!("Could not show a download in its folder: {error}");
+        log::error!("Could not open the folder of a file: {error}");
     }
 }
 

@@ -11,7 +11,6 @@ use std::{
 
 use serde_json::to_vec_pretty;
 use tauri::{AppHandle, Manager, async_runtime};
-use tauri_plugin_opener::reveal_item_in_dir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
@@ -46,10 +45,8 @@ pub(crate) async fn save(app: &AppHandle) -> Result<(), String> {
 /// Shows the last saved file in its folder.
 pub(crate) fn show(app: &AppHandle) {
     let file = lock(&app.state::<SavedLogs>().0).clone();
-    if let Some(file) = file
-        && let Err(error) = reveal_item_in_dir(file)
-    {
-        log::error!("Could not show the logs in their folder: {error}");
+    if let Some(file) = file {
+        downloads::show_in_folder(&file);
     }
 }
 
