@@ -42,7 +42,7 @@ fn explain_incomplete_import(app: &AppHandle) {
     };
     let title = tr("Some of your organizations are missing");
     let text = tr_with(
-        "Zulip could not import everything from its previous version. You can add the missing \
+        "Zulip couldn't import everything from its previous version. You can add the missing \
          organizations again. The old list is still in {directory}.",
         &[("directory", &folder)],
     );

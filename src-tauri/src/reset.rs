@@ -49,10 +49,10 @@ pub(crate) fn ask(app: &AppHandle) {
 pub(crate) fn explain_failure(app: &AppHandle, error: &(dyn Error + 'static)) {
     log::error!("Could not reset the app: {error}");
     let message = if let Some(ResetError::Incomplete(_)) = error.downcast_ref() {
-        tr("Zulip was reset, but it could not delete some files on this computer.")
+        tr("Zulip was reset, but it couldn't delete some files on this computer.")
     } else {
         tr_with(
-            "Could not reset the app: {error}.",
+            "Couldn't reset the app: {error}.",
             &[("error", &error.to_string())],
         )
     };

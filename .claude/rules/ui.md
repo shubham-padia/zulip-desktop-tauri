@@ -38,3 +38,5 @@ Electron and Tauri apps.
 - Use sentence case, and include the final punctuation in the string.
 - Follow Zulip's words: "organization", "channel", "direct message",
   "Log in".
+- Say what went wrong with "couldn't" or "can't", and what helps against
+  it. Leave out "please". The log has "could not".
