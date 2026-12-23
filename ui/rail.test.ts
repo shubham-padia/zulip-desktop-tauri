@@ -352,6 +352,37 @@ test("the open organization is scrolled into view, also after the settings", () 
     expect(scroll_into_view).toHaveBeenCalledTimes(2);
 });
 
+test("the open organization stays in view when the window gets smaller", () => {
+    lay_out({height: 100, row_height: 50});
+    shell.resize();
+    shell.show({...example_snapshot(a, b), active_organization_id: b.organization_id});
+    const scroll_into_view = vi.spyOn(Element.prototype, "scrollIntoView").mockClear();
+
+    lay_out({height: 80, row_height: 50});
+    // The web view can report this before the new size.
+    document.querySelector(".org-list")!.dispatchEvent(new Event("scroll"));
+    shell.resize();
+
+    expect(scroll_into_view.mock.contexts).toEqual([button("b")]);
+});
+
+test("a new size leaves the list alone if the user has scrolled away", () => {
+    lay_out({height: 100, row_height: 50});
+    shell.resize();
+    const list = document.querySelector(".org-list")!;
+    list.scrollTop = 50;
+    const c = example_organization("c");
+    shell.show({...example_snapshot(a, b, c), active_organization_id: c.organization_id});
+    const scroll_into_view = vi.spyOn(Element.prototype, "scrollIntoView").mockClear();
+    list.scrollTop = 0;
+    list.dispatchEvent(new Event("scroll"));
+
+    lay_out({height: 80, row_height: 50});
+    shell.resize();
+
+    expect(scroll_into_view).not.toHaveBeenCalled();
+});
+
 test("the button for more organizations is hidden if all of them fit", () => {
     lay_out({height: 100, row_height: 50});
     shell.resize();
