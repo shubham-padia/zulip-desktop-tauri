@@ -2,6 +2,7 @@ import {type TemplateResult, html, render} from "lit-html";
 import {keyed} from "lit-html/directives/keyed.js";
 
 import {listen_for_alt} from "../bridge/alt_key.ts";
+import {is_area_key} from "../bridge/area_key.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
@@ -304,13 +305,7 @@ function on_keydown(event: KeyboardEvent): void {
     // for the app. WebKit says that only with this code.
     // eslint-disable-next-line @typescript-eslint/no-deprecated, unicorn/prefer-keyboard-event-key
     const is_composing = event.isComposing || event.keyCode === 229;
-    if (
-        event.key === "F6" &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey
-    ) {
+    if (is_area_key(event)) {
         event.preventDefault();
         switch_area();
         return;
