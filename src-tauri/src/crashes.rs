@@ -7,7 +7,9 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, Url};
-use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageContent, PageState};
+use zulip_desktop_core::{
+    Backoff, ConnectionProblem, LoginSiteProblem, OrganizationId, PageContent, PageState,
+};
 
 use crate::{
     app_state::{self, lock},
@@ -83,11 +85,7 @@ pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId, url
     if let Some(url) = url
         && pages::content_at(app, organization_id, url) == Some(PageContent::LoginElsewhere)
     {
-        if app_state::update_page(app, organization_id, PageState::login_site_failed) == Some(true)
-        {
-            // An answer of the server would replace the page that explains this.
-            app.state::<Connections>().forget(organization_id);
-        }
+        login_site_failed(app, organization_id, LoginSiteProblem::Unreachable);
         return;
     }
     log::warn!("The page of organization {organization_id} could not load");
@@ -101,6 +99,21 @@ pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId, url
         Some(delay) => {
             connections::check_later(app, organization_id, ConnectionProblem::Unreachable, delay);
         }
+    }
+}
+
+/// Says that another site has a problem, until the user loads the page again.
+pub(crate) fn login_site_failed(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    problem: LoginSiteProblem,
+) {
+    log::warn!("The login site of {organization_id} has a problem: {problem:?}");
+    let is_first =
+        app_state::update_page(app, organization_id, |page| page.login_site_failed(problem));
+    if is_first == Some(true) {
+        // An answer of the server would replace the page that explains this.
+        app.state::<Connections>().forget(organization_id);
     }
 }
 

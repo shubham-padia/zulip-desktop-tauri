@@ -1,10 +1,13 @@
 //! What `WebKitGTK` leaves to the app in the page of an organization.
 
-use tauri::{Manager, Url, Webview};
-use webkit2gtk::{LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt};
-use zulip_desktop_core::OrganizationId;
+use tauri::{AppHandle, Manager, Url, Webview};
+use webkit2gtk::{
+    LoadEvent, NetworkError, PolicyError, SettingsExt, URIResponseExt, WebResourceExt, WebViewExt,
+    gio::TlsCertificateFlags,
+};
+use zulip_desktop_core::{CertificateProblem, LoginSiteProblem, OrganizationId, PageContent};
 
-use super::ArrivedPages;
+use super::{self as pages, ArrivedPages};
 use crate::{app_state, crashes, drops, pasted_picture, print, spelling};
 
 pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
@@ -13,6 +16,8 @@ pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tau
     watch_for_crash(webview, organization_id)?;
     watch_for_hang(webview, organization_id)?;
     watch_for_failed_load(webview, organization_id)?;
+    watch_for_bad_certificate(webview, organization_id)?;
+    watch_for_login_site_error(webview, organization_id)?;
     drops::watch(webview, organization_id)?;
     pasted_picture::watch_context_menu(webview, organization_id)?;
     print::watch(webview, organization_id)?;
@@ -87,6 +92,78 @@ fn watch_for_failed_load(webview: &Webview, organization_id: OrganizationId) -> 
                 true
             });
     })
+}
+
+/// The app checks the certificate of the organization's own server by itself.
+fn watch_for_bad_certificate(
+    webview: &Webview,
+    organization_id: OrganizationId,
+) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_load_failed_with_tls_errors(move |_, url, _, errors| {
+                if !is_login_site(&app, organization_id, url) {
+                    return false;
+                }
+                let problem = LoginSiteProblem::InvalidCertificate(certificate_problem(errors));
+                crashes::login_site_failed(&app, organization_id, problem);
+                true
+            });
+    })
+}
+
+fn watch_for_login_site_error(
+    webview: &Webview,
+    organization_id: OrganizationId,
+) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview.inner().connect_load_changed(move |webview, event| {
+            if event != LoadEvent::Committed {
+                return;
+            }
+            let status = webview
+                .main_resource()
+                .and_then(|page| page.response())
+                .map(|response| response.status_code());
+            if status.is_some_and(|status| status >= 500)
+                && let Some(url) = webview.uri()
+                && is_login_site(&app, organization_id, &url)
+            {
+                crashes::login_site_failed(&app, organization_id, LoginSiteProblem::ServerError);
+            }
+        });
+    })
+}
+
+fn is_login_site(app: &AppHandle, organization_id: OrganizationId, url: &str) -> bool {
+    let content = Url::parse(url).map(|url| pages::content_at(app, organization_id, &url));
+    matches!(content, Ok(Some(PageContent::LoginElsewhere)))
+}
+
+fn certificate_problem(errors: TlsCertificateFlags) -> CertificateProblem {
+    // There can be several. The first is the most useful to an administrator.
+    [
+        (TlsCertificateFlags::REVOKED, CertificateProblem::Revoked),
+        (TlsCertificateFlags::EXPIRED, CertificateProblem::Expired),
+        (
+            TlsCertificateFlags::NOT_ACTIVATED,
+            CertificateProblem::NotYetValid,
+        ),
+        (
+            TlsCertificateFlags::BAD_IDENTITY,
+            CertificateProblem::WrongAddress,
+        ),
+        (
+            TlsCertificateFlags::UNKNOWN_CA,
+            CertificateProblem::UnknownIssuer,
+        ),
+    ]
+    .into_iter()
+    .find_map(|(flag, problem)| errors.contains(flag).then_some(problem))
+    .unwrap_or(CertificateProblem::Other)
 }
 
 /// Ends a page that doesn't respond. This also counts as a crash.

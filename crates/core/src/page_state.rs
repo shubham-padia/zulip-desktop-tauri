@@ -38,9 +38,9 @@ pub enum ConnectionProblem {
     Unreachable,
     /// The server answers that it has a problem.
     ServerError,
-    /// The site that the organization logs in through doesn't answer. The server
+    /// The site that the organization logs in through has a problem. The server
     /// knows nothing of that, so only the user decides when to try again.
-    LoginSiteUnreachable,
+    LoginSite(LoginSiteProblem),
     InvalidCertificate(CertificateProblem),
     /// This computer has no certificates to check any server with. The app looks
     /// for them only when it starts.
@@ -54,6 +54,16 @@ pub enum ConnectionProblem {
     /// The page doesn't react to the user. It may still recover, so only the
     /// user decides to load it again.
     Unresponsive,
+}
+
+/// What is wrong with another site that an organization logs in through.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LoginSiteProblem {
+    Unreachable,
+    ServerError,
+    InvalidCertificate(CertificateProblem),
 }
 
 /// What is wrong with the certificate of a server.
@@ -269,13 +279,20 @@ impl PageState {
         self.failure.is_none()
     }
 
-    /// The web view could not load the page of another site to log in. Returns
-    /// whether this is the first problem.
-    pub const fn login_site_failed(&mut self) -> bool {
+    /// Whether the web view has loaded the page of another site to log in, and
+    /// still shows it.
+    #[must_use]
+    pub fn is_at_login_site(&self) -> bool {
+        !self.is_loading && self.content == Some(PageContent::LoginElsewhere)
+    }
+
+    /// The page of another site to log in can't be used. Returns whether this is
+    /// the first problem.
+    pub const fn login_site_failed(&mut self, problem: LoginSiteProblem) -> bool {
         let is_first = self.load_failed();
         if is_first {
             self.failure = Some(Failure {
-                problem: ConnectionProblem::LoginSiteUnreachable,
+                problem: ConnectionProblem::LoginSite(problem),
                 next_attempt: None,
             });
         }
@@ -500,15 +517,20 @@ mod tests {
     }
 
     #[test]
-    fn a_login_site_that_does_not_answer_is_not_the_problem_of_the_server() {
+    fn a_problem_of_the_login_site_is_not_one_of_the_server() {
         let mut page = PageState::default();
         page.server_answered();
         page.page_loaded(PageContent::Login);
+        assert!(!page.is_at_login_site());
         page.loading_started();
+        page.page_loaded(PageContent::LoginElsewhere);
+        assert!(page.is_at_login_site());
+        page.loading_started();
+        assert!(!page.is_at_login_site());
 
-        assert!(page.login_site_failed());
+        assert!(page.login_site_failed(LoginSiteProblem::Unreachable));
         let failed = Connection::Failed {
-            problem: ConnectionProblem::LoginSiteUnreachable,
+            problem: ConnectionProblem::LoginSite(LoginSiteProblem::Unreachable),
             next_attempt: None,
         };
         assert_eq!(page.connection(), failed);
