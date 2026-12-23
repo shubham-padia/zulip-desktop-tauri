@@ -50,9 +50,12 @@ function downloads_folder_row({settings, locked}: EffectiveSettings): Row {
                   "Zulip can't save to this folder. Files are saved to your downloads folder until you choose another.",
           })
         : undefined;
+    const button_label = $t({defaultMessage: "Change the downloads folder"});
     return setting_row({
         id,
         label: $t({defaultMessage: "Save files to"}),
+        // Nothing else in the row says "folder".
+        search_text: button_label,
         error,
         is_locked,
         control: html`<span class="path" id="${id}-path"
@@ -60,7 +63,7 @@ function downloads_folder_row({settings, locked}: EffectiveSettings): Row {
             ><button
                 type="button"
                 class="button"
-                aria-label=${$t({defaultMessage: "Change the downloads folder"})}
+                aria-label=${button_label}
                 aria-describedby=${ifDefined(description_ids(id, {error, has_path: true, is_locked}))}
                 ?disabled=${is_locked}
                 @click=${() => {

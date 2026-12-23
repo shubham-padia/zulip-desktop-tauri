@@ -101,6 +101,9 @@ test("the search looks through every section", () => {
     expect(headings()).toEqual(["Notifications"]);
     expect(announcement()).toBe("1 setting found");
 
+    type_into(SEARCH, "download folder");
+    expect(headings()).toContain("Files");
+
     type_into(SEARCH, "nothing like this");
     expect(text("main")).toBe("No settings match “nothing like this”.");
     expect(announcement()).toBe(text("main"));
