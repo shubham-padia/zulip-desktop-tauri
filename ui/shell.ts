@@ -24,7 +24,7 @@ import {
     usual_loading_time_left,
 } from "./connection_page.ts";
 import {set_translation} from "./i18n.ts";
-import {notice} from "./notice.ts";
+import {notice, notice_announcement} from "./notice.ts";
 import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
@@ -117,11 +117,14 @@ function draw(): void {
         // This also stops an attempt to connect.
         reset_add_organization_page();
     }
+    // This also starts and ends the notice about the full screen.
+    const shown_notice = notice(snapshot);
     keep_focus(() => {
         render_rail(snapshot);
         render(
             html`<p class="visually-hidden" aria-live="polite">${page_announcement(snapshot)}</p>
-                ${notice(snapshot)}${page(snapshot)}`,
+                <p class="visually-hidden" aria-live="polite">${notice_announcement(snapshot)}</p>
+                ${shown_notice}${page(snapshot)}`,
             pane,
         );
     });
@@ -187,7 +190,7 @@ function page(snapshot: Snapshot): unknown {
 }
 
 // What a screen reader says when it changes. It only notices a change inside an
-// element that was already there, so this one belongs to all pages.
+// element that was already there, so all pages share this one.
 function page_announcement(snapshot: Snapshot): string {
     const active = active_organization(snapshot);
     return snapshot.view === "organization" && active !== undefined

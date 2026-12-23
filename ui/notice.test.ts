@@ -25,6 +25,10 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+function announcement(): string {
+    return text(".pane > [aria-live=polite] + [aria-live=polite]")!;
+}
+
 test("without news, there is no notice", () => {
     expect(document.querySelector(".notice")).toBeNull();
 });
@@ -96,12 +100,16 @@ test("the most important notice is shown first", () => {
 
     shell.show({...snapshot, save_error: "failed"});
     expect(text(".notice")).toContain("couldn't save");
+    // An alert says itself.
+    expect(announcement()).toBe("");
 
     shell.show(snapshot);
     expect(text(".notice")).toContain("full screen");
+    expect(announcement()).toBe(text(".notice p"));
 
     vi.advanceTimersByTime(3000);
     expect(text(".notice")).toContain("very-old.test runs an outdated");
+    expect(announcement()).toBe(text(".notice p"));
 
     // It is about the organization only.
     shell.show({...snapshot, view: "settings"});
