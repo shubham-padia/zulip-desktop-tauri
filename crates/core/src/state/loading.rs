@@ -26,6 +26,16 @@ pub struct Folders {
     pub enterprise_config: PathBuf,
 }
 
+/// Whether the app could read all of its settings at the start.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum SettingsDamage {
+    None,
+    /// The app uses the last settings that it saved.
+    Restored,
+    /// The app uses the default for what it could not read.
+    Lost,
+}
+
 impl State {
     /// Loads what was saved.
     ///
@@ -36,7 +46,8 @@ impl State {
     pub fn load(folders: &Folders, app: AppInfo) -> Result<Self, JsonFileError> {
         let organizations_file = JsonFile::new(folders.config.join(SavedOrganizations::FILE_NAME));
         let organizations_copy = JsonFile::new(folders.config.join(SavedOrganizations::COPY_NAME));
-        let settings_file = JsonFile::new(folders.config.join("settings.json"));
+        let settings_file = JsonFile::new(folders.config.join(SavedSettings::FILE_NAME));
+        let settings_copy = JsonFile::new(folders.config.join(SavedSettings::COPY_NAME));
         let mut organizations = load(&organizations_file, SavedOrganizations::from_json)?;
         if let Some(saved) = organizations.as_mut().filter(|saved| saved.is_incomplete())
             && let Ok(Some(copy)) = organizations_copy.read()
@@ -44,12 +55,21 @@ impl State {
             saved.restore(&SavedOrganizations::from_json(&copy).0);
             log_error(organizations_file.write(saved));
         }
-        let mut are_settings_damaged = false;
-        let settings = load(&settings_file, |json| {
+        let mut settings_damage = SettingsDamage::None;
+        let mut settings = load(&settings_file, |json| {
             let (settings, problems) = SavedSettings::from_json(json);
-            are_settings_damaged = !problems.is_empty();
+            if !problems.is_empty() {
+                settings_damage = SettingsDamage::Lost;
+            }
             (settings, problems)
         })?;
+        if settings_damage == SettingsDamage::Lost
+            && let Some(copy) = read_settings_copy(&settings_copy)
+        {
+            settings_damage = SettingsDamage::Restored;
+            log_error(settings_file.write(&copy));
+            settings = Some(copy);
+        }
         let is_first_run = organizations.is_none() && settings.is_none();
 
         let mut state = Self {
@@ -57,10 +77,11 @@ impl State {
             organizations_file,
             organizations_copy,
             settings_file,
+            settings_copy,
             saved: organizations.unwrap_or_default(),
             icons: OrganizationIcons::default(),
             settings: settings.unwrap_or_default(),
-            are_settings_damaged,
+            settings_damage,
             enterprise: read_enterprise_config(&folders.enterprise_config),
             unread_counts: UnreadCounts::default(),
             used_organization_ids: Vec::new(),
@@ -84,6 +105,7 @@ impl State {
         state.activate_an_organization();
         state.remember_use();
         log_error(state.organizations_copy.write(&state.saved));
+        log_error(state.settings_copy.write(&state.settings));
         state.proxy = state.settings().proxy();
         state.icons = OrganizationIcons::load(
             folders.config.join("organization-icons"),
@@ -189,7 +211,17 @@ impl State {
         let own_folder = self.settings_file.path().parent();
         self.unimported_settings_folder
             .as_deref()
-            .or(own_folder.filter(|_| self.are_settings_damaged))
+            .or(own_folder.filter(|_| self.settings_damage == SettingsDamage::Lost))
+    }
+
+    /// The folder with the damaged settings, if the app uses the last ones that
+    /// it saved. Somebody may have changed the file by hand since then.
+    #[must_use]
+    pub fn restored_settings_folder(&self) -> Option<&Path> {
+        self.settings_file
+            .path()
+            .parent()
+            .filter(|_| self.settings_damage == SettingsDamage::Restored)
     }
 
     /// The folder with the list of zulip-desktop, if this start of the app
@@ -198,6 +230,12 @@ impl State {
     pub fn unimported_organizations_folder(&self) -> Option<&Path> {
         self.unimported_organizations_folder.as_deref()
     }
+}
+
+/// Returns `None` if the copy can't replace all of the settings.
+fn read_settings_copy(copy: &JsonFile) -> Option<SavedSettings> {
+    let (settings, problems) = SavedSettings::from_json(&copy.read().ok()??);
+    problems.is_empty().then_some(settings)
 }
 
 /// An administrator's mistake must not stop the app from starting.
@@ -418,18 +456,48 @@ mod tests {
         let fixture = Fixture::new();
         assert_eq!(fixture.load().damaged_settings_folder(), None);
         for content in ["{", "[]", r#"{"mute_sounds": "yes"}"#] {
-            let file = fixture.folders.config.join("settings.json");
-            fs::create_dir_all(&fixture.folders.config).unwrap();
-            fs::write(&file, content).unwrap();
+            fs::write(fixture.folders.config.join("settings.json"), content).unwrap();
+            // A damaged copy is of no use.
+            fs::write(fixture.folders.config.join("settings.copy.json"), content).unwrap();
 
             let state = fixture.load();
             assert_eq!(
                 state.damaged_settings_folder(),
                 Some(fixture.folders.config.as_path())
             );
+            assert_eq!(state.restored_settings_folder(), None);
             assert_eq!(state.damaged_organizations_folder(), None);
 
             assert_eq!(fixture.load().damaged_settings_folder(), None);
+        }
+    }
+
+    #[test]
+    fn damaged_settings_come_back_from_their_copy() {
+        for content in ["", "{", "[]", r#"{"proxy_mode": 1}"#] {
+            let fixture = Fixture::new();
+            let changes = json!({"proxy_mode": "manual", "proxy_rules": "proxy.test:3128"});
+            let mut state = fixture.load();
+            state.change_settings(changes.as_object().unwrap()).unwrap();
+            let settings = state.settings().settings;
+            let proxy = fixture.load().proxy().cloned();
+            let file = fixture.folders.config.join("settings.json");
+            fs::write(&file, content).unwrap();
+
+            let state = fixture.load();
+            assert_eq!(state.settings().settings, settings);
+            assert_eq!(state.proxy().cloned(), proxy);
+            assert_eq!(
+                state.restored_settings_folder(),
+                Some(fixture.folders.config.as_path())
+            );
+            assert_eq!(state.damaged_settings_folder(), None);
+            let damaged = file.with_file_name("settings.backup-1.json");
+            assert_eq!(fs::read_to_string(damaged).unwrap(), content);
+
+            let state = fixture.load();
+            assert_eq!(state.settings().settings, settings);
+            assert_eq!(state.restored_settings_folder(), None);
         }
     }
 

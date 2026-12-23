@@ -23,6 +23,7 @@ use crate::{
 };
 
 pub use loading::Folders;
+use loading::SettingsDamage;
 pub use snapshot::{OrganizationSnapshot, Snapshot};
 
 /// What the app knows about itself.
@@ -42,11 +43,11 @@ pub struct State {
     organizations_file: JsonFile,
     organizations_copy: JsonFile,
     settings_file: JsonFile,
+    settings_copy: JsonFile,
     saved: SavedOrganizations,
     icons: OrganizationIcons,
     settings: SavedSettings,
-    /// Whether a part of the saved settings could not be read.
-    are_settings_damaged: bool,
+    settings_damage: SettingsDamage,
     enterprise: EnterpriseConfig,
     unread_counts: UnreadCounts,
     /// The organizations that were active since the app started. The last one is
@@ -698,6 +699,7 @@ impl State {
 
     fn save_settings(&mut self, settings: SavedSettings) -> Result<(), StateError> {
         save(&self.settings_file, &settings)?;
+        log_error(self.settings_copy.write(&settings));
         self.settings = settings;
         self.save_error = None;
         Ok(())
