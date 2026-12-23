@@ -6275,6 +6275,7 @@ name = "zulip-desktop"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "block2",
  "enigo",
  "futures-util",
  "gtk",
@@ -6283,6 +6284,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-user-notifications",
  "open",
  "png",
  "rfd",
