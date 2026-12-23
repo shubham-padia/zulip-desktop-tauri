@@ -142,7 +142,8 @@ pub(crate) fn serve(
     });
 }
 
-fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> io::Result<()> {
+/// Reads a request, and returns its path.
+pub(crate) fn read_path(stream: &TcpStream) -> io::Result<String> {
     let mut lines = BufReader::new(stream).lines();
     let request = lines.next().transpose()?.unwrap_or_default();
     // Read the headers too. Closing a connection with unread data resets it.
@@ -151,8 +152,11 @@ fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> i
             break;
         }
     }
-    let path = request.split(' ').nth(1).unwrap_or_default();
-    let (status, body) = match answer(path) {
+    Ok(request.split(' ').nth(1).unwrap_or_default().to_owned())
+}
+
+fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> io::Result<()> {
+    let (status, body) = match answer(&read_path(stream)?) {
         Some(body) => ("200 OK", body),
         None => ("404 Not Found", String::new()),
     };
