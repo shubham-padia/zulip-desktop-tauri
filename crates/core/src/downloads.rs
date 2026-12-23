@@ -11,7 +11,10 @@ use crate::{OrganizationId, ServerUrl, Settings, links::is_uploaded_file};
 
 const FALLBACK_NAME: &str = "download";
 /// Most systems allow 255. This leaves room for a number.
-const LONGEST_NAME_IN_BYTES: usize = 200;
+const LONGEST_NAME: usize = 200;
+/// In bytes, with the dot. What follows the dot in "1. A long title" is no
+/// extension.
+const LONGEST_EXTENSION: usize = 20;
 /// Windows opens a device instead of a file with these names, whatever the
 /// extension is.
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
@@ -309,7 +312,10 @@ fn unused_path(folder: &Path, suggested_name: &str, is_used: impl Fn(&Path) -> b
 /// Splits a name before its extension. Programs know a compressed archive only
 /// by both ends of its name, such as `.tar.gz`.
 fn split_name(name: &str) -> (&str, &str) {
-    let Some(dot) = name.rfind('.') else {
+    let Some(dot) = name
+        .rfind('.')
+        .filter(|dot| name.len() - dot <= LONGEST_EXTENSION)
+    else {
         return (name, "");
     };
     let inner_dot = name[..dot]
@@ -369,18 +375,34 @@ fn is_device(name: &str) -> bool {
         || numbered("LPT")
 }
 
-/// Keeps the extension, unless it is what makes the name too long.
+/// Keeps the beginning of a name, and its extension.
 fn shorten(name: &str) -> String {
-    if name.len() <= LONGEST_NAME_IN_BYTES {
+    if length(name) <= LONGEST_NAME {
         return name.to_owned();
     }
-    let extension = name
-        .rfind('.')
-        .map(|dot| &name[dot..])
-        .filter(|extension| extension.len() < LONGEST_NAME_IN_BYTES / 2)
-        .unwrap_or_default();
-    let end = name.floor_char_boundary(LONGEST_NAME_IN_BYTES - extension.len());
-    format!("{}{extension}", &name[..end])
+    let (stem, extension) = split_name(name);
+    let mut total = length(extension);
+    let stem: String = stem
+        .chars()
+        .take_while(|character| {
+            total += character_length(*character);
+            total <= LONGEST_NAME
+        })
+        .collect();
+    format!("{}{extension}", stem.trim_end_matches(['.', ' ']))
+}
+
+fn length(name: &str) -> usize {
+    name.chars().map(character_length).sum()
+}
+
+/// Only Linux counts bytes.
+const fn character_length(character: char) -> usize {
+    if cfg!(target_os = "linux") {
+        character.len_utf8()
+    } else {
+        character.len_utf16()
+    }
 }
 
 #[cfg(test)]
@@ -699,12 +721,31 @@ mod tests {
     }
 
     #[test]
-    fn a_long_name_keeps_its_extension() {
-        let name = safe_file_name(&format!("{}.pdf", "ž".repeat(300)));
-        assert_eq!(name, format!("{}.pdf", "ž".repeat(98)));
+    fn a_long_name_keeps_its_beginning_and_its_extension() {
+        for extension in [".pdf", ".tar.gz"] {
+            let name = safe_file_name(&format!("{}{extension}", "a".repeat(300)));
+            let stem = "a".repeat(LONGEST_NAME - extension.len());
+            assert_eq!(name, format!("{stem}{extension}"));
+        }
 
-        let name = safe_file_name(&format!("a.{}", "b".repeat(300)));
-        assert_eq!(name.len(), LONGEST_NAME_IN_BYTES);
+        // Linux counts three bytes for each of these characters.
+        let count = if cfg!(target_os = "linux") { 65 } else { 197 };
+        let name = safe_file_name(&format!("1. {}", "中".repeat(300)));
+        assert_eq!(name, format!("1. {}", "中".repeat(count)));
+
+        let name = safe_file_name(&format!("{}. {}", "a".repeat(199), "b".repeat(100)));
+        assert_eq!(name, "a".repeat(199));
+    }
+
+    #[test]
+    fn every_system_accepts_a_long_name() {
+        let folder = TempDir::new().unwrap();
+        let name = format!("1. {}", "中".repeat(88));
+        for _ in 0..2 {
+            let path = reserve_path(folder.path(), &name).unwrap();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            assert!(name.starts_with("1. 中中"), "{name}");
+        }
     }
 
     #[test]
