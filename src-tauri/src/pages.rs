@@ -24,7 +24,8 @@ use tauri::{
     async_runtime,
     utils::config::BackgroundThrottlingPolicy,
     webview::{
-        NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder,
+        NewWindowResponse, PageLoadEvent, PageLoadPayload, PermissionKind, PermissionResponse,
+        WebviewBuilder,
     },
 };
 #[cfg(target_os = "macos")]
@@ -683,38 +684,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         .initialization_script(bridge::script(organization))
         .on_navigation(move |url| links::may_navigate(&app_for_links, organization_id, url))
         .on_page_load(move |webview, payload| {
-            let app = webview.app_handle();
-            // This only comes before the page. See `proxy::first_url`.
-            if payload.url().scheme() == "about" {
-                return;
-            }
-            match payload.event() {
-                PageLoadEvent::Started => {
-                    app.state::<Logins>().stop(organization_id);
-                    app.state::<PageLayout>()
-                        .set_full_screen(organization_id, false);
-                    #[cfg(target_os = "linux")]
-                    async_runtime::spawn_blocking(memory::end_pages_first);
-                    let has_to_check =
-                        app_state::update_page(app, organization_id, PageState::loading_started);
-                    // A login on another site doesn't need the server yet.
-                    if has_to_check == Some(true) && organization_url.contains(payload.url()) {
-                        connections::check(app, organization_id);
-                    }
-                }
-                PageLoadEvent::Finished => {
-                    let content = PageContent::at(&organization_url, payload.url());
-                    app_state::update_page(app, organization_id, |page| {
-                        page.page_loaded(content);
-                    });
-                    #[cfg(windows)]
-                    find_failed_load(&webview, organization_id);
-                    custom_css::apply(&webview);
-                    if let Err(error) = spelling::apply(&webview) {
-                        log::error!("Could not turn spelling on or off: {error}");
-                    }
-                }
-            }
+            follow_load(&webview, organization_id, &organization_url, &payload);
         })
         .on_new_window({
             let app = app.clone();
@@ -745,6 +715,44 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     linux::prepare(&webview, organization_id)?;
     zoom::apply(&webview, organization_id)?;
     webview.hide()
+}
+
+fn follow_load(
+    webview: &Webview,
+    organization_id: OrganizationId,
+    organization_url: &ServerUrl,
+    payload: &PageLoadPayload<'_>,
+) {
+    // This only comes before the page. See `proxy::first_url`.
+    if payload.url().scheme() == "about" {
+        return;
+    }
+    let app = webview.app_handle();
+    match payload.event() {
+        PageLoadEvent::Started => {
+            app.state::<Logins>().stop(organization_id);
+            app.state::<PageLayout>()
+                .set_full_screen(organization_id, false);
+            #[cfg(target_os = "linux")]
+            async_runtime::spawn_blocking(memory::end_pages_first);
+            let has_to_check =
+                app_state::update_page(app, organization_id, PageState::loading_started);
+            // A login on another site doesn't need the server yet.
+            if has_to_check == Some(true) && organization_url.contains(payload.url()) {
+                connections::check(app, organization_id);
+            }
+        }
+        PageLoadEvent::Finished => {
+            let content = PageContent::at(organization_url, payload.url());
+            app_state::update_page(app, organization_id, |page| page.page_loaded(content));
+            #[cfg(windows)]
+            find_failed_load(webview, organization_id);
+            custom_css::apply(webview);
+            if let Err(error) = spelling::apply(webview) {
+                log::error!("Could not turn spelling on or off: {error}");
+            }
+        }
+    }
 }
 
 /// WebView2 says of its own page for an error that it has loaded, and gives it the
