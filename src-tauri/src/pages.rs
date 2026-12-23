@@ -36,6 +36,8 @@ use zulip_desktop_core::{
 
 #[cfg(not(target_os = "macos"))]
 use crate::crashes;
+#[cfg(target_os = "linux")]
+use crate::drops;
 use crate::{
     app_state::{self, AppState, StateChanged, lock},
     bridge::{self, PageConnections},
@@ -681,6 +683,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     watch_for_hang(&webview, organization_id)?;
     #[cfg(target_os = "linux")]
     watch_for_failed_load(&webview, organization_id)?;
+    #[cfg(target_os = "linux")]
+    drops::watch(&webview, organization_id)?;
     #[cfg(target_os = "linux")]
     spelling::choose_languages(&webview)?;
     zoom::apply(&webview, organization_id)?;

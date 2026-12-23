@@ -6402,6 +6402,7 @@ dependencies = [
  "tokio",
  "ts-rs",
  "user-idle2",
+ "uuid",
  "webkit2gtk",
  "winsafe",
  "zbus 5.19.0",
