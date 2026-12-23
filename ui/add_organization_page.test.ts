@@ -7,7 +7,7 @@ import type {StateError} from "../generated/StateError.ts";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {button, start_shell, text, type_into} from "./test_shell.ts";
+import {announcement, button, start_shell, text, type_into} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -122,6 +122,7 @@ test("the organization is shown when the user stops typing", async () => {
 
     expect(commands.find_organization).toHaveBeenCalledExactlyOnceWith("b.test");
     expect(text(DESCRIPTION)).toBe("Bb.test");
+    expect(announcement()).toBe("B b.test");
     // The name can be in a language that goes from right to left.
     expect(text(".found-org bdi")).toBe("B");
 });
@@ -155,6 +156,15 @@ test("the organization is added", async () => {
 
     expect(commands.find_organization).toHaveBeenCalledExactlyOnceWith("b.test");
     expect(commands.add_organization).toHaveBeenCalledExactlyOnceWith(found);
+});
+
+test("a screen reader says that the app connects", async () => {
+    answer_late();
+    type_into(FIELD, "b.test");
+    expect(announcement()).toBe("");
+
+    await submit();
+    expect(announcement()).toBe("Connecting…");
 });
 
 test("Enter does nothing while the app connects", async () => {

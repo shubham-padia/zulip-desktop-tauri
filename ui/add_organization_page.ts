@@ -125,6 +125,18 @@ export function close_add_organization_page(): void {
     run(commands.show_view("organization"));
 }
 
+// What a screen reader says while the user stays in the form.
+export function add_organization_announcement(): string {
+    if (status.type === "connecting") {
+        return $t({defaultMessage: "Connecting…"});
+    }
+    if (status.type === "found") {
+        const {name, url} = status.info;
+        return `${name} ${display_url(url)}`;
+    }
+    return "";
+}
+
 function page_header(): TemplateResult {
     return html`<header class="page-header">
         <button
@@ -146,7 +158,7 @@ function description(organizations: OrganizationSnapshot[]): TemplateResult {
     const info = status.type === "found" ? status.info : undefined;
     const found = status.type === "connecting" ? status.found : info;
     if (found !== undefined) {
-        return html`<div class="found-org" role="status">
+        return html`<div class="found-org">
             ${organization_icon(found)}<span
                 ><b><bdi>${found.name}</bdi></b
                 ><span class="soft">${display_url(found.url)}</span></span
