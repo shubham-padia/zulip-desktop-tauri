@@ -121,4 +121,5 @@ without the sandbox by itself.
   `end_of_session` does the same for drafts when the user logs out. There,
   `keyboard` checks that a page gets what the user types. It shows the window.
 - `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
-  that it starts when it can't write its logs.
+  that it starts when it can't write its logs. `hostile_page` does the same for
+  what a page may not do to the rest of the app.
