@@ -40,6 +40,10 @@ test("the user sees and changes where downloads go", async () => {
         expect(text(".path")).toBe("/home/maya/Downloads");
     });
     expect(document.querySelector("main .field-error")).toBeNull();
+    // A screen reader says the folder with the button.
+    expect(button("Change the downloads folder").getAttribute("aria-describedby")).toBe(
+        document.querySelector(".path")!.id,
+    );
 
     button("Change the downloads folder").click();
     expect(commands.choose_downloads_folder).toHaveBeenCalledOnce();

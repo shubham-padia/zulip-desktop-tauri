@@ -52,7 +52,7 @@ function custom_css_row({settings: {custom_css_file}, locked}: EffectiveSettings
         label: $t({defaultMessage: "CSS file for all organizations"}),
         error,
         is_locked,
-        control: html`<span class="path"
+        control: html`<span class="path" id="${id}-path"
                 ><bdi>${custom_css_file ?? $t({defaultMessage: "No file"})}</bdi></span
             ><button
                 type="button"
@@ -61,7 +61,7 @@ function custom_css_row({settings: {custom_css_file}, locked}: EffectiveSettings
                 aria-label=${ifDefined(
                     has_file ? $t({defaultMessage: "Change the CSS file"}) : undefined,
                 )}
-                aria-describedby=${ifDefined(description_ids(id, {error, is_locked}))}
+                aria-describedby=${ifDefined(description_ids(id, {error, has_path: true, is_locked}))}
                 ?disabled=${is_locked}
                 @click=${() => {
                     run(choose_css_file());

@@ -55,13 +55,13 @@ function downloads_folder_row({settings, locked}: EffectiveSettings): Row {
         label: $t({defaultMessage: "Save files to"}),
         error,
         is_locked,
-        control: html`<span class="path"
+        control: html`<span class="path" id="${id}-path"
                 ><bdi>${settings.downloads_folder ?? folder?.path}</bdi></span
             ><button
                 type="button"
                 class="button"
                 aria-label=${$t({defaultMessage: "Change the downloads folder"})}
-                aria-describedby=${ifDefined(description_ids(id, {error, is_locked}))}
+                aria-describedby=${ifDefined(description_ids(id, {error, has_path: true, is_locked}))}
                 ?disabled=${is_locked}
                 @click=${() => {
                     run(choose_folder());
