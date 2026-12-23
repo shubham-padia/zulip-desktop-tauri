@@ -80,7 +80,7 @@ jobs:
       - name: Check that organizations are isolated, and that logs are optional
         run: |
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page -- --ignored
+            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test private_folders -- --ignored
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'
         run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored

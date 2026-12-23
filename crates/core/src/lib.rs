@@ -19,6 +19,7 @@ mod organization;
 mod organization_icons;
 mod page_reports;
 mod page_state;
+mod private_folder;
 mod proxy;
 mod proxy_bypass;
 mod proxy_rules;
@@ -58,6 +59,7 @@ pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationLi
 pub use organization_icons::IconError;
 pub use page_reports::{PageReport, PageReports};
 pub use page_state::{CertificateProblem, Connection, ConnectionProblem, PageContent, PageState};
+pub use private_folder::make_private_folder;
 pub use proxy::{PacUrl, Proxy, ProxyMode, ProxyProblem};
 pub use proxy_bypass::ProxyBypass;
 pub use proxy_rules::ProxyRules;
