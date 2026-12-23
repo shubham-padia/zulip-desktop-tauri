@@ -81,7 +81,7 @@ pub(crate) async fn wait_for_token(
 fn is_visible(app: &AppHandle, organization_id: OrganizationId) -> bool {
     app.state::<AppState>()
         .read(|state| state.is_on_screen(organization_id))
-        && shell::window(app).is_some_and(|window| window.is_focused().unwrap_or_default())
+        && shell::has_focus(app)
 }
 
 #[cfg(test)]

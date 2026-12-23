@@ -150,7 +150,7 @@ pub(crate) fn may_navigate(app: &AppHandle, organization_id: OrganizationId, url
 fn is_in_use(app: &AppHandle, organization_id: OrganizationId) -> bool {
     app.state::<AppState>()
         .read(|state| state.is_on_screen(organization_id))
-        && shell::window(app).is_some_and(|window| window.is_focused().unwrap_or_default())
+        && shell::has_focus(app)
 }
 
 fn follow_now(app: &AppHandle, organization_id: OrganizationId, url: &Url) {
