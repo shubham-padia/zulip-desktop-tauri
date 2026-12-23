@@ -13,6 +13,7 @@ mod downloads;
 mod electron_import;
 mod enterprise;
 mod json_file;
+mod latest_file;
 mod links;
 mod login_key;
 mod organization;
@@ -51,6 +52,7 @@ pub use downloads::{
 pub use electron_import::{ElectronImport, ImportRecord, last_used_folder};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};
 pub use json_file::{JsonFile, JsonFileError, Loaded};
+pub use latest_file::UnsavedChoice;
 pub use links::{
     LinkAction, address_in, is_for_another_page, is_uploaded_file, link_page, may_navigate,
 };

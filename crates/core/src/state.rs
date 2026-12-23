@@ -4,8 +4,9 @@ mod snapshot;
 
 use std::{
     collections::{HashMap, HashSet},
-    io,
+    io, mem,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Instant,
 };
 
@@ -18,8 +19,8 @@ use url::Url;
 use crate::{
     Account, Connection, EffectiveSettings, EnterpriseConfig, IconError, JsonFile, JsonFileError,
     Organization, OrganizationId, PageState, Platform, Proxy, ProxyProblem, SavedOrganizations,
-    SavedSettings, ServerInfo, Settings, UnreadCounts, UpdateStatus, User,
-    organization_icons::OrganizationIcons,
+    SavedSettings, ServerInfo, Settings, UnreadCounts, UnsavedChoice, UpdateStatus, User,
+    latest_file::LatestFile, organization_icons::OrganizationIcons,
 };
 
 pub use loading::Folders;
@@ -40,7 +41,9 @@ pub struct AppInfo {
 #[derive(Debug)]
 pub struct State {
     app: AppInfo,
-    organizations_file: JsonFile,
+    organizations_file: Arc<LatestFile>,
+    /// Whether the disk doesn't have the active organization yet.
+    is_choice_unsaved: bool,
     organizations_copy: JsonFile,
     settings_file: JsonFile,
     settings_copy: JsonFile,
@@ -454,15 +457,21 @@ impl State {
             .ok_or(StateError::UnknownOrganization)?;
         saved.active_organization_id = Some(organization_id);
         if saved != self.saved {
-            // Each file takes time on the disk, and the user waits for this. The
-            // copy needs only the list, which stays the same. `save` has logged
-            // the error.
-            let _ = save(&self.organizations_file, &saved);
+            // The user waits for this, and a disk can take seconds. The copy needs
+            // only the list, which stays the same.
             self.saved = saved;
+            self.is_choice_unsaved = true;
         }
         self.view = View::Organization;
         self.remember_use();
         Ok(())
+    }
+
+    /// The active organization, if it still has to be saved. This can take long, so
+    /// nothing should wait for it.
+    pub fn take_unsaved_choice(&mut self) -> Option<UnsavedChoice> {
+        mem::take(&mut self.is_choice_unsaved)
+            .then(|| UnsavedChoice::new(self.organizations_file.clone(), self.saved.clone()))
     }
 
     fn remember_use(&mut self) {
@@ -598,7 +607,9 @@ impl State {
     /// Saves what pages have said, before the app ends.
     pub fn save_page_reports(&self) {
         // `save` logs the error.
-        let _ = save(&self.organizations_file, &self.saved);
+        let _ = self
+            .organizations_file
+            .write(&self.saved, |file| save(file, &self.saved));
     }
 
     /// Forgets the page of an organization that is gone, or has moved.
@@ -698,7 +709,8 @@ impl State {
     }
 
     fn write_organizations(&self, saved: &SavedOrganizations) -> Result<(), SaveError> {
-        save(&self.organizations_file, saved)?;
+        self.organizations_file
+            .write(saved, |file| save(file, saved))?;
         log_error(self.organizations_copy.write(saved));
         Ok(())
     }
@@ -1163,6 +1175,41 @@ mod tests {
     }
 
     #[test]
+    fn the_newest_choice_is_saved() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let ids = add(&mut state, &["a.test", "b.test", "c.test"]);
+        let active_id = || fixture.load().active_organization_id();
+        assert!(state.take_unsaved_choice().is_none());
+
+        // The first one gets to the disk last.
+        state.activate_organization(ids[0]).unwrap();
+        let first = state.take_unsaved_choice().unwrap();
+        state.activate_organization(ids[1]).unwrap();
+        state.take_unsaved_choice().unwrap().save().unwrap();
+        first.save().unwrap();
+        assert!(state.take_unsaved_choice().is_none());
+        assert_eq!(active_id(), Some(ids[1]));
+
+        state.activate_organization(ids[2]).unwrap();
+        let choice = state.take_unsaved_choice().unwrap();
+        state.remove_organization(ids[0]).unwrap();
+        choice.save().unwrap();
+        assert_eq!(fixture.load().organizations().ids(), ids[1..]);
+        assert_eq!(active_id(), Some(ids[2]));
+
+        // Without a thread that saves, the end of the app does it.
+        state.activate_organization(ids[1]).unwrap();
+        state.save_page_reports();
+        assert_eq!(active_id(), Some(ids[1]));
+
+        // It doesn't make a slow disk write the same again.
+        fs::remove_dir_all(&fixture.folders.config).unwrap();
+        state.save_page_reports();
+        assert!(!fixture.folders.config.exists());
+    }
+
+    #[test]
     fn removing_the_active_organization_activates_the_next() {
         let fixture = Fixture::new();
         let mut state = fixture.load();
@@ -1289,6 +1336,7 @@ mod tests {
         assert_eq!(names(&fixture.load()), ["a.test", "b.test"]);
 
         state.activate_organization(ids[0]).unwrap();
+        state.take_unsaved_choice().unwrap().save().unwrap();
         assert_eq!(names(&fixture.load()), ["A", "b.test"]);
     }
 
@@ -1485,6 +1533,7 @@ mod tests {
         assert_eq!(ids_by_use(&state), [b, a, c]);
 
         // Only the active one is known after a start.
+        state.take_unsaved_choice().unwrap().save().unwrap();
         let mut state = fixture.load();
         assert_eq!(ids_by_use(&state), [b, a, c]);
         state.activate_organization(c).unwrap();

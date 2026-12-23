@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use serde::{Deserialize, Serialize};
@@ -12,7 +13,7 @@ use super::{AppInfo, State, View, log_error};
 use crate::{
     ElectronImport, EnterpriseConfig, ImportRecord, JsonFile, JsonFileError, Proxy,
     SavedOrganizations, SavedSettings, ServerInfo, UnreadCounts, UpdateStatus,
-    organization_icons::OrganizationIcons,
+    latest_file::LatestFile, organization_icons::OrganizationIcons,
 };
 
 /// Where the app finds its files.
@@ -74,7 +75,8 @@ impl State {
 
         let mut state = Self {
             app,
-            organizations_file,
+            organizations_file: Arc::new(LatestFile::new(organizations_file)),
+            is_choice_unsaved: false,
             organizations_copy,
             settings_file,
             settings_copy,
@@ -433,6 +435,7 @@ mod tests {
             state.move_organization(ids[2], -1).unwrap();
             // The copy doesn't follow this, so that a switch is quick.
             state.activate_organization(ids[1]).unwrap();
+            state.take_unsaved_choice().unwrap().save().unwrap();
             let list = state.organizations().clone();
 
             let file = fixture.folders.config.join("organizations.json");
