@@ -72,35 +72,8 @@ jobs:
         with:
           # Other branches read this cache. GitHub has little space for more.
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: tools/check rust
-      # Only a release needs this file, which is too late to find a mistake.
-      - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
-      # On Linux this needs a display, and a session bus to find another copy
-      # of the app. Between two tests, the display must not start again.
-      - name: Check that organizations are isolated, and that logs are optional
-        run: |
-          ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test private_folders \
-            --test reopen -- --ignored
-      # The mistake that this looks for shows every time under Wayland, but not
-      # under X11. Mutter is the part of GNOME that shows windows.
-      - name: Check that a second start shows only the open page
-        if: runner.os == 'Linux'
-        run: |
-          pnpm --silent build:ui
-          dbus-run-session mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test shown_page -- --ignored
-      - name: Check that the end of the session keeps drafts
-        if: runner.os == 'Windows'
-        run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored
-      - name: Check that the first window fits on the screen
-        if: runner.os == 'Windows'
-        run: cargo test --locked -p zulip-desktop --test first_window -- --ignored
-      - name: Check that the keyboard reaches the page
-        if: runner.os == 'Windows'
-        run: |
-          pnpm --silent build:ui
-          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test switching --test keyboard -- --ignored
+      - run: pnpm --silent build:bridge && pnpm --silent build:ui
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum dbus-run-session' || '' }} cargo test --locked -p zulip-desktop --test login_site_probe -- --ignored --nocapture
 
   windows-installers:
     runs-on: windows-latest

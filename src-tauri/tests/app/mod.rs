@@ -44,12 +44,13 @@ impl Data {
         Ok(Self { profile, folders })
     }
 
-    pub(crate) fn start_app(&self, options: &[&str]) -> io::Result<App> {
-        let process = Command::new(env!("CARGO_BIN_EXE_zulip-desktop"))
+    /// The command that starts the app with this data.
+    pub(crate) fn command(&self, options: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_zulip-desktop"));
+        command
             .arg(format!("--profile={}", self.profile))
-            .args(options)
-            .spawn()?;
-        Ok(App { process })
+            .args(options);
+        command
     }
 }
 
@@ -65,6 +66,13 @@ impl Drop for Data {
 
 pub(crate) struct App {
     pub(crate) process: Child,
+}
+
+impl App {
+    pub(crate) fn start(mut command: Command) -> io::Result<Self> {
+        let process = command.spawn()?;
+        Ok(Self { process })
+    }
 }
 
 impl Drop for App {
@@ -112,7 +120,7 @@ fn web_view_folder(organization_id: OrganizationId) -> Option<PathBuf> {
 pub(crate) fn serve(
     answer: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
 ) -> io::Result<String> {
-    let listener = TcpListener::bind("localhost:0")?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://localhost:{}", listener.local_addr()?.port());
     let answer = Arc::new(answer);
     thread::spawn(move || {
@@ -137,6 +145,7 @@ fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> i
     }
     let path = request.split(' ').nth(1).unwrap_or_default();
     let (status, body) = match answer(path) {
+        Some(body) if path.starts_with("/idp") => ("503 Service Unavailable", body),
         Some(body) => ("200 OK", body),
         None => ("404 Not Found", String::new()),
     };
