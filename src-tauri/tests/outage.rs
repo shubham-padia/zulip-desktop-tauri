@@ -80,13 +80,13 @@ fn the_login_opens_when_its_site_is_back() {
 fn hang_up(listener: TcpListener, path: &'static str, count: u32) -> io::Result<TcpListener> {
     let (sender, listeners) = mpsc::channel();
     thread::spawn(move || sender.send(refuse(listener, path, count)));
-    listeners.recv_timeout(TIMEOUT).map_err(io::Error::other)?
+    listeners.recv_timeout(TIMEOUT).map_err(io::Error::other)
 }
 
-fn refuse(listener: TcpListener, path: &str, count: u32) -> io::Result<TcpListener> {
+fn refuse(listener: TcpListener, path: &str, count: u32) -> TcpListener {
     let mut request_count = 0;
     while request_count < count {
-        let (stream, _) = listener.accept()?;
+        let stream = app::accept(&listener);
         // A web view can open a connection and not use it. On macOS, this fails if
         // the web view has closed it already.
         let is_open = stream
@@ -96,5 +96,5 @@ fn refuse(listener: TcpListener, path: &str, count: u32) -> io::Result<TcpListen
             request_count += 1;
         }
     }
-    Ok(listener)
+    listener
 }
