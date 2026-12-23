@@ -63,9 +63,7 @@ pub(crate) fn save_and_show(app: &AppHandle) {
 }
 
 fn try_save(app: &AppHandle) -> Result<PathBuf, Box<dyn Error>> {
-    let settings = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.without_proxy());
+    let settings = app.state::<AppState>().settings().without_proxy();
     let file = downloads::unused_path(app, "Zulip logs.zip")?;
     let about = format!(
         "Zulip {}\n{} ({ARCH})\n",

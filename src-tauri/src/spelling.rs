@@ -113,9 +113,7 @@ pub(crate) fn choose_languages(webview: &Webview) -> tauri::Result<()> {
 
     let app = webview.app_handle();
     let default = default_languages(&dictionaries(app));
-    let settings = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings);
+    let settings = app.state::<AppState>().settings();
     webview.with_webview(move |webview| {
         let languages: Vec<String> = zulip_desktop_core::languages_to_check(&settings, default)
             .iter()

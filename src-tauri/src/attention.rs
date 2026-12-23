@@ -8,9 +8,7 @@ use crate::{app_state::AppState, shell};
 ///
 /// The other systems have nothing like it that the user can turn off here.
 pub(crate) fn ask(app: &AppHandle) {
-    let is_wanted = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.may_flash_taskbar());
+    let is_wanted = app.state::<AppState>().settings().may_flash_taskbar();
     if !cfg!(windows) || !is_wanted {
         return;
     }

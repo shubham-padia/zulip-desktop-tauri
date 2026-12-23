@@ -7,7 +7,9 @@ use std::{
 
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use tokio::sync::Notify;
-use zulip_desktop_core::{Folders, OrganizationId, PageState, Snapshot, State, last_used_folder};
+use zulip_desktop_core::{
+    Folders, OrganizationId, PageState, Settings, Snapshot, State, last_used_folder,
+};
 
 use crate::{
     badge, custom_css, i18n, menu, organization_icons, pages, platform, shell, sounds, spelling,
@@ -47,6 +49,10 @@ impl AppState {
 
     pub(crate) fn read<T>(&self, read: impl FnOnce(&State) -> T) -> T {
         read(&lock(&self.state))
+    }
+
+    pub(crate) fn settings(&self) -> Settings {
+        self.read(State::settings).settings
     }
 
     /// Saves what is only in the memory, before the app ends.

@@ -39,8 +39,7 @@ pub(crate) struct CustomCss {
 }
 
 fn file(app: &AppHandle) -> Option<PathBuf> {
-    app.state::<AppState>()
-        .read(|state| state.settings().settings.custom_css_file)
+    app.state::<AppState>().settings().custom_css_file
 }
 
 /// Follows the setting in every page.

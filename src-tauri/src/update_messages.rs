@@ -362,6 +362,5 @@ fn show_notification(app: &AppHandle, version: &str) {
 }
 
 fn may_notify(app: &AppHandle) -> bool {
-    app.state::<AppState>()
-        .read(|state| state.settings().settings.may_notify())
+    app.state::<AppState>().settings().may_notify()
 }

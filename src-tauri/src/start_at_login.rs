@@ -80,9 +80,7 @@ pub(crate) fn turn_off(app: &AppHandle) -> Result {
 
 /// Tells the system when the setting changes.
 pub(crate) fn update(app: &AppHandle) -> Result {
-    let is_on = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.start_at_login);
+    let is_on = app.state::<AppState>().settings().start_at_login;
     app.state::<StartAtLogin>()
         .0
         .update(is_on, |_| match app.try_state::<AutoLaunchManager>() {

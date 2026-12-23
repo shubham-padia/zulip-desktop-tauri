@@ -100,9 +100,7 @@ pub(crate) struct DownloadsFolder {
 /// Returns `None` if the user has no home folder, and has not chosen another
 /// one.
 pub(crate) fn find_folder(app: &AppHandle) -> Option<DownloadsFolder> {
-    let chosen = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.downloads_folder);
+    let chosen = app.state::<AppState>().settings().downloads_folder;
     let path = chosen.or_else(|| system_folder(app).ok())?;
     let is_missing = !is_usable(&path);
     Some(DownloadsFolder { path, is_missing })
@@ -169,9 +167,7 @@ pub(crate) fn handle(
 /// can have switched to another organization before the server answered.
 fn explain_refusal(app: &AppHandle, source: &DownloadSource, file_name: &str) {
     let organization_id = source.organization_id;
-    let may_notify = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.may_notify());
+    let may_notify = app.state::<AppState>().settings().may_notify();
     if !may_notify {
         return;
     }
@@ -298,9 +294,7 @@ fn system_folder(app: &AppHandle) -> tauri::Result<PathBuf> {
 
 /// Where to save a file that the app itself makes.
 pub(crate) fn unused_path(app: &AppHandle, name: &str) -> tauri::Result<PathBuf> {
-    let settings = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings);
+    let settings = app.state::<AppState>().settings();
     let folder = folder(app, &settings)?;
     let state = app.state::<DownloadsState>();
     Ok(lock(&state.downloads).unused_path(&folder, name))
