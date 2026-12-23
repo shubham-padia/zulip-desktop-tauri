@@ -37,7 +37,7 @@ export default defineConfig(
             },
         },
         settings: {
-            formatjs: {additionalFunctionNames: ["$t"]},
+            formatjs: {additionalFunctionNames: ["$t", "$t_html"]},
             "import-x/resolver-next": [createTypeScriptImportResolver()],
         },
         rules: {
