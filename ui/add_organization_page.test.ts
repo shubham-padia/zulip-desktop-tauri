@@ -294,6 +294,14 @@ test.each<[FindOrganizationError, string]>([
         "No Zulip organization found at b.test. Check the address and try again.",
     ],
     [
+        {server_error: "https://b.test"},
+        "b.test has a problem right now. Try again in a few minutes.",
+    ],
+    [
+        {unreachable: "https://b.test"},
+        "Can't reach b.test. Check the address and your internet connection, and try again.",
+    ],
+    [
         {invalid_certificate: "https://b.test"},
         "The certificate for b.test isn't valid, so Zulip didn't connect.",
     ],
