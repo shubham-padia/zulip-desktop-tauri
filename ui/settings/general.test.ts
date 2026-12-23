@@ -50,9 +50,9 @@ test("the user finds each language under its own name", async () => {
         expect(options("setting-language")).toEqual([
             "System default",
             "Deutsch",
-            "English",
+            "English (United States)",
             "العربية",
-            "简体中文",
+            "中文（简体）",
         ]);
     });
     expect(menu("setting-language").value).toBe("de");
@@ -67,9 +67,9 @@ test("a language that the app has no translation for is still shown", async () =
     show({language: "de-AT"});
 
     await vi.waitFor(() => {
-        expect(options("setting-language")).toContain("English");
+        expect(options("setting-language")).toContain("English (United States)");
     });
-    expect(options("setting-language")).toContain("Österreichisches Deutsch");
+    expect(options("setting-language")).toContain("Deutsch (Österreich)");
     expect(menu("setting-language").value).toBe("de-AT");
 });
 
@@ -83,12 +83,12 @@ test("the user chooses up to three languages for spelling", async () => {
     shell.show(example_snapshot());
     show({});
     await vi.waitFor(() => {
-        expect(options(id)).toEqual(["Add a language", "Deutsch", "Français", "Not a code"]);
+        expect(options(id)).toEqual(["Add a language", "Deutsch", "Français", "not a code"]);
     });
 
     show({check_spelling: false});
     expect(menu(id).disabled).toBe(true);
-    expect(button("Remove American English").disabled).toBe(true);
+    expect(button("Remove English (United States)").disabled).toBe(true);
     show({});
 
     choose(id, "de");

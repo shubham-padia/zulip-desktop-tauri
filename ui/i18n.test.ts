@@ -3,7 +3,7 @@ import {beforeAll, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {$t} from "./i18n.ts";
+import {$t, name_of_language} from "./i18n.ts";
 import {button, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
@@ -95,4 +95,9 @@ test("the app has another direction for some languages", async () => {
     await vi.waitFor(() => {
         expect(document.documentElement.dir).toBe("ltr");
     });
+});
+
+test("a language that the web view can't name has its name too", () => {
+    expect(name_of_language("cy")).toBe("Cymraeg");
+    expect(name_of_language("mn")).toBe("Монгол");
 });
