@@ -12,6 +12,8 @@ mod clipboard;
 mod commands;
 mod confirm;
 mod connections;
+#[cfg(target_os = "linux")]
+mod context_menu;
 mod crashes;
 mod custom_css;
 mod dialogs;

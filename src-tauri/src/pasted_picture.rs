@@ -7,19 +7,14 @@
 use std::{sync::Mutex, time::Duration};
 
 use gtk::{Clipboard, gdk};
-use tauri::{AppHandle, Manager, Webview, async_runtime};
+use tauri::{AppHandle, Manager, async_runtime};
 use tokio::{
     sync::oneshot::{self, Receiver},
     time,
 };
-use webkit2gtk::{
-    ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, WebView, WebViewExt,
-    gio::{SimpleAction, prelude::ActionExt},
-    glib::object::ObjectExt,
-};
 use zulip_desktop_core::OrganizationId;
 
-use crate::{app_state::lock, i18n::tr, pages};
+use crate::{app_state::lock, pages};
 
 /// Some programs answer with their text, whatever the app asks for.
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -92,52 +87,6 @@ pub(crate) fn keep(app: &AppHandle, organization_id: OrganizationId) {
         time::sleep(LONGEST_WAIT).await;
         app.state::<PastedPicture>().forget(number);
     });
-}
-
-/// Replaces "Paste" in the context menu, which belongs to the web view and doesn't
-/// tell the app about a paste.
-pub(crate) fn watch_context_menu(
-    webview: &Webview,
-    organization_id: OrganizationId,
-) -> tauri::Result<()> {
-    let app = webview.app_handle().clone();
-    webview.with_webview(move |webview| {
-        webview
-            .inner()
-            .connect_context_menu(move |webview, menu, _, _| {
-                for (position, item) in (0..).zip(menu.items()) {
-                    if item.stock_action() == ContextMenuAction::Paste {
-                        let is_enabled = item.gaction().is_some_and(|action| action.is_enabled());
-                        let action = paste_action(&app, webview, organization_id);
-                        action.set_enabled(is_enabled);
-                        menu.remove(&item);
-                        menu.insert(
-                            &ContextMenuItem::from_gaction(&action, &tr("Paste"), None),
-                            position,
-                        );
-                    }
-                }
-                // The menu opens as usual.
-                false
-            });
-    })
-}
-
-fn paste_action(
-    app: &AppHandle,
-    webview: &WebView,
-    organization_id: OrganizationId,
-) -> SimpleAction {
-    let action = SimpleAction::new("paste", None);
-    let app = app.clone();
-    let webview = webview.downgrade();
-    action.connect_activate(move |_, _| {
-        if let Some(webview) = webview.upgrade() {
-            keep(&app, organization_id);
-            webview.execute_editing_command("Paste");
-        }
-    });
-    action
 }
 
 /// Returns the picture as a PNG file, or `None` if there is none for this page.
