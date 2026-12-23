@@ -38,7 +38,6 @@ it, so don't pass it on.
 | macOS 14 or later, Apple silicon | `.dmg`               | Yes                                          |
 | macOS 14 or later, Intel         | `.dmg`               | Yes                                          |
 | Windows, x64                     | `-setup.exe`, `.msi` | Yes                                          |
-| Linux, x64 and arm64             | `.AppImage`          | Yes                                          |
 | Debian 12, Ubuntu 22.04 or later | `.deb`               | No, it only says that there is a new version |
 
 A release also has `.app.tar.gz` and `.sig` files and `updates.json`, which
@@ -48,8 +47,6 @@ Each package has the license of the app in it, and
 `third-party-licenses.txt` with those of the Rust and JavaScript packages,
 the icons and the fonts that it contains. `tools/release.ts write-licenses`
 makes that file. When you add an icon set or a font, add its license there.
-An AppImage also contains libraries of the system. Their licenses are in
-its folder `usr/share/doc`.
 
 ## How the app updates itself
 
@@ -105,6 +102,15 @@ update again.** If it leaks, whoever has it can sign updates.
 
   Until the app for macOS is signed and notarized, the release workflow
   stops, and only trial builds work.
+
+- **An AppImage, for other Linux distributions.** It has its own copy of
+  WebKitGTK, and the pages of organizations in it are not [isolated from the
+  user's files](architecture.md#isolation-of-pages-on-linux). Before a release
+  can have one:
+
+  - its pages have to be isolated, on a system that allows that;
+  - somebody has to release the app again soon after each security fix of
+    WebKitGTK, because updates of the system don't reach the copy.
 
 - **Other ways to install that zulip-desktop has:** an APT repository, Snap,
   Flathub and Homebrew.

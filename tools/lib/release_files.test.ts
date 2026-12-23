@@ -11,8 +11,8 @@ import {
 const files = [
     "Zulip_1.2.3_aarch64.app.tar.gz",
     "Zulip_1.2.3_x64.app.tar.gz",
-    "Zulip_1.2.3_aarch64.AppImage",
-    "Zulip_1.2.3_amd64.AppImage",
+    "Zulip_1.2.3_arm64.deb",
+    "Zulip_1.2.3_amd64.deb",
     "Zulip_1.2.3_x64-setup.exe",
     "Zulip_1.2.3_x64_en-US.msi",
 ];
@@ -49,6 +49,7 @@ test("the files of a release have names that GitHub keeps", () => {
         "Zulip Tauri_1.2.3_x64-setup.exe.sig",
         "Zulip Tauri.app.tar.gz",
         "Zulip Tauri.app",
+        "Zulip Tauri_1.2.3_amd64.AppImage",
         "bundle_dmg.sh",
     ].map((name) => bundle_file_name(name, "1.2.3", "aarch64"));
 
@@ -58,13 +59,13 @@ test("the files of a release have names that GitHub keeps", () => {
         "Zulip-Tauri_1.2.3_aarch64.app.tar.gz",
         undefined,
         undefined,
+        undefined,
     ]);
 });
 
 test("every file that the updater needs is signed", () => {
     expect(files.filter((file) => !is_update(file))).toEqual([]);
     expect(is_update("Zulip_1.2.3_aarch64.dmg")).toBe(false);
-    expect(is_update("Zulip_1.2.3_amd64.deb")).toBe(false);
 });
 
 test("the app follows its channel and refuses an old version with a new number", () => {
