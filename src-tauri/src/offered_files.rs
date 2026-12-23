@@ -7,7 +7,7 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -26,6 +26,9 @@ const ANSWER_TIME: Duration = Duration::from_secs(2);
 /// How long a network folder can take to answer. Later, the user can be somewhere
 /// else in the page.
 const LONGEST_CHECK: Duration = Duration::from_secs(10);
+
+/// What is here isn't stored on the disk. It shows running programs and devices.
+const SYSTEM_FOLDERS: [&str; 3] = ["/dev", "/proc", "/sys"];
 
 /// The last files for each page.
 #[derive(Default)]
@@ -130,7 +133,7 @@ pub(crate) fn local_paths(addresses: &[impl AsRef<str>]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Leaves out folders.
+/// Leaves out folders, and what only looks like a file.
 ///
 /// A folder on the network can answer late or never, so another thread looks at
 /// the paths.
@@ -138,7 +141,7 @@ pub(crate) async fn existing_files(paths: Vec<PathBuf>) -> Vec<String> {
     let files = async_runtime::spawn_blocking(|| {
         paths
             .into_iter()
-            .filter(|path| path.is_file())
+            .filter(|path| path.is_file() && !is_in_system_folder(path))
             .filter_map(|path| path.into_os_string().into_string().ok())
             .collect()
     });
@@ -155,8 +158,18 @@ pub(crate) async fn existing_files(paths: Vec<PathBuf>) -> Vec<String> {
     }
 }
 
+fn is_in_system_folder(path: &Path) -> bool {
+    // Links there lead out again, so the path has to be followed step by step.
+    path.ancestors().any(|path| {
+        path.canonicalize()
+            .is_ok_and(|path| SYSTEM_FOLDERS.iter().any(|folder| path.starts_with(folder)))
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
+
     use super::*;
 
     fn offer_file(files: &OfferedFiles, id: OrganizationId, now: Instant) -> [String; 1] {
@@ -213,5 +226,26 @@ mod tests {
         let files = async_runtime::block_on(existing_files(paths));
 
         assert_eq!(files, [file.path().to_str().unwrap()]);
+    }
+
+    #[test]
+    fn a_page_never_gets_the_files_of_the_system() {
+        let folder = tempfile::tempdir().unwrap();
+        let link = folder.path().join("link");
+        symlink("/proc/version", &link).unwrap();
+        let paths = [
+            link,
+            "/proc/version".into(),
+            "/home/../proc/version".into(),
+            // This leads out of the folder.
+            "/proc/self/cwd/Cargo.toml".into(),
+        ];
+        for path in &paths {
+            assert!(path.is_file(), "{}", path.display());
+        }
+
+        let files = async_runtime::block_on(existing_files(paths.to_vec()));
+
+        assert_eq!(files, Vec::<String>::new());
     }
 }
