@@ -27,7 +27,12 @@ import {
 } from "./connection_page.ts";
 import {$t, set_translation} from "./i18n.ts";
 import {notice, notice_announcement} from "./notice.ts";
-import {display_name, forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
+import {
+    active_organization,
+    display_name,
+    forget_broken_icons,
+    forget_icons_of_changed,
+} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
 import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
@@ -255,13 +260,6 @@ function organization_page(organization: OrganizationSnapshot, snapshot: Snapsho
         return connection_problem_page(organization, problem, next_attempt, snapshot);
     }
     return html`<div class="web-area"></div>`;
-}
-
-function active_organization({
-    organizations,
-    active_organization_id,
-}: Snapshot): OrganizationSnapshot | undefined {
-    return organizations.find((each) => each.organization_id === active_organization_id);
 }
 
 function follow_web_area(): void {

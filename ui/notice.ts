@@ -10,7 +10,7 @@ import * as commands from "./commands.ts";
 import {save_error_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {icon} from "./icons.ts";
-import {display_url} from "./organization.ts";
+import {active_organization, display_url} from "./organization.ts";
 import {platform} from "./platform.ts";
 import {redraw} from "./redraw.ts";
 
@@ -109,16 +109,12 @@ function full_screen_notice(): StatusNotice {
 }
 
 // The web view of the system can't use the logins of zulip-desktop.
-function new_login_notice({
-    organizations,
-    active_organization_id,
-    imported_organization_ids,
-}: Snapshot): StatusNotice | null {
-    const active = organizations.find((each) => each.organization_id === active_organization_id);
+function new_login_notice(snapshot: Snapshot): StatusNotice | null {
+    const active = active_organization(snapshot);
     if (
         is_new_login_notice_dismissed ||
         active?.connection.type !== "logged_out" ||
-        !imported_organization_ids.includes(active.organization_id)
+        !snapshot.imported_organization_ids.includes(active.organization_id)
     ) {
         return null;
     }
@@ -134,11 +130,8 @@ function new_login_notice({
     };
 }
 
-function outdated_server_notice({
-    organizations,
-    active_organization_id,
-}: Snapshot): StatusNotice | null {
-    const active = organizations.find((each) => each.organization_id === active_organization_id);
+function outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
+    const active = active_organization(snapshot);
     if (
         active === undefined ||
         active.outdated_version === null ||
