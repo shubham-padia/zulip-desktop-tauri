@@ -48,7 +48,35 @@
             "signingIdentity": "-"
         },
         "windows": {
-            "minimumWebview2Version": "123.0.2420.53"
+            "minimumWebview2Version": "123.0.2420.53",
+            "nsis": {
+                "languages": [
+                    "English",
+                    "Arabic",
+                    "Bulgarian",
+                    "Dutch",
+                    "Farsi",
+                    "French",
+                    "German",
+                    "Hebrew",
+                    "Italian",
+                    "Japanese",
+                    "Korean",
+                    "Norwegian",
+                    "Polish",
+                    "Portuguese",
+                    "PortugueseBR",
+                    "Russian",
+                    "SimpChinese",
+                    "Spanish",
+                    "SpanishInternational",
+                    "Swedish",
+                    "TradChinese",
+                    "Turkish",
+                    "Ukrainian",
+                    "Vietnamese"
+                ]
+            }
         }
     }
 }
