@@ -257,6 +257,7 @@ fn set_up(app: &App, arguments: &Arguments) {
 
 fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     let reset_result = reset::finish(app.handle());
+    app_state::protect_folders(app.handle())?;
     let folders = app_state::folders(app, arguments.profile.is_some())?;
     let app_info = AppInfo {
         version: app.package_info().version.to_string(),

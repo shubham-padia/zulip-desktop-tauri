@@ -94,6 +94,7 @@ The app's folder in the system's folder for settings has:
 
 The logs and the profiles are where each system keeps such data. Administrators
 have their own file. See [managed installations](managed-installations.md).
+Other users of the computer can't open the app's folders.
 
 ## Isolation of pages on Linux
 

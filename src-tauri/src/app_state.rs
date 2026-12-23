@@ -1,6 +1,7 @@
 //! Shares the app's state, and tells the shell when it changes.
 
 use std::{
+    path::PathBuf,
     sync::{Mutex, MutexGuard, PoisonError},
     time::Instant,
 };
@@ -9,6 +10,7 @@ use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use tokio::sync::Notify;
 use zulip_desktop_core::{
     Folders, OrganizationId, PageState, Settings, Snapshot, State, last_used_folder,
+    make_private_folder,
 };
 
 use crate::{
@@ -178,6 +180,31 @@ impl<T: PartialEq> Shown<T> {
 /// is complete.
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Where the app and its web views save files. Two of these can be the same.
+pub(crate) fn own_folders(app: &AppHandle) -> tauri::Result<[PathBuf; 4]> {
+    let path = app.path();
+    Ok([
+        path.app_config_dir()?,
+        path.app_data_dir()?,
+        path.app_local_data_dir()?,
+        path.app_cache_dir()?,
+    ])
+}
+
+/// Keeps other users of the computer from the logins and the messages in the
+/// app's folders. Some systems let them open the home folder, and WebKitGTK
+/// lets everyone read its files.
+pub(crate) fn protect_folders(app: &AppHandle) -> tauri::Result<()> {
+    // On macOS, the logs are somewhere else.
+    let logs = app.path().app_log_dir()?;
+    for folder in own_folders(app)?.iter().chain([&logs]) {
+        if let Err(error) = make_private_folder(folder) {
+            log::error!("Could not protect {}: {error}", folder.display());
+        }
+    }
+    Ok(())
 }
 
 /// `has_own_profile` is for a copy of the app that is being tested, which must

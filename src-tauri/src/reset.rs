@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager, async_runtime};
 use zulip_desktop_core::{Reset, ResetError, State};
 
 use crate::{
-    app_state::AppState,
+    app_state::{self, AppState},
     confirm::{self, Question},
     dialogs,
     i18n::{tr, tr_with},
@@ -78,15 +78,12 @@ fn request(app: &AppHandle) -> Result<(), Box<dyn Error>> {
 
 /// Deletes everything if the user asked for that before the app started again.
 pub(crate) fn finish(app: &AppHandle) -> Result<(), Box<dyn Error>> {
-    let path = app.path();
-    let config = path.app_config_dir()?;
-    let folders = [
-        config.clone(),
-        path.app_data_dir()?,
-        path.app_local_data_dir()?,
-        path.app_cache_dir()?,
-    ];
+    let logs = app.path().app_log_dir()?;
     // The app already writes to the log, which can also tell what was wrong.
-    Reset::new(&config).finish(&folders, &path.app_log_dir()?, || thread::sleep(PAUSE))?;
+    Reset::new(&app.path().app_config_dir()?).finish(
+        &app_state::own_folders(app)?,
+        &logs,
+        || thread::sleep(PAUSE),
+    )?;
     Ok(())
 }
