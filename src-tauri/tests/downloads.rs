@@ -82,8 +82,13 @@ impl Server {
                     file.unwrap_or_default().to_owned()
                 }
             };
-            let length = if path == CUT_FILE { 1000 } else { text.len() };
-            Some(Page { text, length })
+            let mut page = Page::from(text);
+            match path {
+                CUT_FILE => page.length = 1000,
+                VISIBLE_FILE => page = compress(&page.body)?,
+                _ => {}
+            }
+            Some(page)
         });
         Ok(Self {
             address,
@@ -103,6 +108,27 @@ impl Server {
         self.wait_for(file)?;
         Ok(())
     }
+}
+
+/// Compresses a file, which makes a small one longer. A web view gives the app
+/// the file as it was, so that is shorter than the server said.
+///
+/// This is a block of RFC 1951 that isn't really compressed.
+fn compress(file: &[u8]) -> Option<Page> {
+    const LAST_STORED_BLOCK: u8 = 1;
+    let length = u16::try_from(file.len()).ok()?;
+    let body = [
+        &[LAST_STORED_BLOCK][..],
+        &length.to_le_bytes(),
+        &(!length).to_le_bytes(),
+        file,
+    ]
+    .concat();
+    Some(Page {
+        length: body.len(),
+        body,
+        encoding: Some("deflate"),
+    })
 }
 
 /// The names and the texts of the files in a folder. An empty one is there only

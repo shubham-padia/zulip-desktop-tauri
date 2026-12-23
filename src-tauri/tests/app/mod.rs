@@ -133,16 +133,23 @@ pub(crate) fn listen() -> io::Result<(TcpListener, String)> {
 
 /// What a server sends.
 pub(crate) struct Page {
-    pub(crate) text: String,
-    /// The length that the server gives. If it's more than the text has, the
+    pub(crate) body: Vec<u8>,
+    /// The length that the server gives. If it's more than the body has, the
     /// server hangs up too early.
     pub(crate) length: usize,
+    /// How the server compressed the body.
+    pub(crate) encoding: Option<&'static str>,
 }
 
 impl From<String> for Page {
     fn from(text: String) -> Self {
-        let length = text.len();
-        Self { text, length }
+        let body = text.into_bytes();
+        let length = body.len();
+        Self {
+            body,
+            length,
+            encoding: None,
+        }
     }
 }
 
@@ -177,13 +184,20 @@ pub(crate) fn read_path(stream: &TcpStream) -> io::Result<String> {
 
 /// Answers a request with a page.
 pub(crate) fn respond(mut stream: &TcpStream, page: Option<impl Into<Page>>) -> io::Result<()> {
-    let (status, Page { text, length }) = match page {
+    let (status, page) = match page {
         Some(page) => ("200 OK", page.into()),
         None => ("404 Not Found", String::new().into()),
     };
+    let Page {
+        body,
+        length,
+        encoding,
+    } = page;
+    let encoding = encoding.map_or_default(|encoding| format!("Content-Encoding: {encoding}\r\n"));
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {length}\r\n\
-         Connection: close\r\n\r\n{text}"
-    )
+         {encoding}Connection: close\r\n\r\n"
+    )?;
+    stream.write_all(&body)
 }
