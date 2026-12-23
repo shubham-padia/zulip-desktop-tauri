@@ -4,6 +4,8 @@
 // dragged one never leaves the rail, and this doesn't use the drag and drop of
 // HTML, because the page of the organization would accept the drop.
 
+import assert from "minimalistic-assert";
+
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 
@@ -91,7 +93,7 @@ export function is_dragging(): boolean {
 }
 
 export function is_dragged({organization_id}: OrganizationSnapshot): boolean {
-    return is_dragging() && drag!.organization_ids[drag!.index] === organization_id;
+    return is_dragging() && drag?.organization_ids[drag.index] === organization_id;
 }
 
 // A click of the keyboard has no detail.
@@ -116,7 +118,8 @@ function ids(organizations: OrganizationSnapshot[]): OrganizationId[] {
 }
 
 function follow_pointer(event: PointerEvent): void {
-    const {step, pointer_y} = drag!;
+    assert(drag !== undefined);
+    const {step, pointer_y} = drag;
     const is_main_button_pressed = event.buttons % 2 === 1;
     if (!is_main_button_pressed) {
         // The system didn't tell when the user released the button.
@@ -127,13 +130,13 @@ function follow_pointer(event: PointerEvent): void {
         if (Math.abs(event.clientY - pointer_y) <= START_DISTANCE) {
             return;
         }
-        start_drag(drag!);
+        start_drag(drag);
         // The list can have changed since the press.
         if (drag === undefined) {
             return;
         }
     }
-    drag!.pointer_y = event.clientY;
+    drag.pointer_y = event.clientY;
     place_rows();
 }
 
@@ -186,7 +189,8 @@ function handle_key(event: KeyboardEvent): void {
 }
 
 function drop(): void {
-    const dropped = drag!;
+    assert(drag !== undefined);
+    const dropped = drag;
     const step_count = moved_steps(dropped);
     if (dropped.step === "pressed" || step_count === 0) {
         end_drag();

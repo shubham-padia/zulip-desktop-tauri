@@ -1,5 +1,6 @@
 import {type TemplateResult, html, render} from "lit-html";
 import {keyed} from "lit-html/directives/keyed.js";
+import assert from "minimalistic-assert";
 
 import {listen_for_alt} from "../bridge/alt_key.ts";
 import {is_area_key} from "../bridge/area_key.ts";
@@ -185,7 +186,9 @@ function keep_focus(change: () => void): void {
     if (pane.querySelector(".web-area") !== null) {
         // A page that just appeared already has the keyboard.
         if (web_area !== null) {
-            run(commands.activate_organization(last_snapshot!.active_organization_id!));
+            const organization_id = last_snapshot?.active_organization_id;
+            assert(organization_id !== undefined && organization_id !== null);
+            run(commands.activate_organization(organization_id));
         }
         return;
     }
@@ -289,7 +292,8 @@ function follow_web_area(): void {
 }
 
 function place_page(): void {
-    const {top, right, bottom, left} = web_area!.getBoundingClientRect();
+    assert(web_area !== null);
+    const {top, right, bottom, left} = web_area.getBoundingClientRect();
     run(
         commands.place_page({
             top,

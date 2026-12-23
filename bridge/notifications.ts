@@ -1,3 +1,5 @@
+import assert from "minimalistic-assert";
+
 import type {PagePicture} from "../generated/PagePicture.ts";
 
 import {log_failure} from "./background.ts";
@@ -27,12 +29,13 @@ export class PageNotifications {
         // Notifications of an earlier page can still be on the screen, so a
         // counter would use their numbers again.
         const [number] = crypto.getRandomValues(new Uint32Array(1));
+        assert(number !== undefined);
         const {body = "", dir = "auto", lang = "", tag = "", icon = ""} = options;
         const data: unknown = options.data;
-        this.#dispatchers.set(number!, dispatch);
-        void log_failure(this.#send(number!, title, body, icon));
+        this.#dispatchers.set(number, dispatch);
+        void log_failure(this.#send(number, title, body, icon));
         const close = (): void => {
-            this.#close(number!);
+            this.#close(number);
         };
         return {
             title,

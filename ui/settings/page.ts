@@ -4,6 +4,7 @@ import {type TemplateResult, html, nothing} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 import {keyed} from "lit-html/directives/keyed.js";
 import {live} from "lit-html/directives/live.js";
+import assert from "minimalistic-assert";
 
 import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
@@ -42,7 +43,8 @@ function all_sections(snapshot: Snapshot): Section[] {
 export function settings_page(snapshot: Snapshot): TemplateResult {
     const sections = all_sections(snapshot);
     const query = settings_state.query.trim();
-    const current = sections.find(({section_id}) => section_id === settings_state.section_id)!;
+    const current = sections.find(({section_id}) => section_id === settings_state.section_id);
+    assert(current !== undefined);
     const is_searching = query !== "";
     // The list of shortcuts has nothing that takes the focus, so the keyboard
     // could not scroll it.
