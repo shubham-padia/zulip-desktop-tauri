@@ -8,7 +8,7 @@ import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
 import {watch_new_window_clicks} from "./new_window.ts";
-import {watch_pastes} from "./pasted_picture.ts";
+import * as pasted_picture from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
 import * as sounds from "./sounds.ts";
@@ -81,7 +81,7 @@ test.each([
 
     // macOS has another key for this.
     expect(vi.mocked(watch_new_window_clicks).mock.calls).toEqual(calls.new_windows);
-    expect(watch_pastes).toHaveBeenCalledTimes(calls.pastes);
+    expect(pasted_picture.watch_pastes).toHaveBeenCalledTimes(calls.pastes);
     expect(watch_picture_drags).toHaveBeenCalledTimes(calls.pastes);
     expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
     expect(replace_print).toHaveBeenCalledTimes(calls.print);

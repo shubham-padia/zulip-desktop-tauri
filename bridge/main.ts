@@ -7,7 +7,7 @@ import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
 import {watch_new_window_clicks} from "./new_window.ts";
-import {watch_pastes} from "./pasted_picture.ts";
+import * as pasted_picture from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
 import * as sounds from "./sounds.ts";
@@ -56,7 +56,7 @@ if (window.top === window && window.location.origin === page_origin) {
         watch_new_window_clicks(is_macos);
     }
     if (navigator.userAgent.includes("Linux")) {
-        watch_pastes();
+        pasted_picture.watch_pastes();
         watch_picture_drags();
     }
 }

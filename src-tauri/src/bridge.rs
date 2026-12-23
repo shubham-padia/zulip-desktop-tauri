@@ -29,14 +29,14 @@ use zulip_desktop_core::{
     ServerUrl, User,
 };
 
-#[cfg(target_os = "linux")]
-use crate::pasted_picture;
 use crate::{
     app_state::{self, AppState, lock},
     attention, idle, login, menu,
     notifications::{self, Notification, PageNotifications, PagePicture, PictureSource, Topic},
     pages, sounds,
 };
+#[cfg(target_os = "linux")]
+use crate::{offered_files, pasted_picture};
 
 /// Defines `electron_bridge` in the page. It is built from `bridge/`.
 const SCRIPT: &str = include_str!("../../dist/bridge/bridge.js");
@@ -44,6 +44,7 @@ const SCRIPT: &str = include_str!("../../dist/bridge/bridge.js");
 const PERMISSIONS: &[&str] = &[
     "allow-close-notification",
     "allow-connect-page",
+    "allow-offer-pasted-files",
     "allow-read-pasted-picture",
     "allow-report-page-event",
     "allow-show-notification",
@@ -197,6 +198,14 @@ pub(crate) enum PageMessage {
         key: String,
         x: f64,
         y: f64,
+    },
+    /// The user pasted files that they had copied. Only on Linux.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(dead_code, reason = "see pasted_picture.rs")
+    )]
+    FilesPasted {
+        key: String,
     },
     NotificationClicked {
         number: u32,
@@ -456,6 +465,32 @@ pub(crate) async fn read_pasted_picture(webview: Webview) -> Result<Response, Br
     // The answer goes to the page that is there now.
     calling_organization(&webview)?;
     Ok(Response::new(picture.unwrap_or_default()))
+}
+
+/// Offers the files that the user just pasted to the page, if the user agrees.
+/// Returns whether there are any.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub(crate) async fn offer_pasted_files(webview: Webview) -> Result<bool, BridgeError> {
+    let organization_id = calling_organization(&webview)?.organization_id;
+    let app = webview.app_handle();
+    let files = pasted_picture::read_files(app, organization_id).await;
+    if files.is_empty() {
+        return Ok(false);
+    }
+    if pasted_picture::may_have_files(app, organization_id, &files).await {
+        // Another page can be there by now.
+        calling_organization(&webview)?;
+        if let Some(key) = offered_files::offer(app, organization_id, files) {
+            // A page may ask for files after a message, but not after an answer.
+            webview.state::<PageConnections>().send(
+                app,
+                organization_id,
+                PageMessage::FilesPasted { key },
+            );
+        }
+    }
+    Ok(true)
 }
 
 /// Returns the token of a login that the user completed in their browser. The

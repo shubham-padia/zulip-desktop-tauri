@@ -284,6 +284,8 @@
     "Up to three.": "Up to three.",
     "Update it with your package manager.": "Update it with your package manager.",
     "Updates": "Updates",
+    "Upload": "Upload",
+    "Upload {count, plural, one {# file} other {# files}} to {name}?": "Upload {count, plural, one {# file} other {# files}} to {name}?",
     "Use system settings": "Use system settings",
     "Uses the languages chosen in System Settings.": "Uses the languages chosen in System Settings.",
     "Uses the languages chosen in Windows Settings.": "Uses the languages chosen in Windows Settings.",

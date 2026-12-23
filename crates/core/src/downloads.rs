@@ -417,7 +417,7 @@ pub fn safe_file_name(suggested_name: &str) -> String {
 }
 
 /// These can show a name in another order, so that `exe` looks like `pdf`.
-const fn changes_direction(character: char) -> bool {
+pub(crate) const fn changes_direction(character: char) -> bool {
     matches!(
         character,
         '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
