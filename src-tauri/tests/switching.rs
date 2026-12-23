@@ -1,5 +1,5 @@
 //! Checks that the page gets the keyboard when the user switches the
-//! organization.
+//! organization, and that it stays in its place.
 //!
 //! This clicks on the organizations in turn, so it takes the mouse. It starts
 //! while the pages load, when Tauri lost track of the focus the most.
@@ -35,13 +35,20 @@ const ROUNDS: usize = 5;
 const PAGE: &str = r#"<!DOCTYPE html>
 <title>Zulip</title>
 <script>
+    let height;
     addEventListener("focus", () => fetch("/focus"));
+    addEventListener("resize", () => {
+        height ??= innerHeight;
+        if (innerHeight !== height) {
+            fetch(`/moved/from/${height}/to/${innerHeight}`);
+        }
+    });
 </script>
 "#;
 
 #[test]
 #[ignore = "it opens the app, and takes the focus and the mouse"]
-fn switching_gives_the_page_the_keyboard() {
+fn switching_gives_the_page_the_keyboard_and_does_not_move_it() {
     let (sender, events) = mpsc::channel();
     let (load_sender, loads) = mpsc::channel();
     let own_address = Arc::new(OnceLock::new());
@@ -55,8 +62,8 @@ fn switching_gives_the_page_the_keyboard() {
         "/api/v1/server_settings" => address_for_answers
             .get()
             .map(|address: &String| web_app::server_settings(address)),
-        "/focus" => {
-            let _ = sender.send(());
+        _ if path == "/focus" || path.starts_with("/moved/") => {
+            let _ = sender.send(path.to_owned());
             Some(String::new())
         }
         _ => None,
@@ -77,7 +84,9 @@ fn switching_gives_the_page_the_keyboard() {
                 y: place.top + y,
             };
             // Earlier events are from before this click.
-            while events.try_recv().is_ok() {}
+            for event in events.try_iter() {
+                assert_eq!(event, "/focus", "the page got another size");
+            }
             // The app can miss a click while it starts.
             let start = Instant::now();
             loop {
@@ -86,7 +95,8 @@ fn switching_gives_the_page_the_keyboard() {
                     "the page did not get the keyboard"
                 );
                 front::click(&app, &mut mouse, organization).unwrap();
-                if events.recv_timeout(INTERVAL).is_ok() {
+                if let Ok(event) = events.recv_timeout(INTERVAL) {
+                    assert_eq!(event, "/focus", "the page got another size");
                     break;
                 }
             }

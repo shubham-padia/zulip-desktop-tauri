@@ -215,7 +215,15 @@ pub(crate) fn forget(app: &AppHandle) {
 }
 
 fn show(app: &AppHandle, content: &MenuContent) -> tauri::Result<()> {
-    app.set_menu(build(app, content)?)?;
+    let submenus = submenus(app, content)?;
+    match app.menu() {
+        // Without a menu bar for a moment, the page would jump up and down. The
+        // other systems only draw the window once the new one is there.
+        Some(menu) if cfg!(windows) => replace(&menu, &submenus)?,
+        _ => {
+            app.set_menu(build(app, &submenus)?)?;
+        }
+    }
     #[cfg(target_os = "linux")]
     keep_shortcuts(app)?;
     show_bar(app, content.is_bar_hidden)
@@ -248,18 +256,34 @@ fn show_bar(app: &AppHandle, is_hidden: bool) -> tauri::Result<()> {
     }
 }
 
-fn build(app: &AppHandle, content: &MenuContent) -> tauri::Result<Menu<Wry>> {
-    MenuBuilder::new(app)
-        .items(&[
-            &app_menu(app, content)?,
-            &edit_menu(app)?,
-            &view_menu(app, content)?,
-            &history_menu(app, content)?,
-            &window_menu(app, content)?,
-            &tools_menu(app, content)?,
-            &help_menu(app)?,
-        ])
-        .build()
+fn submenus(app: &AppHandle, content: &MenuContent) -> tauri::Result<[Submenu<Wry>; 7]> {
+    Ok([
+        app_menu(app, content)?,
+        edit_menu(app)?,
+        view_menu(app, content)?,
+        history_menu(app, content)?,
+        window_menu(app, content)?,
+        tools_menu(app, content)?,
+        help_menu(app)?,
+    ])
+}
+
+fn build(app: &AppHandle, submenus: &[Submenu<Wry>]) -> tauri::Result<Menu<Wry>> {
+    let mut menu = MenuBuilder::new(app);
+    for submenu in submenus {
+        menu = menu.item(submenu);
+    }
+    menu.build()
+}
+
+/// Changes one submenu after the other. With more of them at a time, the bar
+/// could need a second line.
+fn replace(menu: &Menu<Wry>, submenus: &[Submenu<Wry>]) -> tauri::Result<()> {
+    for (index, submenu) in submenus.iter().enumerate() {
+        menu.remove_at(index)?;
+        menu.insert(submenu, index)?;
+    }
+    Ok(())
 }
 
 /// GTK turns off the shortcuts of a menu bar that is hidden. This keeps them.
