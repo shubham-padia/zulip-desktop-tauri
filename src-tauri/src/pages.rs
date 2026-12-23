@@ -6,7 +6,10 @@
 use std::{
     collections::HashMap,
     mem,
-    sync::{Arc, Mutex, Once},
+    sync::{
+        Arc, Mutex, Once,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 #[cfg(target_os = "linux")]
@@ -53,6 +56,9 @@ use crate::{drops, pasted_picture};
 /// How long to wait before the app tries again to open a page.
 const OPENING_INTERVAL: Duration = Duration::from_mins(1);
 
+const EXIT_FULL_SCREEN: &str =
+    "if (document.fullscreenElement !== null) void document.exitFullscreen();";
+
 /// The space that the shell needs on each side of the page, in CSS pixels.
 ///
 /// With this, a page can follow the size of the window without waiting for the
@@ -90,6 +96,7 @@ pub(crate) struct PageLayout {
     insets: Mutex<Option<PageInsets>>,
     /// The page that shows a video in full screen.
     full_screen: Mutex<Option<OrganizationId>>,
+    was_window_full_screen: AtomicBool,
     /// The page that the user sees.
     shown: Mutex<Option<OrganizationId>>,
     /// When the user last left each page.
@@ -122,6 +129,19 @@ impl PageLayout {
             && lock(&self.insets).is_some()
             && active.is_some()
             && *lock(&self.full_screen) == active
+    }
+
+    /// Returns the page that still shows a video in full screen after the window
+    /// has left it. A page can also say so before the window gets there.
+    fn follow_window(&self, is_window_full_screen: bool) -> Option<OrganizationId> {
+        let was_window_full_screen = self
+            .was_window_full_screen
+            .swap(is_window_full_screen, Ordering::Relaxed);
+        if was_window_full_screen && !is_window_full_screen {
+            lock(&self.full_screen).take()
+        } else {
+            None
+        }
     }
 
     /// Returns whether another page than before is shown.
@@ -805,6 +825,26 @@ pub(crate) fn set_full_screen(
     app.state::<PageLayout>()
         .set_full_screen(organization_id, is_full_screen);
     lay_out(app);
+    // If the video ends, the window leaves the full screen a moment later.
+    if is_full_screen {
+        shell::follow_full_screen(app);
+    }
+}
+
+/// Whether a video takes the whole window, and not only the place of a page.
+pub(crate) fn has_video(app: &AppHandle, is_window_full_screen: bool) -> bool {
+    let active = usable_page(app);
+    app.state::<PageLayout>()
+        .has_video(active, is_window_full_screen)
+}
+
+/// The active organization, if its page can be used.
+fn usable_page(app: &AppHandle) -> Option<OrganizationId> {
+    app.state::<AppState>().read(|state| {
+        state
+            .active_organization_id()
+            .filter(|organization_id| state.page(*organization_id).is_usable())
+    })
 }
 
 pub(crate) fn run_script(
@@ -876,13 +916,18 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
     let layout = app.state::<PageLayout>();
-    let active = app.state::<AppState>().read(|state| {
-        state
-            .active_organization_id()
-            .filter(|organization_id| state.page(*organization_id).is_usable())
-    });
+    let active = usable_page(app);
     let active_label = active.map(label);
-    let has_video = layout.has_video(active, shell::covers_screen(&window)?);
+    let is_window_full_screen = shell::covers_screen(&window)?;
+    // The user can also leave it with the menu. macOS shows the video in a window
+    // of its own.
+    if let Some(organization_id) = layout.follow_window(is_window_full_screen)
+        && !cfg!(target_os = "macos")
+        && let Err(error) = run_script(app, organization_id, EXIT_FULL_SCREEN)
+    {
+        log::error!("Could not end the full screen of a page: {error}");
+    }
+    let has_video = layout.has_video(active, is_window_full_screen);
     if let Err(error) = menu::make_room_for_video(app, has_video) {
         log::error!("Could not show or hide the menu bar: {error}");
     }
@@ -1015,6 +1060,25 @@ mod tests {
         layout.set_full_screen(other_id, false);
         assert!(layout.has_video(Some(id), true));
         layout.set_full_screen(id, false);
+        assert!(!layout.has_video(Some(id), true));
+    }
+
+    #[test]
+    fn a_video_leaves_the_full_screen_with_the_window() {
+        let layout = PageLayout::default();
+        let id = OrganizationId::generate();
+        layout.set(Some(INSETS));
+        assert_eq!(layout.follow_window(false), None);
+
+        // The page can be faster than the window.
+        layout.set_full_screen(id, true);
+        assert_eq!(layout.follow_window(false), None);
+        assert_eq!(layout.follow_window(true), None);
+        assert!(layout.has_video(Some(id), true));
+
+        assert_eq!(layout.follow_window(false), Some(id));
+        assert_eq!(layout.follow_window(false), None);
+        assert_eq!(layout.follow_window(true), None);
         assert!(!layout.has_video(Some(id), true));
     }
 

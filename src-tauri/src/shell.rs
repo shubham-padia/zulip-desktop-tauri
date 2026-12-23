@@ -159,16 +159,27 @@ fn is_own_page(url: &Url, development_url: Option<&Url>) -> bool {
 }
 
 /// Places the pages again when the shell has a new size. The menu bar changes
-/// that size without an event for the window, and comes after such an event.
+/// that size without an event for the window, and comes after such an event. The
+/// window can also say later that it is in full screen.
 #[cfg(target_os = "linux")]
 fn follow_size(app: &AppHandle) -> tauri::Result<()> {
     use std::cell::Cell;
 
-    use gtk::prelude::WidgetExt;
+    use gtk::{gdk::WindowState, glib, prelude::WidgetExt};
 
-    let Some(shell) = app.get_webview(WEBVIEW_LABEL) else {
+    let (Some(window), Some(shell)) = (window(app), app.get_webview(WEBVIEW_LABEL)) else {
         return Ok(());
     };
+    let app_to_change = app.clone();
+    window
+        .gtk_window()?
+        .connect_window_state_event(move |_, event| {
+            if event.changed_mask().contains(WindowState::FULLSCREEN) {
+                pages::lay_out(&app_to_change);
+                follow_full_screen(&app_to_change);
+            }
+            glib::Propagation::Proceed
+        });
     let app = app.clone();
     shell.with_webview(move |webview| {
         let last_size = Cell::new((0, 0));
@@ -214,11 +225,13 @@ pub(crate) fn recover(app: &AppHandle) {
     });
 }
 
-/// Tells the shell, which says how to leave the full screen. No event is only
-/// about that.
-fn follow_full_screen(app: &AppHandle) {
+/// Tells the shell, which says how to leave the full screen. A video has its own
+/// way to do that, and macOS shows it in another window.
+pub(crate) fn follow_full_screen(app: &AppHandle) {
+    let covers_screen =
+        window(app).is_some_and(|window| matches!(covers_screen(&window), Ok(true)));
     let is_full_screen =
-        window(app).is_some_and(|window| matches!(window.is_fullscreen(), Ok(true)));
+        covers_screen && (cfg!(target_os = "macos") || !pages::has_video(app, covers_screen));
     if is_full_screen != app.state::<AppState>().read(State::is_full_screen) {
         app_state::change(app, |state| state.set_full_screen(is_full_screen));
     }

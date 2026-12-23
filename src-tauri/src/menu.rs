@@ -888,7 +888,7 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
         }
         Command::ToggleFullScreen => {
             if let Some(window) = shell::window(app) {
-                window.set_fullscreen(!window.is_fullscreen()?)?;
+                window.set_fullscreen(!shell::covers_screen(&window)?)?;
             }
         }
         #[cfg(windows)]

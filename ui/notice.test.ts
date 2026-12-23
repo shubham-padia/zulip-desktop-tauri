@@ -82,6 +82,7 @@ test.each(["organization", "add_organization", "settings"] as const)(
     (view) => {
         const snapshot = {...example_snapshot(a), view, is_full_screen: true};
         shell.show(snapshot);
+        vi.advanceTimersByTime(500);
         expect(text(".notice p")).toBe("Press F11 to exit full screen.");
 
         vi.advanceTimersByTime(2999);
@@ -94,11 +95,24 @@ test.each(["organization", "add_organization", "settings"] as const)(
     },
 );
 
+test("a video in full screen has no notice", () => {
+    const snapshot = example_snapshot(a);
+    // The app learns about the video a moment after the window covers the screen.
+    shell.show({...snapshot, is_full_screen: true});
+    vi.advanceTimersByTime(499);
+    shell.show(snapshot);
+
+    vi.advanceTimersByTime(3000);
+    expect(document.querySelector(".notice")).toBeNull();
+    expect(announcement()).toBe("");
+});
+
 test("the most important notice is shown first", () => {
     const old = {...example_organization("very-old"), outdated_version: "3.4"};
     const snapshot = {...example_snapshot(old), is_full_screen: true};
 
     shell.show({...snapshot, save_error: "failed"});
+    vi.advanceTimersByTime(500);
     expect(text(".notice")).toContain("couldn't save");
     // An alert says itself.
     expect(announcement()).toBe("");
