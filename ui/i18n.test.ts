@@ -39,8 +39,8 @@ test("the app shows another language at once", async () => {
         messages: {
             Connect: "Verbinden",
             Organizations: "Organisationen",
-            "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>":
-                "<new>Neue Organisation</new> oder <accounts>Konten finden</accounts>",
+            "<z-accounts-link>Find your accounts by email</z-accounts-link> or <z-new-organization-link>create an organization</z-new-organization-link>":
+                "<z-new-organization-link>Neue Organisation</z-new-organization-link> oder <z-accounts-link>Konten finden</z-accounts-link>",
         },
     });
     show("de");
