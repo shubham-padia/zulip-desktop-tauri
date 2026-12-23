@@ -97,11 +97,31 @@ test("the page gets a picture that comes with HTML from a browser", async () => 
     });
 
     await vi.waitFor(() => {
-        expect(on_paste).toHaveBeenCalledTimes(2);
+        expect(on_paste).toHaveBeenCalledOnce();
     });
     expect(on_paste.mock.lastCall![0]).toHaveLength(1);
     expect(exec_command).not.toHaveBeenCalled();
     expect(pastes_html).toBe(false);
+});
+
+test("the page gets a picture of the cells of a spreadsheet", async () => {
+    read_pasted_picture.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+    const cells = "<tbody><tr><td>Name</td></tr></tbody>";
+
+    const pastes_html = paste({
+        html: `<table><colgroup width="47"></colgroup>${cells}</table>`,
+    });
+
+    await vi.waitFor(() => {
+        expect(on_paste).toHaveBeenCalledOnce();
+    });
+    expect(on_paste.mock.lastCall![0]).toHaveLength(1);
+    expect(pastes_html).toBe(false);
+
+    // This is from a website.
+    expect(paste({html: `<table><colgroup><col width="47"></colgroup>${cells}</table>`})).toBe(
+        true,
+    );
 });
 
 test("the page gets the address of a picture that the app can't read", async () => {
@@ -113,7 +133,7 @@ test("the page gets the address of a picture that the app can't read", async () 
     await vi.waitFor(() => {
         expect(exec_command).toHaveBeenCalledExactlyOnceWith("insertText", false, address);
     });
-    expect(on_paste).toHaveBeenCalledTimes(1);
+    expect(on_paste).not.toHaveBeenCalled();
 });
 
 test("the page gets the name of a custom emoji, which has no picture", async () => {

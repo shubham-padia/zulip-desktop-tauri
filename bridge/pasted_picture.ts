@@ -13,11 +13,12 @@ export function watch_pastes(): void {
             }
             if (clipboardData.types.length === 0) {
                 void log_failure(paste_picture(target ?? document));
-            } else if (is_single_image(clipboardData.getData("text/html"))) {
+            } else if (is_shown_by_picture(clipboardData.getData("text/html"))) {
                 // The web view would paste the text that comes with the picture. The
                 // user only wants that if there is no picture. For a custom emoji, it
                 // is the name, such as ":zulip:".
                 event.preventDefault();
+                event.stopImmediatePropagation();
                 const text =
                     clipboardData.getData("text/uri-list").trim() ||
                     clipboardData.getData("text/plain");
@@ -28,11 +29,25 @@ export function watch_pastes(): void {
     );
 }
 
-// A browser copies a picture together with HTML that shows it. The web app has a
-// function with the same name for this, and then expects a file.
-function is_single_image(html: string): boolean {
+// Whether the web app expects a picture together with this. It has a function for
+// that, but the web view leaves out the picture.
+function is_shown_by_picture(html: string): boolean {
     const {body} = new DOMParser().parseFromString(html, "text/html");
+    return is_single_image(body) || is_from_libreoffice_calc(body);
+}
+
+// A browser copies a picture together with HTML that shows it.
+function is_single_image(body: HTMLElement): boolean {
     return body.querySelectorAll("img").length === 1 && body.textContent.trim() === "";
+}
+
+// The web view also leaves out the name of the program, which the web app looks
+// for. Other programs have the width of a column in a "col" element.
+function is_from_libreoffice_calc(body: HTMLElement): boolean {
+    return (
+        body.children.length === 1 &&
+        body.querySelector(":scope > table > colgroup[width]") !== null
+    );
 }
 
 async function paste_picture(target: EventTarget, text = ""): Promise<void> {
