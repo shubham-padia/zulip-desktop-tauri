@@ -13,10 +13,13 @@ pub(super) fn ask(app: &AppHandle, question: Question, on_agree: impl FnOnce() +
         is_warning,
     } = question;
     let dialog = AsyncMessageDialog::new()
-        .set_level(if is_warning {
-            MessageLevel::Warning
-        } else {
+        .set_level(if !is_warning {
             MessageLevel::Info
+        } else if cfg!(target_os = "macos") {
+            // macOS shows its warning sign only at this level.
+            MessageLevel::Error
+        } else {
+            MessageLevel::Warning
         })
         .set_title(title)
         .set_description(text)

@@ -114,7 +114,12 @@ fn stop_using(app: &AppHandle, file: &Path) {
         &[("path", &file.to_string_lossy())],
     );
     dialogs::message(app, title, text)
-        .kind(MessageDialogKind::Warning)
+        .kind(if cfg!(target_os = "macos") {
+            // macOS shows its warning sign only for errors.
+            MessageDialogKind::Error
+        } else {
+            MessageDialogKind::Warning
+        })
         .show(|_| {});
 }
 
