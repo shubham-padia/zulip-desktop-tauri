@@ -23,7 +23,7 @@ use tauri::{
 use tokio::time;
 use ts_rs::TS;
 #[cfg(target_os = "linux")]
-use webkit2gtk::{SettingsExt, WebViewExt};
+use webkit2gtk::{NetworkError, PolicyError, SettingsExt, WebViewExt};
 use zulip_desktop_core::{
     Connection, ConnectionProblem, Organization, OrganizationId, PageContent, PageState,
     ServerInfo, ServerUrl, State, StateError,
@@ -627,6 +627,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
     #[cfg(target_os = "linux")]
     watch_for_hang(&webview, organization_id)?;
     #[cfg(target_os = "linux")]
+    watch_for_failed_load(&webview, organization_id)?;
+    #[cfg(target_os = "linux")]
     spelling::choose_languages(&webview)?;
     zoom::apply(&webview, organization_id)?;
     webview.hide()
@@ -658,6 +660,27 @@ fn watch_for_hang(webview: &tauri::Webview, organization_id: OrganizationId) -> 
                     page.responsiveness_changed(is_responsive);
                 });
             });
+    })
+}
+
+/// WebKitGTK would show its own error, which nothing replaces when the server
+/// works again.
+#[cfg(target_os = "linux")]
+fn watch_for_failed_load(
+    webview: &tauri::Webview,
+    organization_id: OrganizationId,
+) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview.inner().connect_load_failed(move |_, _, _, error| {
+            // Another page loads instead, or the link was a download.
+            if error.matches(NetworkError::Cancelled) || error.kind::<PolicyError>().is_some() {
+                return false;
+            }
+            log::warn!("The page of {organization_id} could not load: {error}");
+            crashes::recover_load(&app, organization_id);
+            true
+        });
     })
 }
 

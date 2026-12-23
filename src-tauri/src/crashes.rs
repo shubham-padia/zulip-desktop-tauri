@@ -1,4 +1,4 @@
-//! Loads the page of an organization again after it crashed.
+//! Loads the page of an organization again after it crashed or could not load.
 
 use std::{
     collections::HashMap,
@@ -11,11 +11,11 @@ use zulip_desktop_core::{Backoff, ConnectionProblem, OrganizationId, PageState};
 
 use crate::{app_state::lock, connections, pages};
 
-/// A page that crashes later than this worked, so the next crash is a new
+/// A page that fails later than this worked, so the next failure is a new
 /// problem.
 const WORKING_TIME: Duration = Duration::from_mins(1);
 
-/// The last crash of each page.
+/// The last crash of each page, or the last time that it could not load.
 #[derive(Default)]
 pub(crate) struct Crashes(Mutex<HashMap<OrganizationId, Crash>>);
 
@@ -65,6 +65,23 @@ pub(crate) fn recover(app: &AppHandle, organization_id: OrganizationId) {
         // reason.
         Some(delay) => {
             connections::check_later(app, organization_id, ConnectionProblem::Crashed, delay);
+        }
+    }
+}
+
+/// Asks the server what is wrong, and loads the page again once it answers. If
+/// only the page fails, this waits longer each time.
+#[cfg(target_os = "linux")]
+pub(crate) fn recover_load(app: &AppHandle, organization_id: OrganizationId) {
+    // Otherwise the app already asks the server until it answers.
+    if connections::update_page(app, organization_id, PageState::load_failed) != Some(true) {
+        return;
+    }
+    let delay = app.state::<Crashes>().add(organization_id, Instant::now());
+    match delay {
+        None => connections::check(app, organization_id),
+        Some(delay) => {
+            connections::check_later(app, organization_id, ConnectionProblem::Unreachable, delay);
         }
     }
 }
