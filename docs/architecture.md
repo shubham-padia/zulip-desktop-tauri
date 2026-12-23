@@ -123,8 +123,11 @@ without the sandbox by itself.
   `keyboard` checks that a page gets what the user types. It shows the window.
 - `cargo test --test log_file -- --ignored` also opens the app hidden, and checks
   that it starts when it can't write its logs. `hostile_page` does the same for
-  what a page may not do to the rest of the app.
+  what a page may not do to the rest of the app. On Linux, `silent_desktop` does
+  it for notifications that the desktop never answers, and `notification_text`
+  for texts that D-Bus doesn't take.
 - `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
   checks on Linux that a second start shows only the page of the open
   organization. It needs `pnpm build:ui` first, and shows the window. CI runs it
-  under Wayland.
+  under Wayland, and also `notification_click`, which checks that a click on a
+  notification brings the window to the front.

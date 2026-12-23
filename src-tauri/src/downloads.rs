@@ -434,7 +434,7 @@ async fn notify(app: &AppHandle, file: PathBuf) {
         picture: None,
     };
     let outcome = notifications::show(app, notification, future::pending()).await;
-    if outcome == Outcome::Clicked {
+    if matches!(outcome, Outcome::Clicked { .. }) {
         show_in_folder(&file);
     }
 }

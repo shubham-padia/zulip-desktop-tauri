@@ -387,6 +387,39 @@ pub(crate) fn show(app: &AppHandle) {
     }
 }
 
+/// Brings the window in front of others after a click outside of the app.
+///
+/// Wayland only allows this with a token, which the desktop gives to the app that
+/// the user clicked.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(unused_variables, reason = "the other systems have no tokens")
+)]
+pub(crate) fn raise(app: &AppHandle, activation_token: Option<&str>) {
+    #[cfg(target_os = "linux")]
+    if let Some(token) = activation_token
+        && let Err(error) = activate(app, token)
+    {
+        log::error!("Could not bring the window to the front: {error}");
+    }
+    show(app);
+}
+
+#[cfg(target_os = "linux")]
+fn activate(app: &AppHandle, token: &str) -> tauri::Result<()> {
+    use gtk::prelude::GtkWindowExt;
+
+    let Some(window) = window(app) else {
+        return Ok(());
+    };
+    let window_to_activate = window.clone();
+    let token = token.to_owned();
+    window.run_on_main_thread(move || match window_to_activate.gtk_window() {
+        Ok(window) => window.set_startup_id(&token),
+        Err(error) => log::error!("Could not activate the window: {error}"),
+    })
+}
+
 /// Gives the keyboard to the app's own page, inside of the window.
 pub(crate) fn focus(app: &AppHandle) {
     if let Some(Err(error)) = app
