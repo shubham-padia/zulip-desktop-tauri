@@ -59,10 +59,15 @@ test.each([
     },
     {name: "the server answers something else", answer: Response.json(null)},
     {name: "the name has a wrong type", answer: Response.json({full_name: 1, email: "a"})},
-    {name: "the answer isn't JSON", answer: new Response("<p>")},
 ])("the app hears nothing if $name", async ({answer}) => {
-    vi.spyOn(console, "warn").mockReturnValue(undefined);
     await load_page(answer);
+
+    expect(commands.report_page_event).not.toHaveBeenCalled();
+});
+
+test("the app hears nothing if the answer isn't JSON", async () => {
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    await load_page(new Response("<p>"));
 
     expect(commands.report_page_event).not.toHaveBeenCalled();
 });
