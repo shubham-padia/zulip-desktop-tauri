@@ -239,8 +239,8 @@ async fn offer_version(app: &AppHandle, version: &str, origin: Origin) {
     }
 }
 
-/// Downloads a version, and tells the user the result when they come back to the
-/// window.
+/// Downloads a version, and tells the user the result. They wait for it, so this
+/// only waits for them if they do something else by now.
 async fn download(app: &AppHandle) {
     updates::download_for_user(app).await;
     if matches!(updates::status(app), UpdateStatus::DownloadFailed { .. }) {
@@ -251,6 +251,9 @@ async fn download(app: &AppHandle) {
         announcements.is_waiting.store(true, Ordering::Relaxed);
     } else {
         announce(app);
+    }
+    if shell::has_focus(app) {
+        announce_waiting(app);
     }
 }
 
