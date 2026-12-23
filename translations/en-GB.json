@@ -1,5 +1,5 @@
 {
-    "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>": "<accounts>Find your accounts by email</accounts> or <new>create an organisation</new>",
+    "<z-accounts-link>Find your accounts by email</z-accounts-link> or <z-new-organization-link>create an organization</z-new-organization-link>": "<z-accounts-link>Find your accounts by email</z-accounts-link> or <z-new-organization-link>create an organisation</z-new-organization-link>",
     "A Zulip Cloud organization needs only its name, such as fernwood.": "A Zulip Cloud organisation needs only its name, such as fernwood.",
     "Add organization": "Add organisation",
     "Back to your organization": "Back to your organisation",

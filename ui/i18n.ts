@@ -61,7 +61,7 @@ export function $t(descriptor: Message, values: Values = {}): string {
 }
 
 // For a sentence with elements in it. Each tag in the message, such as
-// <link>text</link>, needs a function that makes the element.
+// <z-link>text</z-link>, needs a function that makes the element.
 export function $t_html(
     descriptor: Message,
     elements: Record<string, (content: (string | TemplateResult)[]) => TemplateResult>,

@@ -220,11 +220,12 @@ function links(): TemplateResult {
             ${$t_html(
                 {
                     defaultMessage:
-                        "<accounts>Find your accounts by email</accounts> or <new>create an organization</new>",
+                        "<z-accounts-link>Find your accounts by email</z-accounts-link> or <z-new-organization-link>create an organization</z-new-organization-link>",
                 },
                 {
-                    accounts: (content) => external_link(accounts_url(), content),
-                    new: (content) => external_link(NEW_ORGANIZATION_URL, content),
+                    "z-accounts-link": (content) => external_link(accounts_url(), content),
+                    "z-new-organization-link": (content) =>
+                        external_link(NEW_ORGANIZATION_URL, content),
                 },
             )}
         </p>
@@ -406,9 +407,9 @@ function explain(error: unknown): Problem {
         const text = $t_html(
             {
                 defaultMessage:
-                    "This looks like an email address. Enter the address of your organization, or <accounts>find your accounts by email</accounts>.",
+                    "This looks like an email address. Enter the address of your organization, or <z-accounts-link>find your accounts by email</z-accounts-link>.",
             },
-            {accounts: (content) => external_link(accounts_url(), content)},
+            {"z-accounts-link": (content) => external_link(accounts_url(), content)},
         );
         return {text: html`${text}`};
     }
