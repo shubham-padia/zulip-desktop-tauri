@@ -149,11 +149,14 @@ test("the page says what is wrong with a certificate, if the app knows", () => {
 
 test("the page explains the problem of another website that people log in on", () => {
     show_problem({login_site: {unreachable: {is_retried: false}}}, null);
-    expect(text(".card")).toContain("that website doesn't answer");
+    expect(text(".card")).toContain(
+        "a uses another website to log in, and that website doesn't answer",
+    );
     expect(button("Network settings")).not.toBeNull();
     expect(document.querySelector(".org")!.ariaLabel).toContain("can't connect");
 
     show_problem({login_site: {invalid_certificate: "expired"}}, null);
+    expect(text(".card")).toContain("a uses another website to log in. The certificate");
     expect(text(".card")).toContain("Ask your organization's administrator");
     expect(text(".card .links")).toBe("The certificate has expired.");
     expect(() => button("Network settings")).toThrow();
