@@ -29,7 +29,7 @@ html {
 }
 
 /* These only get the focus when the control that had it is gone. */
-.app main:focus {
+.app main[tabindex="-1"]:focus {
     outline: none;
 }
 

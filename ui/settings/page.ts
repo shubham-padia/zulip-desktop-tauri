@@ -44,15 +44,20 @@ export function settings_page(snapshot: Snapshot): TemplateResult {
     const query = settings_state.query.trim();
     const current = sections.find(({section_id}) => section_id === settings_state.section_id)!;
     const is_searching = query !== "";
+    // The list of shortcuts has nothing that takes the focus, so the keyboard
+    // could not scroll it.
+    const has_tab_stop = is_searching || current.section_id === "shortcuts";
     return html`<div class="settings">
         ${navigation(sections, is_searching ? undefined : current, active_organization(snapshot))}
         <header>
-            <h2>${is_searching ? $t({defaultMessage: "Search results"}) : current.name}</h2>
+            <h2 id="settings-heading">
+                ${is_searching ? $t({defaultMessage: "Search results"}) : current.name}
+            </h2>
         </header>
         ${keyed(
             // A new element starts at the top.
             is_searching ? "search" : current.section_id,
-            html`<main tabindex="-1">
+            html`<main tabindex=${has_tab_stop ? "0" : "-1"} aria-labelledby="settings-heading">
                 ${is_searching ? search_results(sections, query) : section_content(current)}
             </main>`,
         )}
