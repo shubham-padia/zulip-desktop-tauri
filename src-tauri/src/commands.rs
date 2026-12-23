@@ -94,6 +94,12 @@ pub(crate) async fn add_organization(
     Ok(())
 }
 
+/// Lets a screen reader say a text.
+#[tauri::command]
+pub(crate) fn announce(app: AppHandle, text: String) {
+    shell::announce(&app, &text);
+}
+
 /// Gives the keyboard to the shell. It can need keys while a page has them.
 #[tauri::command]
 pub(crate) fn focus_shell(app: AppHandle) {

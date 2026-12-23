@@ -132,6 +132,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::activate_organization,
             commands::add_account,
             commands::add_organization,
+            commands::announce,
             commands::change_setting,
             commands::change_settings,
             commands::check_for_updates,

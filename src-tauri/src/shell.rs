@@ -205,6 +205,20 @@ pub(crate) fn follow_full_screen(app: &AppHandle) {
     }
 }
 
+/// Lets a screen reader say a text. The other systems have live regions for this.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(unused_variables, reason = "only Linux needs this")
+)]
+pub(crate) fn announce(app: &AppHandle, text: &str) {
+    #[cfg(target_os = "linux")]
+    if let Some(window) = window(app)
+        && let Err(error) = linux::announce(&window, text)
+    {
+        log::error!("Could not say a message with a screen reader: {error}");
+    }
+}
+
 /// Whether the window is in full screen, also if a web view did that for a
 /// video. On Linux, `is_fullscreen` only knows what the app itself did.
 pub(crate) fn covers_screen(window: &Window) -> tauri::Result<bool> {

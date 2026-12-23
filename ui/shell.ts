@@ -17,6 +17,7 @@ import {
     focus_address,
     reset_add_organization_page,
 } from "./add_organization_page.ts";
+import {announce_live_regions} from "./announcer.ts";
 import * as commands from "./commands.ts";
 import {
     connection_problem_page,
@@ -36,6 +37,7 @@ import {
     forget_broken_icons,
     forget_icons_of_changed,
 } from "./organization.ts";
+import {platform} from "./platform.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
 import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
@@ -60,6 +62,9 @@ let web_area_observer: ResizeObserver;
 
 export async function initialize(): Promise<void> {
     document.body.replaceChildren(initialize_rail(), pane);
+    if (platform() === "linux") {
+        announce_live_regions(document.body);
+    }
     web_area_observer = new ResizeObserver(place_page);
     set_draw(draw);
     window.addEventListener("online", () => {

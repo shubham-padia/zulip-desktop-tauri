@@ -3,9 +3,10 @@
 use std::cell::Cell;
 
 use gtk::{
+    atk,
     gdk::{EventMask, EventVisibility, VisibilityState, WindowState},
-    glib,
-    prelude::{GtkWindowExt, WidgetExt, WidgetExtManual},
+    glib::{self, subclass::SignalId},
+    prelude::{GtkWindowExt, ObjectExt, StaticType, WidgetExt, WidgetExtManual},
 };
 use tauri::{AppHandle, Manager, Window};
 use webkit2gtk::WebViewExt;
@@ -95,4 +96,41 @@ pub(super) fn activate(app: &AppHandle, token: &str) -> tauri::Result<()> {
         Ok(window) => window.set_startup_id(&token),
         Err(error) => log::error!("Could not activate the window: {error}"),
     })
+}
+
+/// `WebKitGTK` tells a screen reader nothing about the live regions of a page.
+pub(super) fn announce(window: &Window, text: &str) -> tauri::Result<()> {
+    if let Some(accessible) = window.gtk_window()?.accessible() {
+        emit_announcement(&accessible, text);
+    }
+    Ok(())
+}
+
+/// ATK has this signal since version 2.46.
+fn emit_announcement(accessible: &atk::Object, text: &str) {
+    if let Some(signal) = SignalId::lookup("announcement", atk::Object::static_type()) {
+        accessible.emit::<()>(signal, &[&text]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::RefCell, rc::Rc};
+
+    use super::*;
+
+    #[test]
+    fn a_screen_reader_hears_an_announcement() {
+        let accessible = glib::Object::new::<atk::Object>();
+        let texts = Rc::new(RefCell::new(Vec::<String>::new()));
+        let heard_texts = Rc::clone(&texts);
+        accessible.connect_local("announcement", false, move |values| {
+            heard_texts.borrow_mut().push(values[1].get().unwrap());
+            None
+        });
+
+        emit_announcement(&accessible, "position 2 of 3");
+
+        assert_eq!(*texts.borrow(), ["position 2 of 3"]);
+    }
 }
