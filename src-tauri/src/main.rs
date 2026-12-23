@@ -81,7 +81,7 @@ use crate::{
     login::Logins,
     menu::AppMenu,
     notifications::PageNotifications,
-    pages::{Opening, PageLayout, WaitingMoves},
+    pages::{ArrivedPages, Opening, PageLayout, WaitingMoves},
     print::PrintLimit,
     restart::{Reopened, SavedDrafts},
     save_logs::SavedLogs,
@@ -297,6 +297,7 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(LastShortcut::default());
     app.manage(AppClipboard::default());
     app.manage(PageLayout::default());
+    app.manage(ArrivedPages::default());
     app.manage(WaitingMoves::default());
     app.manage(Opening::default());
     app.manage(PrintLimit::default());

@@ -169,6 +169,27 @@ impl PageLayout {
     }
 }
 
+/// The address of the page that each web view of an organization has now. When the
+/// app opens another one, WebKitGTK says at once that the web view is there,
+/// although the old page stays until the server answers.
+#[derive(Default)]
+pub(crate) struct ArrivedPages(Mutex<HashMap<OrganizationId, Url>>);
+
+impl ArrivedPages {
+    #[cfg(any(target_os = "linux", test))]
+    fn arrived(&self, organization_id: OrganizationId, url: Url) {
+        lock(&self.0).insert(organization_id, url);
+    }
+
+    /// Whether the page belongs to a server. The other systems don't need this,
+    /// so there is no address there.
+    fn is_from(&self, organization_id: OrganizationId, server: &ServerUrl) -> bool {
+        lock(&self.0)
+            .get(&organization_id)
+            .is_none_or(|url| server.contains(url))
+    }
+}
+
 /// The new addresses of the organizations that move when their page loads again.
 #[derive(Default)]
 pub(crate) struct WaitingMoves(Mutex<HashMap<OrganizationId, ServerInfo>>);
@@ -578,6 +599,7 @@ fn close(app: &AppHandle, organization_id: OrganizationId) {
     close_webview(app, organization_id);
     app.state::<Connections>().forget(organization_id);
     lock(&app.state::<WaitingMoves>().0).remove(&organization_id);
+    lock(&app.state::<ArrivedPages>().0).remove(&organization_id);
     lock(&app.state::<PageLayout>().left_at).remove(&organization_id);
     app.state::<ZoomLevels>().forget(organization_id);
     delete_profile(app, organization_id, Arc::default());
@@ -830,7 +852,10 @@ pub(crate) fn is_at_home(app: &AppHandle, organization_id: OrganizationId) -> bo
         let organization = state.organizations().get(organization_id)?;
         Some(organization.url.clone())
     });
-    home.is_some_and(|home| is_at(app, organization_id, &home))
+    home.is_some_and(|home| {
+        is_at(app, organization_id, &home)
+            && app.state::<ArrivedPages>().is_from(organization_id, &home)
+    })
 }
 
 /// Whether the web view of an organization is at an address.
@@ -1115,6 +1140,21 @@ mod tests {
         assert_eq!(layout.follow_window(false), None);
         assert_eq!(layout.follow_window(true), None);
         assert!(!layout.has_video(Some(id), true));
+    }
+
+    #[test]
+    fn a_page_stays_until_the_next_one_arrives() {
+        let pages = ArrivedPages::default();
+        let id = OrganizationId::generate();
+        let server = ServerUrl::from_user_input("https://chat.example.com").unwrap();
+        let arrive = |url: &str| pages.arrived(id, Url::parse(url).unwrap());
+
+        arrive("https://login.example.org/");
+        assert!(!pages.is_from(id, &server));
+        arrive("https://chat.example.com/login/");
+        assert!(pages.is_from(id, &server));
+        arrive("about:blank");
+        assert!(!pages.is_from(id, &server));
     }
 
     #[test]
