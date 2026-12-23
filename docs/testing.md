@@ -30,11 +30,12 @@ to write one.
   organization, and that the user sees the error page of a login site. It needs
   `pnpm build:ui` first, and shows the window. CI runs it under Wayland, and also
   `notification_click`, which checks that a click on a notification brings the
-  window to the front. `hidden_print`, `links`, `login` and `video_place` do this
-  under X11, for the print dialog, for links that open in the browser, for a login
-  that comes back from there and for a video in full screen. `downloads` runs on
-  each system, and checks that only the open page saves files. `go_back` checks
-  on Linux that going back from an invitation leads to the login page.
+  window to the front. `copied_picture`, `hidden_print`, `links`, `login` and
+  `video_place` do this under X11, for a picture that the user copies, for the print
+  dialog, for links that open in the browser, for a login that comes back from
+  there and for a video in full screen. `downloads` runs on each system, and checks
+  that only the open page saves files. `go_back` checks on Linux that going back
+  from an invitation leads to the login page.
 
 `tools/check` runs all that need no window. [AGENTS.md](../AGENTS.md) lists the
 other commands.
