@@ -8,18 +8,22 @@ on:
       - .github/workflows/linux-packages.yml
       - Cargo.lock
       - src-tauri/Cargo.toml
+      - src-tauri/linux.desktop
       - src-tauri/src/main.rs
       - src-tauri/src/sandbox.rs
       - src-tauri/tauri.conf.json
+      - src-tauri/tauri.linux.conf.json
       - tools/check-linux-package
   pull_request:
     paths:
       - .github/workflows/linux-packages.yml
       - Cargo.lock
       - src-tauri/Cargo.toml
+      - src-tauri/linux.desktop
       - src-tauri/src/main.rs
       - src-tauri/src/sandbox.rs
       - src-tauri/tauri.conf.json
+      - src-tauri/tauri.linux.conf.json
       - tools/check-linux-package
 
 permissions: {}
