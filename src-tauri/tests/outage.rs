@@ -42,14 +42,13 @@ fn the_page_opens_when_the_server_is_back() {
         }
     });
 
-    let mut page_count = 0;
-    while page_count < 2 {
-        if requests.recv_timeout(TIMEOUT).unwrap() == "/" {
-            page_count += 1;
-        }
+    // The app saves what the server says before it loads the page. A page that was
+    // slow to start can still come before that.
+    let mut saved = String::new();
+    while !saved.contains(r#""name": "Test""#) {
+        while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
+        saved = fs::read_to_string(data.folders[0].join("organizations.json")).unwrap();
     }
-    let saved = fs::read_to_string(data.folders[0].join("organizations.json")).unwrap();
-    assert!(saved.contains(r#""name": "Test""#), "{saved}");
 }
 
 /// Hangs up until the app has asked once for each account, and then once more
