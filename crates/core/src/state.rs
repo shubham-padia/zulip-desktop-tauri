@@ -44,6 +44,7 @@ pub struct State {
     /// The one that the app uses until it stops.
     proxy: Proxy,
     unimported_organizations_folder: Option<PathBuf>,
+    unimported_settings_folder: Option<PathBuf>,
     view: View,
     save_error: Option<SaveError>,
     is_full_screen: bool,
@@ -175,6 +176,7 @@ impl State {
             pages: HashMap::new(),
             proxy: Proxy::System,
             unimported_organizations_folder: None,
+            unimported_settings_folder: None,
             view: View::default(),
             save_error: None,
             is_full_screen: false,
@@ -245,15 +247,18 @@ impl State {
             .filter(|_| self.saved.is_incomplete)
     }
 
-    /// The folder with a copy of the settings, if the app could not read all of
+    /// The folder with the damaged settings, if the app could not read all of
     /// them. It uses the default for the others, and the user may rely on what
     /// they chose, such as a proxy.
+    ///
+    /// This is the folder of zulip-desktop if its settings could not be
+    /// imported and the user doesn't know that yet.
     #[must_use]
     pub fn damaged_settings_folder(&self) -> Option<&Path> {
-        self.settings_file
-            .path()
-            .parent()
-            .filter(|_| self.are_settings_damaged)
+        let own_folder = self.settings_file.path().parent();
+        self.unimported_settings_folder
+            .as_deref()
+            .or(own_folder.filter(|_| self.are_settings_damaged))
     }
 
     /// The folder with the list of zulip-desktop, if this start of the app
@@ -573,6 +578,9 @@ impl State {
         if import.has_new_problem(&mut record) {
             self.unimported_organizations_folder = Some(folder.join("config"));
         }
+        if import.has_new_settings_problem(&mut record) {
+            self.unimported_settings_folder = Some(folder.join("config"));
+        }
         // If the app stops before the end, the next start goes on.
         log_error(record_file.write(&record));
         let mut organizations = self.saved.clone();
@@ -785,6 +793,37 @@ mod tests {
             );
             assert_eq!(fixture.load().unimported_organizations_folder(), None);
         }
+    }
+
+    #[test]
+    fn it_tells_once_that_settings_could_not_be_imported() {
+        // zulip-desktop doesn't write its files in one step, so a power cut can
+        // leave an empty one.
+        for content in ["", "\0\0\0", r#"{"proxyRules": "proxy.te"#, "[]"] {
+            let fixture = Fixture::new();
+            fixture.write("electron/config/domain.json", &json!({}));
+            let folder = fixture.folder.path().join("electron/config");
+            fs::write(folder.join("settings.json"), content).unwrap();
+
+            assert_eq!(
+                fixture.load().damaged_settings_folder(),
+                Some(folder.as_path())
+            );
+            assert_eq!(fixture.load().damaged_settings_folder(), None);
+        }
+    }
+
+    #[test]
+    fn it_does_not_miss_settings_that_it_has_imported() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder.path().join("electron/config");
+        fixture.write("electron/config/settings.json", &json!({"silent": true}));
+        // With this, the app imports again at the next start.
+        fs::write(folder.join("domain.json"), "{").unwrap();
+        fixture.load();
+
+        fs::write(folder.join("settings.json"), "{").unwrap();
+        assert_eq!(fixture.load().damaged_settings_folder(), None);
     }
 
     #[test]

@@ -34,6 +34,9 @@ pub struct ImportRecord {
     /// Whether the user knows that some organizations are missing.
     #[serde(default)]
     is_problem_known: bool,
+    /// Whether the user knows that their settings are lost.
+    #[serde(default)]
+    is_settings_problem_known: bool,
 }
 
 impl ImportRecord {
@@ -92,6 +95,13 @@ impl ElectronImport {
         self.is_incomplete
             && !record.organizations
             && !mem::replace(&mut record.is_problem_known, true)
+    }
+
+    /// The same for the settings.
+    pub(crate) fn has_new_settings_problem(&self, record: &mut ImportRecord) -> bool {
+        self.settings.is_none()
+            && record.settings.is_empty()
+            && !mem::replace(&mut record.is_settings_problem_known, true)
     }
 
     /// Adds what is not in `record` yet, and records it.
