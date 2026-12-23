@@ -663,6 +663,11 @@
             border: 1px solid;
         }
 
+        /* Pictures keep the colors that they have here. */
+        & nav :is(li, footer) button .settings-icon {
+            color: inherit;
+        }
+
         & .checkbox input:checked + i {
             background: Highlight;
             color: HighlightText;
