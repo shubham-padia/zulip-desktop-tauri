@@ -162,6 +162,23 @@ test("a problem gets the focus together with the window", () => {
     expect(document.activeElement).toBe(button("Try now"));
 });
 
+test("on Linux, the app lets a screen reader say every message", async () => {
+    const announced = (): string[] =>
+        vi.mocked(commands.announce).mock.calls.map(([message]) => plain(message));
+    const with_failure = {...example_snapshot(a), save_error: "failed" as const};
+    shell.show(with_failure);
+    await vi.waitFor(() => {
+        expect(announced()).toEqual([expect.stringMatching(/^Zulip couldn't save/)]);
+    });
+
+    // It is still there, and nothing about it is new.
+    shell.show(with_failure);
+    shell.show({...example_snapshot(a), is_full_screen: true});
+    await vi.waitFor(() => {
+        expect(announced().slice(1)).toEqual(["Press F11 to exit full screen."]);
+    });
+});
+
 test("Alt shows the menu bar", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", {key: "Alt"}));
     window.dispatchEvent(new KeyboardEvent("keyup", {key: "Alt"}));

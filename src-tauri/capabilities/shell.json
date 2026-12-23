@@ -7,6 +7,7 @@
         "allow-activate-organization",
         "allow-add-account",
         "allow-add-organization",
+        "allow-announce",
         "allow-change-setting",
         "allow-change-settings",
         "allow-check-for-updates",

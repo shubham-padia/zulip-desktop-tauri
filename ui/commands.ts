@@ -35,6 +35,11 @@ export async function add_organization(info: ServerInfo, address: string): Promi
     await invoke("add_organization", {info, address});
 }
 
+// Lets a screen reader say a text, only on Linux.
+export async function announce(text: string): Promise<void> {
+    await invoke("announce", {text});
+}
+
 // A click gives this page the keyboard by itself.
 export async function focus_shell(): Promise<void> {
     await invoke("focus_shell");
