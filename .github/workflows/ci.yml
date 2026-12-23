@@ -80,7 +80,7 @@ jobs:
       - name: Check what depends on the web view of the system
         run: |
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test moved_server --test outage \
+            cargo test --locked -p zulip-desktop --test isolation --test log_file --test hostile_page --test arriving_page --test moved_server --test outage \
             --test private_folders --test notification_text --test silent_desktop --test reopen -- --ignored
       # Mutter is the part of GNOME that shows windows. Under X11, the mistake
       # that `shown_page` looks for doesn't show every time.
