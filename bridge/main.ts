@@ -1,3 +1,4 @@
+import {replace_dialogs} from "./dialogs.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
@@ -11,7 +12,13 @@ import {watch_user} from "./user.ts";
 // src-tauri/src/bridge.rs declares this around the script.
 declare const page_origin: string;
 
+const is_macos = navigator.userAgent.includes("Macintosh");
 const granted = Promise.resolve("granted");
+
+// A site that the user logs in through can have a message too.
+if (window.top === window && is_macos) {
+    replace_dialogs();
+}
 
 // Another site can be in a frame, or in place of the web app during a login.
 // The app refuses its commands, so it doesn't need this either.
@@ -34,7 +41,6 @@ if (window.top === window && window.location.origin === page_origin) {
     hide_website_navigation();
     watch_sounds();
     watch_user();
-    const is_macos = navigator.userAgent.includes("Macintosh");
     listen_for_shortcuts(is_macos);
     if (is_macos) {
         replace_print();
