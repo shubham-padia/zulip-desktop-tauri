@@ -107,18 +107,20 @@ pub struct PageState {
 pub enum PageContent {
     WebApp,
     Login,
+    /// The page of another site that the organization logs in through.
+    LoginElsewhere,
 }
 
 impl PageContent {
     /// What the page at an address in an organization's web view is.
-    ///
-    /// An organization can log in through another site.
     #[must_use]
     pub fn at(organization_url: &ServerUrl, url: &Url) -> Self {
-        let is_login = !organization_url.contains(url)
-            || ["/login", "/accounts/"]
-                .iter()
-                .any(|path| url.path().starts_with(path));
+        if !organization_url.contains(url) {
+            return Self::LoginElsewhere;
+        }
+        let is_login = ["/login", "/accounts/"]
+            .iter()
+            .any(|path| url.path().starts_with(path));
         if is_login { Self::Login } else { Self::WebApp }
     }
 }
@@ -144,7 +146,7 @@ impl PageState {
             // What has loaded could be the error page of a server that is down.
             (None, Some(content)) if self.is_server_up => match content {
                 PageContent::WebApp => Connection::Connected,
-                PageContent::Login => Connection::LoggedOut,
+                PageContent::Login | PageContent::LoginElsewhere => Connection::LoggedOut,
             },
             (None, _) => Connection::Loading,
         }
@@ -193,6 +195,12 @@ impl PageState {
             PageContent::WebApp => self.waiting_login_link = None,
             // Another user can log in.
             PageContent::Login => self.unread_count = 0,
+            // This page can't tell the app about its history, and may have no
+            // link back to the organization.
+            PageContent::LoginElsewhere => {
+                self.unread_count = 0;
+                self.can_go_back = true;
+            }
         }
     }
 
@@ -434,6 +442,21 @@ mod tests {
     }
 
     #[test]
+    fn the_user_can_go_back_from_the_login_of_another_site() {
+        let mut page = PageState::default();
+        page.server_answered();
+
+        page.loading_started();
+        page.page_loaded(PageContent::LoginElsewhere);
+        assert_eq!(page.connection(), Connection::LoggedOut);
+        assert!(page.can_go_back);
+
+        page.loading_started();
+        page.page_loaded(PageContent::Login);
+        assert!(!page.can_go_back);
+    }
+
+    #[test]
     fn a_login_page_is_recognized_by_its_address() {
         let organization_url = "https://zulip.example.com".parse().unwrap();
         for (url, content) in [
@@ -447,7 +470,7 @@ mod tests {
                 PageContent::Login,
             ),
             ("https://zulip.example.com/accounts/go/", PageContent::Login),
-            ("https://login.example.org/", PageContent::Login),
+            ("https://login.example.org/", PageContent::LoginElsewhere),
         ] {
             let url = url.parse().unwrap();
             assert_eq!(PageContent::at(&organization_url, &url), content, "{url}");
