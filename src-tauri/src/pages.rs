@@ -461,6 +461,8 @@ pub(crate) fn open_invitation(app: &AppHandle, address: &str) -> Result<bool, St
     })?;
     if let Some(organization_id) = invited_id {
         load(app, organization_id);
+        // The page counts as not loaded, so its start doesn't ask for this.
+        connections::check(app, organization_id);
     }
     Ok(invited_id.is_some())
 }

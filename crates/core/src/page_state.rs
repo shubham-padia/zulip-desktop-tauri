@@ -187,8 +187,13 @@ impl PageState {
     }
 
     /// Opens an invitation in place of the front page, once.
+    ///
+    /// The page that the web view still shows no longer counts. Otherwise, an
+    /// answer from the server would look as if the invitation had loaded.
     pub fn invite(&mut self, invitation: Url) {
         self.invitation = Some(invitation);
+        self.content = None;
+        self.has_started = false;
     }
 
     #[must_use]
@@ -465,6 +470,26 @@ mod tests {
         page.invite(invitation);
         page.page_loaded(PageContent::WebApp);
         assert!(!page.server_answered());
+        assert_eq!(page.invitation(), None);
+    }
+
+    #[test]
+    fn an_invitation_stays_if_the_server_answers_before_it_loads() {
+        let invitation: Url = "https://zulip.example.com/join/key/".parse().unwrap();
+        let mut page = PageState::default();
+        page.server_answered();
+        page.page_loaded(PageContent::Login);
+
+        page.invite(invitation.clone());
+        page.server_answered();
+        page.loading_started();
+        page.server_answered();
+        page.load_failed();
+        assert!(page.server_answered());
+        assert_eq!(page.invitation(), Some(&invitation));
+
+        page.loading_started();
+        page.page_loaded(PageContent::Login);
         assert_eq!(page.invitation(), None);
     }
 
