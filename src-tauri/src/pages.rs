@@ -663,7 +663,7 @@ fn delete_profile(app: &AppHandle, organization_id: OrganizationId, explanation:
 /// Without this, the user would believe that they are logged out. Someone else
 /// can use the computer after them.
 fn explain_undeleted_login(app: &AppHandle) {
-    let title = tr("Zulip could not delete everything");
+    let title = tr("Zulip couldn't delete everything");
     let text = tr(
         "Some logins may still be on this computer. Zulip will try again the next time it starts.",
     );
