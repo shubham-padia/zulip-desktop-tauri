@@ -62,7 +62,7 @@ pub enum Installation {
     PackageManager,
 }
 
-/// What to tell a user who didn't ask about updates.
+/// What to tell the user as soon as they look at the window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Announcement {
     /// The update can be installed now.
@@ -71,6 +71,8 @@ pub enum Announcement {
     Available,
     /// The package manager has the new version.
     Package,
+    /// The user knows about the download, and waits for it.
+    DownloadFailed { is_offline: bool },
     /// The app tried to install the update, and still has the old version.
     InstallFailed,
 }
@@ -142,6 +144,7 @@ impl UpdateStatus {
         &self,
         installation: Installation,
         failed_version: Option<&str>,
+        is_download_awaited: bool,
     ) -> Option<Announcement> {
         match self {
             // This needs no check, which the user may have turned off.
@@ -149,6 +152,11 @@ impl UpdateStatus {
                 Some(Announcement::InstallFailed)
             }
             Self::Ready { .. } => Some(Announcement::Ready),
+            Self::DownloadFailed { is_offline, .. } if is_download_awaited => {
+                Some(Announcement::DownloadFailed {
+                    is_offline: *is_offline,
+                })
+            }
             Self::Available { .. } if installation == Installation::PackageManager => {
                 Some(Announcement::Package)
             }
@@ -414,11 +422,27 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                status.announcement(installation, failed_version),
+                status.announcement(installation, failed_version, false),
                 announcement,
                 "{status:?} {installation:?} {failed_version:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_failed_download_is_announced_if_the_user_waits_for_it() {
+        let status = UpdateStatus::DownloadFailed {
+            version: "1.2.0".to_owned(),
+            is_offline: true,
+        };
+        let announcement =
+            |is_awaited| status.announcement(Installation::Automatic, None, is_awaited);
+
+        assert_eq!(
+            announcement(true),
+            Some(Announcement::DownloadFailed { is_offline: true })
+        );
+        assert_eq!(announcement(false), None);
     }
 
     #[test]

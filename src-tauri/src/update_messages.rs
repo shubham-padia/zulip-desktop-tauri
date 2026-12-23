@@ -28,9 +28,8 @@ use crate::{
 pub(crate) struct Announcements {
     /// The last version that the user was told to be ready.
     ready: Mutex<Option<String>>,
-    /// Whether to say that a download failed. The user asked for it, but may be
-    /// doing something else by now.
-    has_failed_download: AtomicBool,
+    /// Whether the user knows about a download, and so has to hear how it ends.
+    is_download_awaited: AtomicBool,
     /// Whether something waits for the user to come back to the window.
     is_waiting: AtomicBool,
     /// Whether the user looks at a dialog about updates, or waits for one.
@@ -66,7 +65,7 @@ pub(crate) fn start(app: &AppHandle) {
 ///
 /// Someone who never quits the app would not get an update otherwise. A dialog
 /// waits until the user comes back to the window, because it would interrupt
-/// what they do in it.
+/// what they do in it. It only doesn't wait if they expect it.
 pub(crate) fn announce(app: &AppHandle) {
     match find_announcement(app) {
         Some((Announcement::Package, version)) => {
@@ -74,10 +73,14 @@ pub(crate) fn announce(app: &AppHandle) {
                 show_notification(app, &version);
             }
         }
-        Some(_) => app
-            .state::<Announcements>()
-            .is_waiting
-            .store(true, Ordering::Relaxed),
+        Some(_) => {
+            app.state::<Announcements>()
+                .is_waiting
+                .store(true, Ordering::Relaxed);
+            if is_download_awaited(app) && shell::has_focus(app) {
+                announce_waiting(app);
+            }
+        }
         None => {}
     }
 }
@@ -85,7 +88,11 @@ pub(crate) fn announce(app: &AppHandle) {
 fn find_announcement(app: &AppHandle) -> Option<(Announcement, String)> {
     let status = updates::status(app);
     let failed_version = updates::failed_version(app);
-    let announcement = status.announcement(installation::find(app), failed_version.as_deref())?;
+    let announcement = status.announcement(
+        installation::find(app),
+        failed_version.as_deref(),
+        is_download_awaited(app),
+    )?;
     let version = status.version().map(ToOwned::to_owned).or(failed_version)?;
     Some((announcement, version))
 }
@@ -105,18 +112,6 @@ fn announce_waiting(app: &AppHandle) {
     announcements.is_waiting.store(false, Ordering::Relaxed);
     let app = app.clone();
     async_runtime::spawn(async move {
-        let has_failed_download = app
-            .state::<Announcements>()
-            .has_failed_download
-            .swap(false, Ordering::Relaxed);
-        if has_failed_download
-            && let UpdateStatus::DownloadFailed {
-                version,
-                is_offline,
-            } = updates::status(&app)
-        {
-            explain_failed_download(&app, &version, is_offline, Origin::App).await;
-        }
         match find_announcement(&app) {
             // An update that is ready but not installed is still worth a
             // question when the app runs again.
@@ -124,6 +119,9 @@ fn announce_waiting(app: &AppHandle) {
                 if lock(&app.state::<Announcements>().ready).as_ref() != Some(&version) {
                     show_ready(&app, version, Origin::App).await;
                 }
+            }
+            Some((Announcement::DownloadFailed { is_offline }, version)) => {
+                explain_failed_download(&app, &version, is_offline, Origin::App).await;
             }
             Some((Announcement::Available, version)) if is_new(&app, &version) => {
                 offer_version(&app, &version, Origin::App).await;
@@ -143,6 +141,18 @@ fn finish(app: &AppHandle) {
         .store(false, Ordering::Relaxed);
 }
 
+fn is_download_awaited(app: &AppHandle) -> bool {
+    app.state::<Announcements>()
+        .is_download_awaited
+        .load(Ordering::Relaxed)
+}
+
+fn set_download_awaited(app: &AppHandle, is_awaited: bool) {
+    app.state::<Announcements>()
+        .is_download_awaited
+        .store(is_awaited, Ordering::Relaxed);
+}
+
 /// Checks for updates because the user chose that in the menu, and shows the
 /// result.
 pub(crate) fn check_from_menu(app: &AppHandle) {
@@ -160,6 +170,10 @@ pub(crate) fn check_from_menu(app: &AppHandle) {
         }
         show_result(&app).await;
         finish(&app);
+        // The download may have ended before the user heard about it.
+        if is_download_awaited(&app) {
+            announce(&app);
+        }
     });
 }
 
@@ -188,16 +202,20 @@ async fn show_result(app: &AppHandle) {
                 offer_version(app, &version, Origin::User).await;
             }
         }
-        UpdateStatus::Downloading { version } => show_message(
-            app,
-            tr_with("Downloading Zulip {version}…", &[("version", &version)]),
-            tr("You can go on using Zulip. It tells you when the new version is ready."),
-        ),
+        UpdateStatus::Downloading { version } => {
+            set_download_awaited(app, true);
+            show_message(
+                app,
+                tr_with("Downloading Zulip {version}…", &[("version", &version)]),
+                tr("You can go on using Zulip. It tells you when the new version is ready."),
+            );
+        }
         UpdateStatus::Unavailable | UpdateStatus::Idle | UpdateStatus::Checking => {}
     }
 }
 
 async fn show_ready(app: &AppHandle, version: String, origin: Origin) {
+    set_download_awaited(app, false);
     let (text, refuse) = if installation::find(app) == Installation::WithPermission {
         let text = tr_with(
             "To install version {version}, your computer asks for permission.",
@@ -235,25 +253,11 @@ async fn offer_version(app: &AppHandle, version: &str, origin: Origin) {
         let app = app.clone();
         // This can take long, and the user can check for updates in the
         // meantime.
-        async_runtime::spawn(async move { download(&app).await });
-    }
-}
-
-/// Downloads a version, and tells the user the result. They wait for it, so this
-/// only waits for them if they do something else by now.
-async fn download(app: &AppHandle) {
-    updates::download_for_user(app).await;
-    if matches!(updates::status(app), UpdateStatus::DownloadFailed { .. }) {
-        let announcements = app.state::<Announcements>();
-        announcements
-            .has_failed_download
-            .store(true, Ordering::Relaxed);
-        announcements.is_waiting.store(true, Ordering::Relaxed);
-    } else {
-        announce(app);
-    }
-    if shell::has_focus(app) {
-        announce_waiting(app);
+        async_runtime::spawn(async move {
+            set_download_awaited(&app, true);
+            updates::download_for_user(&app).await;
+            announce(&app);
+        });
     }
 }
 
@@ -263,6 +267,7 @@ async fn explain_failed_install(app: &AppHandle, version: &str, origin: Origin) 
 }
 
 async fn explain_failed_download(app: &AppHandle, version: &str, is_offline: bool, origin: Origin) {
+    set_download_awaited(app, false);
     explain_failure(
         app,
         tr_with(
