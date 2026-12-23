@@ -219,6 +219,10 @@ impl PageLayout {
         previous != organization_id
     }
 
+    fn forget(&self, organization_id: OrganizationId) {
+        lock(&self.left_at).remove(&organization_id);
+    }
+
     /// Whether the user can have clicked something in this page a moment ago.
     pub(crate) fn is_or_was_just_shown(
         &self,
@@ -681,7 +685,7 @@ fn close(app: &AppHandle, organization_id: OrganizationId) {
     app.state::<Connections>().forget(organization_id);
     lock(&app.state::<WaitingMoves>().0).remove(&organization_id);
     lock(&app.state::<ArrivedPages>().0).remove(&organization_id);
-    lock(&app.state::<PageLayout>().left_at).remove(&organization_id);
+    app.state::<PageLayout>().forget(organization_id);
     app.state::<ZoomLevels>().forget(organization_id);
     delete_profile(app, organization_id, Arc::default());
 }
