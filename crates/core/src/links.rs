@@ -98,9 +98,14 @@ pub fn is_uploaded_file(organization_url: &ServerUrl, url: &Url) -> bool {
 /// Leaving the organization's site is allowed, because some organizations log
 /// in through another one. A page there can't use the app's commands, which
 /// are only given to the organization's own origin.
+///
+/// On Linux, a download also comes here. The web app makes some files itself,
+/// such as the settings of a bot, and those have a `data` address. Web views
+/// don't let a page go to one in any other way, except in a frame without
+/// access to anything.
 #[must_use]
 pub fn may_navigate(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https" | "about" | "blob")
+    matches!(url.scheme(), "http" | "https" | "about" | "blob" | "data")
 }
 
 /// Whether an address belongs in the page of another organization than the one
@@ -243,11 +248,12 @@ mod tests {
     }
 
     #[test]
-    fn a_page_can_only_go_to_web_addresses() {
+    fn a_page_cannot_go_to_the_app_or_the_computer() {
         for url in [
             "https://zulip.example.com/",
             "https://login.example.org/",
             "about:srcdoc",
+            "data:application/octet-stream;charset=utf-8,%5Bapi%5D",
         ] {
             assert!(may_navigate(&url.parse().unwrap()), "{url}");
         }
@@ -255,7 +261,6 @@ mod tests {
             "file:///etc/passwd",
             "tauri://localhost",
             "smb://server/share",
-            "data:,a",
         ] {
             assert!(!may_navigate(&url.parse().unwrap()), "{url}");
         }
