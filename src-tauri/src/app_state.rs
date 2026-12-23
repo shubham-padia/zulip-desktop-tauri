@@ -7,7 +7,7 @@ use std::{
 
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use tokio::sync::Notify;
-use zulip_desktop_core::{Folders, Snapshot, State, last_used_folder};
+use zulip_desktop_core::{Folders, OrganizationId, PageState, Snapshot, State, last_used_folder};
 
 use crate::{
     badge, custom_css, i18n, menu, organization_icons, pages, platform, shell, sounds, spelling,
@@ -97,6 +97,16 @@ pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -
     sounds::update(app);
     show_outside_window(app);
     result
+}
+
+/// Changes what is known about the page of an organization. Returns `None` if
+/// there is no such organization.
+pub(crate) fn update_page<T>(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    update: impl FnOnce(&mut PageState) -> T,
+) -> Option<T> {
+    change(app, |state| state.update_page(organization_id, update))
 }
 
 /// Shows the state in the parts of the system that the app has a place in.

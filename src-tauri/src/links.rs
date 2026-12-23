@@ -17,7 +17,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    connections, opener, pages,
+    opener, pages,
 };
 
 /// Nobody clicks this many links in this time, but a script can.
@@ -91,7 +91,7 @@ pub(crate) fn follow(app: &AppHandle, organization_id: OrganizationId, url: Url)
         {
             Answer::Follow => follow_now(&app, organization_id, &url),
             Answer::Keep => {
-                connections::update_page(&app, organization_id, |page| {
+                app_state::update_page(&app, organization_id, |page| {
                     page.keep_login_link(url, SystemTime::now());
                 });
                 // The user can have come back in the meantime.
@@ -112,7 +112,7 @@ pub(crate) fn follow_waiting(app: &AppHandle, organization_id: OrganizationId) {
         .read(|state| state.page(organization_id).has_waiting_link());
     // Most of the time there is none, and then nothing changes.
     if is_waiting
-        && let Some(Some(url)) = connections::update_page(app, organization_id, |page| {
+        && let Some(Some(url)) = app_state::update_page(app, organization_id, |page| {
             page.take_waiting_link(SystemTime::now())
         })
     {

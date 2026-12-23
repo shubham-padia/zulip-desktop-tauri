@@ -111,7 +111,7 @@ pub(crate) fn check_failed(app: &AppHandle) {
 async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
     let mut backoff = Backoff::new();
     loop {
-        update_page(&app, organization_id, PageState::attempt_started);
+        app_state::update_page(&app, organization_id, PageState::attempt_started);
         let url = app.state::<AppState>().read(|state| {
             let organization = state.organizations().get(organization_id)?;
             Some(organization.url.clone())
@@ -138,7 +138,9 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
             }
         };
         let Some(problem) = problem else {
-            if update_page(&app, organization_id, PageState::server_answered) == Some(true) {
+            if app_state::update_page(&app, organization_id, PageState::server_answered)
+                == Some(true)
+            {
                 app_state::change(&app, |state| state.retry_icon(organization_id));
                 pages::load_after_problem(&app, organization_id);
             }
@@ -220,18 +222,10 @@ async fn wait(
     problem: ConnectionProblem,
     delay: Duration,
 ) {
-    update_page(app, organization_id, |page| {
+    app_state::update_page(app, organization_id, |page| {
         page.attempt_failed(problem, milliseconds_since_1970(SystemTime::now() + delay));
     });
     time::sleep(delay).await;
-}
-
-pub(crate) fn update_page<T>(
-    app: &AppHandle,
-    organization_id: OrganizationId,
-    update: impl FnOnce(&mut PageState) -> T,
-) -> Option<T> {
-    app_state::change(app, |state| state.update_page(organization_id, update))
 }
 
 fn milliseconds_since_1970(time: SystemTime) -> u64 {

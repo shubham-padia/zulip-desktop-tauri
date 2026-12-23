@@ -695,7 +695,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
                     #[cfg(target_os = "linux")]
                     async_runtime::spawn_blocking(memory::end_pages_first);
                     let has_to_check =
-                        connections::update_page(app, organization_id, PageState::loading_started);
+                        app_state::update_page(app, organization_id, PageState::loading_started);
                     // A login on another site doesn't need the server yet.
                     if has_to_check == Some(true) && organization_url.contains(payload.url()) {
                         connections::check(app, organization_id);
@@ -703,7 +703,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
                 }
                 PageLoadEvent::Finished => {
                     let content = PageContent::at(&organization_url, payload.url());
-                    connections::update_page(app, organization_id, |page| {
+                    app_state::update_page(app, organization_id, |page| {
                         page.page_loaded(content);
                     });
                     #[cfg(windows)]
@@ -786,7 +786,7 @@ fn watch_for_hang(webview: &tauri::Webview, organization_id: OrganizationId) -> 
             .inner()
             .connect_is_web_process_responsive_notify(move |webview| {
                 let is_responsive = webview.is_web_process_responsive();
-                connections::update_page(&app, organization_id, |page| {
+                app_state::update_page(&app, organization_id, |page| {
                     page.responsiveness_changed(is_responsive);
                 });
             });
