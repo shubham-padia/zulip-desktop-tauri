@@ -4,6 +4,11 @@ use ts_rs::TS;
 
 use crate::Settings;
 
+/// The first attempt can also fail because the disk was full, because something
+/// stopped the installer, or because the user opened the old version again before
+/// it was done.
+const MOST_ATTEMPTS: u32 = 2;
+
 /// How far the app is with updating itself.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -79,6 +84,8 @@ pub struct UpdateHistory {
     /// The last version that the app tried to install. On Windows, the app ends
     /// before it could learn how that went.
     attempted: Option<String>,
+    /// How often the app tried to install that version.
+    attempt_count: u32,
 }
 
 impl UpdateStatus {
@@ -195,19 +202,28 @@ impl UpdateHistory {
     /// Remembers that the app is about to install a version. If that fails, the
     /// user hears about the version again.
     pub fn attempt(&mut self, version: &str) {
-        self.attempted = Some(version.to_owned());
+        if self.attempted.as_deref() != Some(version) {
+            self.attempted = Some(version.to_owned());
+            self.attempt_count = 0;
+        }
+        self.attempt_count += 1;
         self.announced = None;
     }
 
-    /// Forgets a failure, because the user wants to try again.
-    pub fn forget_attempt(&mut self) {
-        self.attempted = None;
+    /// Allows another attempt, because the user wants to try again. If that one
+    /// fails too, they hear about it.
+    pub fn allow_attempt(&mut self) {
+        self.attempt_count = self.attempt_count.min(MOST_ATTEMPTS - 1);
     }
 
-    /// The version that could not be installed, because the app is still older.
+    /// The version that could not be installed, because the app is still older
+    /// after enough attempts.
     #[must_use]
     pub fn failed_version(&self, app_version: &str) -> Option<&str> {
         let attempted = self.attempted.as_deref()?;
+        if self.attempt_count < MOST_ATTEMPTS {
+            return None;
+        }
         let is_newer = Version::parse(attempted).ok()? > Version::parse(app_version).ok()?;
         is_newer.then_some(attempted)
     }
@@ -417,17 +433,29 @@ mod tests {
     }
 
     #[test]
-    fn an_attempt_failed_if_the_app_is_still_older() {
+    fn a_version_failed_if_the_app_is_still_older_after_two_attempts() {
         let mut history = UpdateHistory::default();
         assert_eq!(history.failed_version("1.1.0"), None);
 
+        history.attempt("1.10.0");
+        assert_eq!(history.failed_version("1.9.0"), None);
         history.attempt("1.10.0");
         assert_eq!(history.failed_version("1.9.0"), Some("1.10.0"));
         assert_eq!(history.failed_version("1.10.0"), None);
         assert_eq!(history.failed_version("1.11.0"), None);
 
-        history.forget_attempt();
+        history.allow_attempt();
         assert_eq!(history.failed_version("1.9.0"), None);
+        history.attempt("1.10.0");
+        assert_eq!(history.failed_version("1.9.0"), Some("1.10.0"));
+    }
+
+    #[test]
+    fn each_version_gets_its_own_attempts() {
+        let mut history = UpdateHistory::default();
+        history.attempt("1.2.0");
+        history.attempt("1.3.0");
+        assert_eq!(history.failed_version("1.1.0"), None);
     }
 
     #[test]

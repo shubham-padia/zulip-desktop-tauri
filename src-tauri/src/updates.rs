@@ -229,7 +229,7 @@ pub(crate) async fn download_for_user(app: &AppHandle) {
         Installation::PackageManager => {}
         Installation::Manual => open_download_page(),
         Installation::Automatic | Installation::WithPermission => {
-            change_history(app, UpdateHistory::forget_attempt);
+            change_history(app, UpdateHistory::allow_attempt);
             download_found(app, Trigger::User).await;
         }
     }

@@ -59,9 +59,10 @@ installations](managed-installations.md).
 
 Some copies of the app can't be replaced without a question from the
 system: those from the `.msi`, and on macOS those that another user
-installed. The app only offers the new version to these users. If an update
-could not be installed, the app says so once and doesn't try the same
-version again by itself.
+installed. The app only offers the new version to these users.
+
+If an update could not be installed, the app tries once more. After that, it
+says so and doesn't try the same version again by itself.
 
 The `updates` release on GitHub holds `stable.json` and `beta.json`, which
 name the newest version and its files. The app installs a file only if it
