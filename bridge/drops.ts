@@ -1,3 +1,5 @@
+import {get_offered_files} from "./offered_files.ts";
+
 // Gets the files that the user dropped on the page, on Linux. WebKitGTK gives a
 // page no dropped files since version 2.50, so the app tells the page about the
 // drop. See src-tauri/src/drops.rs.
@@ -11,18 +13,7 @@ export function receive_drop(key: string, place: {x: number; y: number}): void {
     if (target === null) {
         return;
     }
-    // This is the way that every page can ask for files. For this type, the app
-    // answers with those that were dropped, and doesn't ask the user.
-    const input = document.createElement("input");
-    input.type = "file";
-    input.multiple = true;
-    input.accept = `application/${key}`;
-    input.addEventListener("change", () => {
-        const dataTransfer = new DataTransfer();
-        const files = input.files ?? [];
-        for (const file of files) {
-            dataTransfer.items.add(file);
-        }
+    get_offered_files(key, (dataTransfer) => {
         target.dispatchEvent(
             new DragEvent("drop", {
                 bubbles: true,
@@ -34,5 +25,4 @@ export function receive_drop(key: string, place: {x: number; y: number}): void {
             }),
         );
     });
-    input.click();
 }

@@ -38,6 +38,8 @@ mod login;
 mod memory;
 mod menu;
 mod notifications;
+#[cfg(target_os = "linux")]
+mod offered_files;
 mod opener;
 mod organization_icons;
 mod organization_menu;
@@ -295,6 +297,8 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     #[cfg(target_os = "macos")]
     app.manage(shell::full_screen::WaitingClose::default());
     app.manage(sounds::Sounds::default());
+    #[cfg(target_os = "linux")]
+    app.manage(offered_files::OfferedFiles::default());
     #[cfg(target_os = "linux")]
     app.manage(pasted_picture::PastedPicture::default());
     app.manage(Spelling::default());
