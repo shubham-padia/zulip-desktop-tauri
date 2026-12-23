@@ -1,6 +1,6 @@
 //! Tells the user what went wrong when the app started.
 
-use std::error::Error;
+use std::{error::Error, path::Path};
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
@@ -37,11 +37,9 @@ fn explain_enterprise_config(app: &AppHandle) {
 }
 
 fn explain_incomplete_import(app: &AppHandle) {
-    let folder = app.state::<AppState>().read(|state| {
-        let folder = state.unimported_organizations_folder()?;
-        Some(folder.display().to_string())
-    });
-    let Some(folder) = folder else { return };
+    let Some(folder) = shown_folder(app, State::unimported_organizations_folder) else {
+        return;
+    };
     let title = tr("Some of your organizations are missing");
     let text = tr_with(
         "Zulip could not import everything from its previous version. You can add the missing \
@@ -52,11 +50,9 @@ fn explain_incomplete_import(app: &AppHandle) {
 }
 
 fn explain_missing_organizations(app: &AppHandle) {
-    let folder = app.state::<AppState>().read(|state| {
-        let folder = state.damaged_organizations_folder()?;
-        Some(folder.display().to_string())
-    });
-    let Some(folder) = folder else { return };
+    let Some(folder) = shown_folder(app, State::damaged_organizations_folder) else {
+        return;
+    };
     let title = tr("Some of your organizations are missing");
     let text = tr_with(
         "The list of your organizations is damaged. You may have to add your previous \
@@ -69,11 +65,9 @@ fn explain_missing_organizations(app: &AppHandle) {
 /// Without this, the app could go around the user's proxy, and they would not
 /// know.
 fn explain_damaged_settings(app: &AppHandle) {
-    let folder = app.state::<AppState>().read(|state| {
-        let folder = state.damaged_settings_folder()?;
-        Some(folder.display().to_string())
-    });
-    let Some(folder) = folder else { return };
+    let Some(folder) = shown_folder(app, State::damaged_settings_folder) else {
+        return;
+    };
     let title = tr("Some of your settings are lost");
     let text = tr_with(
         "Your settings are damaged, so Zulip uses the default for those that it can't read. \
@@ -81,6 +75,11 @@ fn explain_damaged_settings(app: &AppHandle) {
         &[("directory", &folder)],
     );
     dialogs::report(app, title, text);
+}
+
+fn shown_folder(app: &AppHandle, folder: impl FnOnce(&State) -> Option<&Path>) -> Option<String> {
+    app.state::<AppState>()
+        .read(|state| folder(state).map(|folder| folder.display().to_string()))
 }
 
 /// Tells the user why the app can't start. Going on could replace files that
