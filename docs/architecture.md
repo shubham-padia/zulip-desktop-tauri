@@ -93,6 +93,14 @@ The app's folder in the system's folder for settings has:
 The logs and the profiles are where each system keeps such data. Administrators
 have their own file. See [managed installations](managed-installations.md).
 
+## Isolation of pages on Linux
+
+WebKitGTK 4.1 only keeps the processes of pages away from the user's files if the
+app asks for that. So the app starts itself again with a variable that turns this
+on. First it tries whether the system permits it, because no page would open
+otherwise. Some systems, such as Ubuntu 24.04, can refuse it, and then the app
+goes on without it. So does the AppImage, whose folder the pages could not read.
+
 ## Tests
 
 - `cargo test -p zulip-desktop-core` has most tests. They need no window, so keep

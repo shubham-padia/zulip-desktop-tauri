@@ -9,7 +9,6 @@ use std::{
 
 use serde_json::json;
 use tauri::{AppHandle, Manager, Url, async_runtime};
-use tauri_plugin_opener::{open_path, open_url};
 use tokio::time;
 use zulip_desktop_core::{
     LinkAction, OrganizationId, PageContent, StateError, address_in, is_for_another_page, link_page,
@@ -17,7 +16,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    connections, pages, shell,
+    connections, opener, pages, shell,
 };
 
 /// Nobody clicks this many links in this time, but a script can.
@@ -191,10 +190,7 @@ pub(crate) fn open_in_browser(url: &Url) {
 /// The error of the library can contain the link. So this only returns what
 /// kind it is, which is safe to log.
 fn open_externally(url: &Url) -> io::Result<()> {
-    open_url(url, None::<&str>).map_err(|error| match error {
-        tauri_plugin_opener::Error::Io(error) => error.kind().into(),
-        _ => io::ErrorKind::Other.into(),
-    })
+    opener::open(url.as_str()).map_err(|error| error.kind().into())
 }
 
 fn show(app: &AppHandle, organization_id: OrganizationId, url: &Url) -> Result<(), Box<dyn Error>> {
@@ -222,7 +218,7 @@ fn offer_in_browser(url: &Url) -> Result<(), Box<dyn Error>> {
     let folder = tempfile::Builder::new().prefix("zulip-link-").tempdir()?;
     let path = folder.path().join("link.html");
     fs::write(&path, link_page(url))?;
-    open_path(path, None::<&str>)?;
+    opener::open(path)?;
     async_runtime::spawn(async move {
         time::sleep(BROWSER_START_TIME).await;
         drop(folder);

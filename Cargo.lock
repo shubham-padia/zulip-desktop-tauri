@@ -6382,6 +6382,7 @@ dependencies = [
  "mac-usernotifications",
  "notify-rust",
  "objc2-foundation",
+ "open",
  "png",
  "rfd",
  "rustix",

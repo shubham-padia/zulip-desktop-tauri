@@ -21,7 +21,6 @@ use tauri::{
     AppHandle, Config, Manager, RESTART_EXIT_CODE, Url,
     async_runtime::{self, Mutex as AsyncMutex},
 };
-use tauri_plugin_opener::open_url;
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tempfile::NamedTempFile;
 use tokio::{sync::Notify, time};
@@ -32,7 +31,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    installation, restart, update_messages,
+    installation, opener, restart, update_messages,
 };
 
 /// People leave the app open for weeks, so checking when it starts is not
@@ -252,7 +251,7 @@ async fn download_found(app: &AppHandle, trigger: Trigger) {
 }
 
 pub(crate) fn open_download_page() {
-    if let Err(error) = open_url(DOWNLOAD_PAGE, None::<&str>) {
+    if let Err(error) = opener::open(DOWNLOAD_PAGE) {
         log::error!("Could not open the website: {error}");
     }
 }
