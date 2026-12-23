@@ -1,13 +1,17 @@
 //! Shares the app's state, and tells the shell when it changes.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::Instant,
+};
 
 use tauri::{AppHandle, Manager, Wry, ipc::Channel};
 use tokio::sync::Notify;
 use zulip_desktop_core::{Folders, Snapshot, State, last_used_folder};
 
 use crate::{
-    badge, custom_css, i18n, menu, pages, platform, shell, sounds, spelling, start_at_login, tray,
+    badge, custom_css, i18n, menu, organization_icons, pages, platform, shell, sounds, spelling,
+    start_at_login, tray,
 };
 
 /// The name of zulip-desktop's folder in the system's folder for settings.
@@ -81,8 +85,12 @@ impl AppState {
 /// Changes the state, and then shows the change everywhere.
 pub(crate) fn change<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
     let app_state = app.state::<AppState>();
-    let result = change(&mut lock(&app_state.state));
+    let (result, missing_icons) = {
+        let mut state = lock(&app_state.state);
+        (change(&mut state), state.take_missing_icons(Instant::now()))
+    };
     app.state::<StateChanged>().0.notify_one();
+    organization_icons::load(app, missing_icons);
     app_state.update_shell();
     pages::lay_out(app);
     shell::show_colors(app);

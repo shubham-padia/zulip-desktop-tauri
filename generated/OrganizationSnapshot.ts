@@ -4,7 +4,11 @@ import type { Connection } from "./Connection.ts";
 import type { OrganizationId } from "./OrganizationId.ts";
 import type { ServerUrl } from "./ServerUrl.ts";
 
-export type OrganizationSnapshot = { organization_id: OrganizationId, name: string, account: Account | null, url: ServerUrl, icon_url: string | null, unread_count: number, connection: Connection, 
+export type OrganizationSnapshot = { organization_id: OrganizationId, name: string, account: Account | null, url: ServerUrl, 
+/**
+ * The app's own copy, if there is one.
+ */
+icon_url: string | null, unread_count: number, connection: Connection, 
 /**
  * Whether its page is loading, also if the user still sees the old one.
  */

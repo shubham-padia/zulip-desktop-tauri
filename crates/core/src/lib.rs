@@ -16,6 +16,7 @@ mod json_file;
 mod links;
 mod login_key;
 mod organization;
+mod organization_icons;
 mod page_reports;
 mod page_state;
 mod proxy;
@@ -53,6 +54,7 @@ pub use links::{
 };
 pub use login_key::LoginKey;
 pub use organization::{DuplicateId, Organization, OrganizationId, OrganizationList, User};
+pub use organization_icons::IconError;
 pub use page_reports::{PageReport, PageReports};
 pub use page_state::{CertificateProblem, Connection, ConnectionProblem, PageContent, PageState};
 pub use proxy::{PacUrl, Proxy, ProxyMode, ProxyProblem};

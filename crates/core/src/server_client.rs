@@ -12,8 +12,6 @@ use crate::{
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Far more than any server needs, and little enough for any computer.
 const LONGEST_BODY: usize = 1024 * 1024;
-/// A notification is more useful without its picture than late.
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Error)]
 pub enum ServerError {
@@ -276,9 +274,9 @@ impl ServerClient {
     /// # Errors
     ///
     /// Returns an error if the file isn't there, or takes too long to load.
-    pub async fn fetch_picture(&self, url: Url) -> Result<Vec<u8>, ServerError> {
+    pub async fn fetch_picture(&self, url: Url, timeout: Duration) -> Result<Vec<u8>, ServerError> {
         let client = self.client(Redirects::Encrypted)?;
-        let response = client.get(url).timeout(PICTURE_TIMEOUT).send().await?;
+        let response = client.get(url).timeout(timeout).send().await?;
         if !response.status().is_success() {
             return Err(ServerError::Failing(response.status()));
         }
@@ -386,7 +384,7 @@ mod tests {
             let (url, request) = serve(status, "picture".to_owned());
             let url = url.as_url().join("/avatars/1.png").unwrap();
 
-            let picture = wait_for(client(&Proxy::Direct).fetch_picture(url)).ok();
+            let picture = wait_for(client(&Proxy::Direct).fetch_picture(url, TIMEOUT)).ok();
 
             assert_eq!(picture.as_deref(), expected.map(str::as_bytes), "{status}");
             let request = request.join().unwrap();
