@@ -18,7 +18,7 @@ use tauri::{
 use tokio::time::sleep;
 use zulip_desktop_core::{Folders, JsonFile, JsonFileError, Position, ScreenArea, WindowPlace};
 
-use crate::{app_state::lock, shell};
+use crate::{app_state::lock, pages, shell};
 
 const DEFAULT_SIZE: (u32, u32) = (1100, 720);
 
@@ -171,7 +171,7 @@ pub(crate) fn save(app: &AppHandle) {
     let Some(window) = shell::window(app) else {
         return;
     };
-    let now = match current(&window) {
+    let now = match current(app, &window) {
         Ok(Some(now)) => now,
         Ok(None) => return,
         Err(error) => {
@@ -189,10 +189,21 @@ pub(crate) fn save(app: &AppHandle) {
     }
 }
 
-/// Returns `None` if the window is nowhere, because it is minimized or hidden.
-/// A hidden window also isn't maximized on Linux.
-fn current(window: &Window) -> tauri::Result<Option<WindowPlace>> {
+/// Returns `None` if the window is nowhere, because it is minimized or hidden, or
+/// if it covers the screen only for a video. A hidden window also isn't maximized
+/// on Linux.
+fn current(app: &AppHandle, window: &Window) -> tauri::Result<Option<WindowPlace>> {
     if window.is_minimized()? || !window.is_visible()? {
+        return Ok(None);
+    }
+    // On Linux, the window only knows what the app itself did, and only the main
+    // thread can find out more.
+    let is_full_screen = if cfg!(target_os = "linux") {
+        pages::was_window_full_screen(app)
+    } else {
+        window.is_fullscreen()?
+    };
+    if pages::has_video(app, is_full_screen) {
         return Ok(None);
     }
     let scale = scale(window.scale_factor()?);
@@ -206,6 +217,6 @@ fn current(window: &Window) -> tauri::Result<Option<WindowPlace>> {
         width: size.width,
         height: size.height,
         is_maximized: window.is_maximized()?,
-        is_full_screen: window.is_fullscreen()?,
+        is_full_screen,
     }))
 }

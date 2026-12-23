@@ -889,6 +889,13 @@ pub(crate) fn has_video(app: &AppHandle, is_window_full_screen: bool) -> bool {
         .has_video(active, is_window_full_screen)
 }
 
+/// Whether the window was in full screen when the pages last got their place.
+pub(crate) fn was_window_full_screen(app: &AppHandle) -> bool {
+    app.state::<PageLayout>()
+        .was_window_full_screen
+        .load(Ordering::Relaxed)
+}
+
 /// Whether the user is in this page.
 ///
 /// A page can ask for something at any time, and web views don't say whether
