@@ -16,7 +16,6 @@ use tauri::{
         MenuItemBuilder, Submenu, SubmenuBuilder,
     },
 };
-use tauri_plugin_opener::open_url;
 use zulip_desktop_core::{EffectiveSettings, Organization, OrganizationId, Settings, State, View};
 
 use crate::{
@@ -24,7 +23,7 @@ use crate::{
     bridge::{LastShortcut, PageConnections, PageMessage, PageShortcut, WebAppEvent},
     clipboard,
     i18n::{display_name, tr, tr_with},
-    pages, print, restart, save_logs, shell, unsaved, update_messages, updates,
+    opener, pages, print, restart, save_logs, shell, unsaved, update_messages, updates,
     zoom::{self, Zoom},
 };
 
@@ -780,15 +779,15 @@ fn run(app: &AppHandle, command: Command) -> Result<(), Box<dyn Error>> {
                 .organizations()
                 .previous(state.active_organization_id())
         })?,
-        Command::OpenHelpCenter => open_url(HELP_URL, None::<&str>)?,
-        Command::ContactSupport => open_url(SUPPORT_URL, None::<&str>)?,
+        Command::OpenHelpCenter => opener::open(HELP_URL)?,
+        Command::ContactSupport => opener::open(SUPPORT_URL)?,
         Command::CheckForUpdates => {
             shell::show(app);
             update_messages::check_from_menu(app);
         }
         Command::ShowReleaseNotes => {
             if let Some(url) = updates::release_page(app) {
-                open_url(url, None::<&str>)?;
+                opener::open(url)?;
             }
         }
         Command::SaveLogs => save_logs::save_and_show(app),

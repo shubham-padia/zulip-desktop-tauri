@@ -27,6 +27,7 @@ mod links;
 mod login;
 mod menu;
 mod notifications;
+mod opener;
 mod organization_menu;
 mod pages;
 mod platform;
@@ -34,6 +35,8 @@ mod print;
 mod proxy;
 mod reset;
 mod restart;
+#[cfg(target_os = "linux")]
+mod sandbox;
 mod save_logs;
 mod shell;
 mod sounds;
@@ -85,6 +88,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // `env::args` panics if an argument isn't valid Unicode.
     let arguments = env::args_os().map(|argument| argument.to_string_lossy().into_owned());
     let arguments = Arguments::parse(arguments)?;
+    #[cfg(target_os = "linux")]
+    let sandbox = sandbox::turn_on();
     let mut context = context();
     let config = context.config_mut();
     config.identifier = arguments.identifier(&config.identifier);
@@ -148,6 +153,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .on_menu_event(|app, event| menu::handle(app, event.id()))
         .on_menu_event(|app, event| organization_menu::handle(app, event.id()))
         .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            sandbox::log_problem(&sandbox);
             set_up(app, &arguments);
             Ok(())
         });
