@@ -75,7 +75,7 @@ pub(crate) fn apply(webview: &Webview) {
             app.state::<CustomCss>()
                 .is_gone
                 .store(true, Ordering::Relaxed);
-            if shell::window(app).is_some_and(|window| matches!(window.is_focused(), Ok(true))) {
+            if shell::has_focus(app) {
                 window_focused(app);
             }
         }

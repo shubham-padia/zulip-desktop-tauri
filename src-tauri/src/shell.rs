@@ -346,10 +346,7 @@ pub(crate) fn hide(app: &AppHandle) -> tauri::Result<()> {
 /// Shows the window, or hides it if the user can see it.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn toggle(app: &AppHandle) {
-    let is_visible = window(app).is_some_and(|window| {
-        window.is_visible().unwrap_or_default() && !window.is_minimized().unwrap_or_default()
-    });
-    if !is_visible {
+    if !is_visible(app) {
         show(app);
     } else if let Err(error) = hide(app) {
         log::error!("Could not hide the window: {error}");
@@ -358,6 +355,18 @@ pub(crate) fn toggle(app: &AppHandle) {
 
 pub(crate) fn window(app: &AppHandle) -> Option<Window> {
     app.get_window(WINDOW_LABEL)
+}
+
+/// Whether the user works in the window, and not in another app.
+pub(crate) fn has_focus(app: &AppHandle) -> bool {
+    window(app).is_some_and(|window| window.is_focused().unwrap_or_default())
+}
+
+/// Whether the window is open. Others can still cover it.
+pub(crate) fn is_visible(app: &AppHandle) -> bool {
+    window(app).is_some_and(|window| {
+        window.is_visible().unwrap_or_default() && !window.is_minimized().unwrap_or_default()
+    })
 }
 
 /// Brings the window in front of others, wherever it was.

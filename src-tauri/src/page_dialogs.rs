@@ -159,9 +159,7 @@ fn shorten(text: &str) -> String {
 fn is_visible(app: &AppHandle, organization_id: OrganizationId) -> bool {
     app.state::<AppState>()
         .read(|state| state.is_on_screen(organization_id))
-        && shell::window(app).is_some_and(|window| {
-            window.is_visible().unwrap_or_default() && !window.is_minimized().unwrap_or_default()
-        })
+        && shell::is_visible(app)
 }
 
 fn response(is_agreed: bool) -> Response<Vec<u8>> {

@@ -252,7 +252,7 @@ async fn download(app: &AppHandle) {
     } else {
         announce(app);
     }
-    if shell::window(app).is_some_and(|window| window.is_focused().unwrap_or_default()) {
+    if shell::has_focus(app) {
         announce_waiting(app);
     }
 }
