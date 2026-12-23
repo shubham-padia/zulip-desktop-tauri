@@ -10,7 +10,7 @@ use webkit2gtk::{
 use zulip_desktop_core::{CertificateProblem, OrganizationId, PageContent};
 
 use super::{self as pages, ArrivedPages};
-use crate::{app_state, crashes, downloads, drops, pasted_picture, print, spelling};
+use crate::{app_state, crashes, downloads, drops, input_method, pasted_picture, print, spelling};
 
 pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let_logins_open_browser(webview)?;
@@ -23,6 +23,7 @@ pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tau
     drops::watch(webview, organization_id)?;
     pasted_picture::watch_context_menu(webview, organization_id)?;
     print::watch(webview, organization_id)?;
+    input_method::show_unconfirmed_text(webview)?;
     spelling::choose_languages(webview)
 }
 

@@ -24,8 +24,6 @@ use winsafe::HWND;
 
 #[cfg(windows)]
 use crate::badge;
-#[cfg(target_os = "linux")]
-use crate::menu;
 use crate::{
     app_state::{self, AppState, lock},
     arguments::Arguments,
@@ -35,6 +33,8 @@ use crate::{
     print::PrintLimit,
     proxy, restart, window_place,
 };
+#[cfg(target_os = "linux")]
+use crate::{input_method, menu};
 
 #[cfg(target_os = "macos")]
 pub(crate) mod full_screen;
@@ -103,6 +103,9 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         linux::follow_size(app)?;
         linux::draw_when_uncovered(&window)?;
         linux::watch_for_crash(app)?;
+        if let Some(shell) = app.get_webview(WEBVIEW_LABEL) {
+            input_method::show_unconfirmed_text(&shell)?;
+        }
     }
     // The app took the focus before it read this setting.
     #[cfg(target_os = "macos")]

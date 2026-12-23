@@ -24,6 +24,8 @@ mod fatal_error;
 mod folders;
 mod i18n;
 mod idle;
+#[cfg(target_os = "linux")]
+mod input_method;
 mod installation;
 #[cfg(target_os = "macos")]
 mod keep_awake;
