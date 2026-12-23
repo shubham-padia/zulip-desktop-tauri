@@ -74,7 +74,7 @@ use crate::{
     notifications::PageNotifications,
     pages::{Opening, PageLayout, WaitingMoves},
     print::PrintLimit,
-    restart::SavedDrafts,
+    restart::{Reopened, SavedDrafts},
     save_logs::SavedLogs,
     spelling::Spelling,
     start_at_login::StartAtLogin,
@@ -105,7 +105,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             if !Arguments::parse(arguments).is_ok_and(|arguments| arguments.takes_focus()) {
                 return;
             }
-            shell::show(app);
+            restart::reopen(app);
         }))
         .plugin(log_plugin())
         .plugin(tauri_plugin_dialog::init())
@@ -188,7 +188,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         // The user clicked the icon in the Dock.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => shell::show(app),
+        RunEvent::Reopen { .. } => restart::reopen(app),
         _ => {}
     });
     Ok(())
@@ -235,6 +235,7 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
         &platform::user_agent(),
         proxy.as_ref().ok(),
     ));
+    app.manage(Reopened::default());
     app.manage(SavedDrafts::default());
     app.manage(Connections::default());
     #[cfg(not(windows))]

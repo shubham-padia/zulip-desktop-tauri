@@ -47,8 +47,36 @@ const FILE_NAME: &str = "restarted";
 #[derive(Default)]
 pub(crate) struct SavedDrafts(AtomicBool);
 
+/// Whether the user opened the app while it was quitting.
+#[derive(Default)]
+pub(crate) struct Reopened(AtomicBool);
+
 pub(crate) fn quit(app: &AppHandle) {
-    save_and_end(app, |app| app.exit(0));
+    save_and_end(app, |app| {
+        // The app can quit before it has started completely.
+        let is_reopened = app
+            .try_state::<Reopened>()
+            .is_some_and(|reopened| reopened.0.load(Ordering::Relaxed));
+        if is_reopened {
+            start_again(app);
+        } else {
+            app.exit(0);
+        }
+    });
+}
+
+/// Shows the window when the user opens the app again, with a second copy or in
+/// the Dock. If the app is quitting, it starts again instead, because a hidden
+/// page that has saved its drafts can't be used anymore.
+pub(crate) fn reopen(app: &AppHandle) {
+    let is_ending = app
+        .try_state::<SavedDrafts>()
+        .is_some_and(|saved| saved.0.load(Ordering::Relaxed));
+    if is_ending {
+        app.state::<Reopened>().0.store(true, Ordering::Relaxed);
+    } else {
+        shell::show(app);
+    }
 }
 
 pub(crate) fn restart(app: &AppHandle) {
