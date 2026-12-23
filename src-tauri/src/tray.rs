@@ -18,7 +18,9 @@ use crate::{
     menu, restart, shell,
 };
 
-const TRAY_ID: &str = "tray";
+/// KDE shows this name in its settings, and remembers by it whether the user
+/// hides the icon.
+const TRAY_ID: &str = "zulip";
 const SHOW: &str = "tray-show";
 const SETTINGS: &str = "tray-settings";
 const QUIT: &str = "tray-quit";
