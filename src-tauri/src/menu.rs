@@ -710,16 +710,27 @@ pub(crate) fn follow_shortcut(
     }
 }
 
-/// GTK never follows a menu's shortcut with the Tab key, so the window does it.
+/// Runs the commands of the shortcuts that GTK doesn't follow. It never does
+/// that for the Tab key.
+///
+/// On a French or Czech keyboard, for example, a digit needs Shift. There, GTK
+/// only follows a shortcut such as Ctrl+1 if the user also presses Shift.
 #[cfg(target_os = "linux")]
-pub(crate) fn listen_for_tab(app: &AppHandle, window: &Window) -> tauri::Result<()> {
-    use gtk::{glib::Propagation, prelude::WidgetExt};
+pub(crate) fn listen_for_keys(app: &AppHandle, window: &Window) -> tauri::Result<()> {
+    use gtk::{gdk::EventKey, glib::Propagation, prelude::WidgetExt};
 
     let app = app.clone();
+    let command_for_event = move |app: &AppHandle, event: &EventKey| {
+        command_for_tab(event.keyval(), event.state()).or_else(|| {
+            let digit = digit_with_shift(event)?;
+            app.state::<AppState>()
+                .read(|state| command_for_digit(digit, &state.organizations().ids()))
+        })
+    };
     window
         .gtk_window()?
         .connect_key_press_event(move |_, event| {
-            let Some(command) = command_for_tab(event.keyval(), event.state()) else {
+            let Some(command) = command_for_event(&app, event) else {
                 return Propagation::Proceed;
             };
             if let Err(error) = run(&app, command) {
@@ -730,13 +741,52 @@ pub(crate) fn listen_for_tab(app: &AppHandle, window: &Window) -> tauri::Result<
     Ok(())
 }
 
+/// Returns the digit of a key that the user pressed with only Control, if it
+/// needs Shift.
+#[cfg(target_os = "linux")]
+fn digit_with_shift(event: &gtk::gdk::EventKey) -> Option<usize> {
+    use gtk::gdk::{Keymap, ModifierType, keys::Key};
+
+    let digit = |key: Key| key.to_unicode()?.to_digit(10);
+    if pressed_modifiers(event.state()) != ModifierType::CONTROL_MASK
+        || digit(event.keyval()).is_some()
+    {
+        return None;
+    }
+    let (key, ..) = Keymap::for_display(&event.window()?.display())?.translate_keyboard_state(
+        event.hardware_keycode().into(),
+        ModifierType::SHIFT_MASK,
+        event.group().into(),
+    )?;
+    digit(Key::from(key))?.try_into().ok()
+}
+
+#[cfg(target_os = "linux")]
+fn command_for_digit(digit: usize, organization_ids: &[OrganizationId]) -> Option<Command> {
+    match digit.checked_sub(1) {
+        Some(index) => organization_ids.get(index).copied().map(Command::SwitchTo),
+        None => Some(Command::ResetZoom),
+    }
+}
+
+/// The rest of the state is about Num Lock and the buttons of the mouse.
+#[cfg(target_os = "linux")]
+fn pressed_modifiers(state: gtk::gdk::ModifierType) -> gtk::gdk::ModifierType {
+    use gtk::gdk::ModifierType;
+
+    state
+        & (ModifierType::CONTROL_MASK
+            | ModifierType::SHIFT_MASK
+            | ModifierType::MOD1_MASK
+            | ModifierType::MOD4_MASK)
+}
+
 #[cfg(target_os = "linux")]
 fn command_for_tab(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> Option<Command> {
     use gtk::gdk::{ModifierType, keys::constants};
 
     let with_shift = ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK;
-    // The rest of the state is about Num Lock and the buttons of the mouse.
-    let modifiers = state & (with_shift | ModifierType::MOD1_MASK | ModifierType::MOD4_MASK);
+    let modifiers = pressed_modifiers(state);
     if key == constants::Tab && modifiers == ModifierType::CONTROL_MASK {
         Some(Command::SwitchToNext)
     } else if [constants::Tab, constants::ISO_Left_Tab].contains(&key) && modifiers == with_shift {
@@ -999,6 +1049,21 @@ mod tests {
             (constants::a, control, None),
         ] {
             assert_eq!(command_for_tab(key, modifiers), expected);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_digit_switches_or_resets_the_zoom() {
+        let organization_ids = [OrganizationId::generate(), OrganizationId::generate()];
+
+        for (digit, expected) in [
+            (1, Some(Command::SwitchTo(organization_ids[0]))),
+            (2, Some(Command::SwitchTo(organization_ids[1]))),
+            (3, None),
+            (0, Some(Command::ResetZoom)),
+        ] {
+            assert_eq!(command_for_digit(digit, &organization_ids), expected);
         }
     }
 

@@ -91,7 +91,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     show_colors(app);
     #[cfg(target_os = "linux")]
     {
-        menu::listen_for_tab(app, &window)?;
+        menu::listen_for_keys(app, &window)?;
         follow_size(app)?;
         watch_for_crash(app)?;
     }
