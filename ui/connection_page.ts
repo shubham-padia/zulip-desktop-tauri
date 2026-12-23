@@ -168,12 +168,10 @@ export function connection_problem_page(
     const only_user_retries = can_reload && !is_login_site_retried;
     // The button keeps the focus while it is turned off.
     const is_trying = next_attempt === null && !can_reload;
-    return html`<main tabindex="-1" class="page">
-        ${page_header(organization)}
-        <div class="card">
-            <h1>${title}</h1>
-            <p>${text}</p>
-            ${reason ? html`<p class="soft links">${reason}</p>` : nothing}
+    return problem_page(
+        organization,
+        {title, text},
+        html`${reason ? html`<p class="soft links">${reason}</p>` : nothing}
             <p class="retry soft">
                 ${only_user_retries ? nothing : next_attempt_text(organization.organization_id)}
             </p>
@@ -190,7 +188,28 @@ export function connection_problem_page(
                 >
                     ${can_reload ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
                 >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
-            </div>
+            </div>`,
+    );
+}
+
+// The text belongs to the page, so that a screen reader says it as soon as the user
+// opens the organization.
+function problem_page(
+    organization: OrganizationSnapshot,
+    {title, text}: {title: string; text: string},
+    content: TemplateResult,
+): TemplateResult {
+    return html`<main
+        tabindex="-1"
+        class="page is-problem"
+        aria-labelledby="organization-name problem-title"
+        aria-describedby="problem-text"
+    >
+        ${page_header(organization)}
+        <div class="card">
+            <h1 id="problem-title">${title}</h1>
+            <p id="problem-text">${text}</p>
+            ${content}
         </div>
     </main>`;
 }
@@ -216,32 +235,30 @@ function prevents_connections(problem: ProxyProblem): boolean {
 export function unusable_enterprise_config_page(
     organization: OrganizationSnapshot,
 ): TemplateResult {
-    return html`<main tabindex="-1" class="page">
-        ${page_header(organization)}
-        <div class="card">
-            <h1>${$t({defaultMessage: "Can't use your administrator's settings"})}</h1>
-            <p>${unusable_enterprise_config_text()}</p>
-            <div class="buttons">${restart_button()}</div>
-        </div>
-    </main>`;
+    return problem_page(
+        organization,
+        {
+            title: $t({defaultMessage: "Can't use your administrator's settings"}),
+            text: unusable_enterprise_config_text(),
+        },
+        html`<div class="buttons">${restart_button()}</div>`,
+    );
 }
 
 // Trying again doesn't help, because the app looks for certificates only when it
 // starts.
 export function no_certificates_page(organization: OrganizationSnapshot): TemplateResult {
-    return html`<main tabindex="-1" class="page">
-        ${page_header(organization)}
-        <div class="card">
-            <h1>${$t({defaultMessage: "This computer has no certificates"})}</h1>
-            <p>
-                ${$t({
-                    defaultMessage:
-                        "Install the package ca-certificates to connect securely, and then restart Zulip.",
-                })}
-            </p>
-            <div class="buttons">${restart_button()}</div>
-        </div>
-    </main>`;
+    return problem_page(
+        organization,
+        {
+            title: $t({defaultMessage: "This computer has no certificates"}),
+            text: $t({
+                defaultMessage:
+                    "Install the package ca-certificates to connect securely, and then restart Zulip.",
+            }),
+        },
+        html`<div class="buttons">${restart_button()}</div>`,
+    );
 }
 
 // The app connects to nothing until it starts with a proxy that it can use.
@@ -251,45 +268,37 @@ export function proxy_problem_page(
 ): TemplateResult {
     const is_solved =
         needs_restart && (proxy_problem === null || !prevents_connections(proxy_problem));
-    return html`<main tabindex="-1" class="page">
-        ${page_header(organization)}
-        <div class="card">
-            ${
-                is_solved
-                    ? html`<h1>${$t({defaultMessage: "Restart to connect"})}</h1>
-                          <p>
-                              ${$t({
-                                  defaultMessage:
-                                      "Zulip uses your new proxy settings after it restarts.",
-                              })}
-                          </p>`
-                    : html`<h1>${$t({defaultMessage: "Can't use your proxy settings"})}</h1>
-                          <p>
-                              ${
-                                  settings.locked.includes("proxy_mode")
-                                      ? $t({
-                                            defaultMessage:
-                                                "This system can't follow what your administrator chose, so Zulip didn't connect.",
-                                        })
-                                      : $t({
-                                            defaultMessage:
-                                                "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
-                                        })
-                              }
-                          </p>`
-            }
-            <div class="buttons">
-                ${is_solved ? restart_button() : nothing}${network_settings_button({is_primary: !is_solved})}
-            </div>
-        </div>
-    </main>`;
+    const problem = {
+        title: $t({defaultMessage: "Can't use your proxy settings"}),
+        text: settings.locked.includes("proxy_mode")
+            ? $t({
+                  defaultMessage:
+                      "This system can't follow what your administrator chose, so Zulip didn't connect.",
+              })
+            : $t({
+                  defaultMessage:
+                      "This system can't follow them, so Zulip didn't connect. Change them in the network settings.",
+              }),
+    };
+    const solution = {
+        title: $t({defaultMessage: "Restart to connect"}),
+        text: $t({defaultMessage: "Zulip uses your new proxy settings after it restarts."}),
+    };
+    return problem_page(
+        organization,
+        is_solved ? solution : problem,
+        html`<div class="buttons">
+            ${is_solved ? restart_button() : nothing}${network_settings_button({is_primary: !is_solved})}
+        </div>`,
+    );
 }
 
 // A text that is too long loses its end, also in a language with another
 // direction.
 function page_header(organization: OrganizationSnapshot): TemplateResult {
     return html`<header class="page-header">
-        ${organization_icon(organization)}<b dir="auto">${display_name(organization)}</b
+        ${organization_icon(organization)}<b id="organization-name" dir="auto"
+            >${display_name(organization)}</b
         ><span class="address" dir="ltr">${display_url(organization.url)}</span>
     </header>`;
 }

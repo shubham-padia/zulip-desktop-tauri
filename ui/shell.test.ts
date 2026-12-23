@@ -3,7 +3,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {button, plain, press, start_shell} from "./test_shell.ts";
+import {announcement, button, plain, press, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
 
@@ -116,6 +116,52 @@ test("a control loses the focus when the page takes the keyboard", () => {
     button("Settings").focus();
     window.dispatchEvent(new Event("blur"));
     expect(document.activeElement).toBe(button("Settings"));
+});
+
+test("a screen reader says what is wrong with the organization that opens", () => {
+    // The page of the organization had the keyboard.
+    window.dispatchEvent(new Event("blur"));
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    shell.show(
+        example_snapshot({
+            ...a,
+            connection: {type: "failed", problem: "unreachable", next_attempt: null},
+        }),
+    );
+
+    const main = document.querySelector("main")!;
+    expect(document.activeElement).toBe(main);
+    const read = (attribute: string): string =>
+        main
+            .getAttribute(attribute)!
+            .split(" ")
+            .map((id) => text(`#${id}`))
+            .join(" ");
+    expect(read("aria-labelledby")).toBe("a Can't connect");
+    expect(read("aria-describedby")).toMatch(/^The server may be down/);
+    // This would begin the same once more.
+    expect(announcement()).toBe("");
+});
+
+test("a problem gets the focus together with the window", () => {
+    window.dispatchEvent(new Event("blur"));
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    shell.show(
+        example_snapshot({
+            ...a,
+            connection: {type: "failed", problem: "unreachable", next_attempt: null},
+        }),
+    );
+    expect(document.activeElement).toBe(document.body);
+
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    expect(document.activeElement).toBe(document.querySelector("main"));
+
+    // What the user chose keeps it.
+    button("Try now").focus();
+    window.dispatchEvent(new Event("focus"));
+    expect(document.activeElement).toBe(button("Try now"));
 });
 
 test("Alt shows the menu bar", () => {

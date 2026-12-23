@@ -216,6 +216,8 @@ test("a screen reader says that the page has a problem", () => {
     const element = document.querySelector(".pane > [aria-live=polite]");
     expect(announcement()).toBe("");
 
+    // The focus stays in the list, so it doesn't say what is wrong.
+    button("Settings").focus();
     show_problem("unreachable");
     expect(announcement()).toBe("Can't connect");
     // It would say nothing about a new element.

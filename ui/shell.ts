@@ -4,6 +4,7 @@ import assert from "minimalistic-assert";
 
 import {listen_for_alt} from "../bridge/alt_key.ts";
 import {is_area_key} from "../bridge/area_key.ts";
+import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
@@ -50,6 +51,8 @@ let last_snapshot: Snapshot | undefined;
 let shown_language: string | null | undefined;
 let shown_view: ShellView | undefined;
 let countdown: ReturnType<typeof setTimeout> | undefined;
+let shown_problem:
+    {organization_id: OrganizationId; title: string; announcement: string} | undefined;
 
 // The page of an organization covers this element.
 let web_area: Element | null = null;
@@ -72,6 +75,7 @@ export async function initialize(): Promise<void> {
         run(commands.show_menu_bar());
     });
     window.addEventListener("blur", leave_controls);
+    window.addEventListener("focus", focus_problem);
     // The user pressed F6 in the page of an organization.
     window.addEventListener("focus-rail", () => {
         if (!focus_area(rail_or_notice())) {
@@ -144,6 +148,7 @@ function draw(): void {
     if (is_view_new) {
         focus_view(view);
     }
+    focus_problem();
 }
 
 function prepare_view(view: ShellView, view_before: ShellView | undefined): void {
@@ -168,6 +173,34 @@ function focus_view(view: ShellView): void {
         // The user came from the menu.
         pane.querySelector("main")!.focus();
     }
+}
+
+// Lets a screen reader say what is wrong with the organization that the user just
+// opened.
+function focus_problem(): void {
+    if (document.hasFocus() && document.activeElement === document.body) {
+        pane.querySelector<HTMLElement>("main.is-problem")?.focus();
+    }
+}
+
+// The page about a new problem gets the focus, and a screen reader then says what is
+// wrong. It would begin twice if this also returned the title. But the focus stays
+// on a control outside of that page, and if the page only changes.
+function problem_announcement(organization: OrganizationSnapshot): string {
+    const {organization_id} = organization;
+    const title = connection_problem_title(organization);
+    if (title === "") {
+        shown_problem = undefined;
+        return "";
+    }
+    const is_same_page = shown_problem?.organization_id === organization_id;
+    if (!is_same_page || shown_problem?.title !== title) {
+        const {activeElement: focused} = document;
+        const keeps_focus =
+            is_same_page || (focused !== document.body && focused?.closest("main") === null);
+        shown_problem = {organization_id, title, announcement: keeps_focus ? title : ""};
+    }
+    return shown_problem.announcement;
 }
 
 // The element with the focus can disappear, such as an organization in a list,
@@ -239,13 +272,12 @@ function page(snapshot: Snapshot): unknown {
 // element that was already there, so all pages share this one.
 function page_announcement(snapshot: Snapshot): string {
     const {view} = snapshot;
-    if (view === "settings") {
-        return search_announcement(snapshot);
-    }
     const active = active_organization(snapshot);
-    return view === "add_organization" || active === undefined
-        ? add_organization_announcement()
-        : connection_problem_title(active);
+    if (view === "organization" && active !== undefined) {
+        return problem_announcement(active);
+    }
+    shown_problem = undefined;
+    return view === "settings" ? search_announcement(snapshot) : add_organization_announcement();
 }
 
 function organization_page(organization: OrganizationSnapshot, snapshot: Snapshot): TemplateResult {
