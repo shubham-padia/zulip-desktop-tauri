@@ -404,6 +404,7 @@ impl PageState {
         let has_failed = self.failure.is_some() || self.has_load_failed;
         if has_failed {
             self.failure = None;
+            self.login_site_backoff = Backoff::new();
             self.content = None;
             self.has_started = false;
         } else if self.content.is_some() {
@@ -613,6 +614,31 @@ mod tests {
         let failure = page.login_site_failed(None, 0);
         assert_eq!(failure, LoginSiteFailure::LeftToUser);
         assert_eq!(page.connection(), missing_login_site(false, None));
+    }
+
+    #[test]
+    fn a_login_site_loads_again_soon_after_it_worked() {
+        let first_wait = LoginSiteFailure::Retry(Duration::from_secs(5));
+        for is_user_faster in [true, false] {
+            let mut page = open_missing_login_site();
+            for _ in 0..3 {
+                page.attempt_started();
+                page.loading_started();
+                page.login_site_failed(None, 0);
+            }
+            if is_user_faster {
+                page.attempt_started();
+                page.server_answered();
+            } else {
+                page.attempt_started();
+                page.loading_started();
+                page.page_loaded(PageContent::LoginElsewhere);
+            }
+            page.loading_started();
+            page.page_loaded(PageContent::Login);
+            page.loading_started();
+            assert_eq!(page.login_site_failed(None, 0), first_wait);
+        }
     }
 
     #[test]
