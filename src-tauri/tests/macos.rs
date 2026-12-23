@@ -1,7 +1,6 @@
-//! Checks what the user can do after the full screen of macOS.
+//! Checks what macOS and Tauri do together, in the real app.
 //!
-//! macOS and Tauri change the window together, so this starts the real app. Its
-//! window takes the focus.
+//! Its window takes the focus, so run one test at a time.
 //!
 //! The shell gives the page its place, so it has to be a part of the app. Run
 //! `pnpm build:ui`, and then this with `--features tauri/custom-protocol`.
@@ -12,6 +11,7 @@ mod app;
 mod web_app;
 
 use std::{
+    error::Error,
     num::TryFromIntError,
     sync::mpsc::{self, Receiver, RecvTimeoutError},
     thread,
@@ -42,21 +42,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
 fn typing_and_closing_work_after_the_full_screen() {
-    let (sender, events) = mpsc::channel();
-    let (listener, address) = app::listen().unwrap();
-    let settings = web_app::server_settings(&address);
-    app::serve(listener, move |path| match path {
-        "/" => Some(PAGE.to_owned()),
-        "/api/v1/server_settings" => Some(settings.clone()),
-        "/hidden" | "/visible" | "/key/q/full_screen" | "/key/q/window" => {
-            // The test stops listening when it has its result.
-            let _ = sender.send(path.to_owned());
-            Some(String::new())
-        }
-        _ => None,
-    });
-    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let app = App::start(data.command(&[])).unwrap();
+    let (data, app, events) = start(|| PAGE.to_owned()).unwrap();
     let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
 
     type_until(&mut user, &events, "/key/q/window");
@@ -70,7 +56,7 @@ fn typing_and_closing_work_after_the_full_screen() {
     toggle_full_screen(&mut user).unwrap();
     wait_for_change(&events).unwrap();
     type_until(&mut user, &events, "/key/q/full_screen");
-    close(&mut user).unwrap();
+    press_with_command(&mut user, 'w').unwrap();
     let start = Instant::now();
     while !is_hidden(&app).unwrap() {
         assert!(start.elapsed() < TIMEOUT, "the window stayed");
@@ -81,9 +67,31 @@ fn typing_and_closing_work_after_the_full_screen() {
     type_until(&mut user, &events, "/key/q/window");
 }
 
-fn close(user: &mut Enigo) -> InputResult<()> {
+/// Starts the app, and returns what its pages report.
+fn start(
+    page: impl Fn() -> String + Send + Sync + 'static,
+) -> Result<(Data, App, Receiver<String>), Box<dyn Error>> {
+    let (sender, events) = mpsc::channel();
+    let (listener, address) = app::listen()?;
+    let settings = web_app::server_settings(&address);
+    app::serve(listener, move |path| match path {
+        "/" => Some(page()),
+        "/api/v1/server_settings" => Some(settings.clone()),
+        "/hidden" | "/visible" | "/key/q/full_screen" | "/key/q/window" => {
+            // The test stops listening when it has its result.
+            let _ = sender.send(path.to_owned());
+            Some(String::new())
+        }
+        _ => None,
+    });
+    let data = Data::new(&ServerUrl::from_user_input(&address)?)?;
+    let app = App::start(data.command(&[]))?;
+    Ok((data, app, events))
+}
+
+fn press_with_command(user: &mut Enigo, key: char) -> InputResult<()> {
     user.key(Key::Meta, Direction::Press)?;
-    user.key(Key::Unicode('w'), Direction::Click)?;
+    user.key(Key::Unicode(key), Direction::Click)?;
     user.key(Key::Meta, Direction::Release)
 }
 
@@ -111,8 +119,12 @@ fn wait_for_change(events: &Receiver<String>) -> Result<(), RecvTimeoutError> {
 /// Types until a key reaches the page in the right place.
 fn type_until(user: &mut Enigo, events: &Receiver<String>, expected: &str) {
     let start = Instant::now();
+    let mut last_event = None;
     loop {
-        assert!(start.elapsed() < TIMEOUT, "the page never got {expected}");
+        assert!(
+            start.elapsed() < TIMEOUT,
+            "the page never got {expected}, and last {last_event:?}"
+        );
         assert!(user.key(Key::Unicode('q'), Direction::Click).is_ok());
         let next_press = Instant::now() + INTERVAL;
         while let Ok(event) =
@@ -121,6 +133,7 @@ fn type_until(user: &mut Enigo, events: &Receiver<String>, expected: &str) {
             if event == expected {
                 return;
             }
+            last_event = Some(event);
         }
     }
 }

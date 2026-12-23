@@ -110,7 +110,7 @@ cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # o
 cargo test --features tauri/custom-protocol --test video_place -- --ignored # only on Linux: a video doesn't change the next window; needs xdotool; takes the focus
 cargo test --test end_of_session -- --ignored # only on Windows: a shutdown keeps drafts
 cargo test --features tauri/custom-protocol --test keyboard -- --ignored # only on Windows: typing works; takes the focus
-cargo test --features tauri/custom-protocol --test full_screen -- --ignored # only on macOS: typing works after the full screen; takes the focus
+cargo test --features tauri/custom-protocol --test macos -- --ignored --test-threads=1 # only on macOS: the full screen works; takes the focus
 pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 
