@@ -262,6 +262,8 @@ pub(crate) fn reload(app: &AppHandle, organization_id: OrganizationId) {
         // The page loads when the server answers.
         Connection::Failed { .. } => {}
     }
+    // A page also asks for this when it starts. But macOS only says that it does
+    // once the server has answered.
     connections::check(app, organization_id);
 }
 
@@ -568,7 +570,12 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
             match payload.event() {
                 PageLoadEvent::Started => {
                     app.state::<Logins>().stop(organization_id);
-                    connections::update_page(app, organization_id, PageState::loading_started);
+                    let has_to_check =
+                        connections::update_page(app, organization_id, PageState::loading_started);
+                    // A login on another site doesn't need the server yet.
+                    if has_to_check == Some(true) && organization_url.contains(payload.url()) {
+                        connections::check(app, organization_id);
+                    }
                 }
                 PageLoadEvent::Finished => {
                     let content = PageContent::at(&organization_url, payload.url());
