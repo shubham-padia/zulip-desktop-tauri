@@ -72,6 +72,7 @@ export async function initialize(): Promise<void> {
         run(commands.show_menu_bar());
     });
     window.addEventListener("blur", leave_controls);
+    window.addEventListener("focus", focus_problem);
     // The user pressed F6 in the page of an organization.
     window.addEventListener("focus-rail", () => {
         if (!focus_area(rail_or_notice())) {
@@ -144,6 +145,7 @@ function draw(): void {
     if (is_view_new) {
         focus_view(view);
     }
+    focus_problem();
 }
 
 function prepare_view(view: ShellView, view_before: ShellView | undefined): void {
@@ -167,6 +169,14 @@ function focus_view(view: ShellView): void {
     } else if (view === "settings" && document.activeElement === document.body) {
         // The user came from the menu.
         pane.querySelector("main")!.focus();
+    }
+}
+
+// Lets a screen reader say what is wrong with the organization that the user just
+// opened.
+function focus_problem(): void {
+    if (document.hasFocus() && document.activeElement === document.body) {
+        pane.querySelector<HTMLElement>("main.is-problem")?.focus();
     }
 }
 
