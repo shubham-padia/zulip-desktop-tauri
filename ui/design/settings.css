@@ -564,7 +564,9 @@
 
 .shortcut-keys {
     width: 100%;
-    border-collapse: collapse;
+
+    /* WebKit draws the lines of a table with shared borders twice. */
+    border-spacing: 0;
 
     & tr + tr > * {
         border-top: 1px solid var(--p-line);
