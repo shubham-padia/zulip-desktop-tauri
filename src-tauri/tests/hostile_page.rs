@@ -9,7 +9,7 @@ use std::{sync::mpsc, time::Duration};
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -43,7 +43,7 @@ fn a_page_cannot_stop_the_app() {
     })
     .unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = data.start_app(&["--hidden"]).unwrap();
+    let _app = App::start(data.command(&["--hidden"])).unwrap();
 
     // Each of the two pages could ask a few times before it closes, and for a
     // while before the app has too many files open.

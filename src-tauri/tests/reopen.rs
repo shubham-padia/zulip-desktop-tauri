@@ -13,7 +13,7 @@ use std::{
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -47,7 +47,7 @@ fn the_app_starts_again_if_the_user_opens_it_while_it_quits() {
     };
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let _next_copy = NextCopy;
-    let app = data.start_app(&["--hidden"]).unwrap();
+    let app = App::start(data.command(&["--hidden"])).unwrap();
     wait_for_both_accounts();
 
     // As when the user closes the last window, this takes a second.
@@ -55,7 +55,7 @@ fn the_app_starts_again_if_the_user_opens_it_while_it_quits() {
         .arg(app.process.id().to_string())
         .status();
     assert!(asked_to_quit.unwrap().success());
-    let _second_copy = data.start_app(&[]).unwrap();
+    let _second_copy = App::start(data.command(&[])).unwrap();
 
     wait_for_both_accounts();
 }

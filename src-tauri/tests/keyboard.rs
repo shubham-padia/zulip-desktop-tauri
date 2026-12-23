@@ -21,7 +21,7 @@ use std::{
 use enigo::{Direction, Enigo, Key, Keyboard};
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Between two presses of the key.
@@ -61,7 +61,7 @@ fn the_page_keeps_the_keyboard() {
     .unwrap();
     own_address.set(address.clone()).unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let app = data.start_app(&[]).unwrap();
+    let app = App::start(data.command(&[])).unwrap();
     loads.recv_timeout(TIMEOUT).unwrap();
     let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
     front::bring(&app, &mut user).unwrap();

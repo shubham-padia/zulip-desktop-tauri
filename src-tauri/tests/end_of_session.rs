@@ -53,7 +53,7 @@ fn the_end_of_the_session_keeps_drafts() {
         }
     };
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let mut app = data.start_app(&["--hidden"]).unwrap();
+    let mut app = App::start(data.command(&["--hidden"])).unwrap();
     assert_drafts("0");
 
     // The web app no longer works after it was told to save, so its page has to
@@ -64,7 +64,7 @@ fn the_end_of_the_session_keeps_drafts() {
     assert!(send_end_of_session(&app, &[]).unwrap().success());
     app.process.wait().unwrap();
 
-    let _app = data.start_app(&["--hidden"]).unwrap();
+    let _app = App::start(data.command(&["--hidden"])).unwrap();
     assert_drafts("2");
 }
 

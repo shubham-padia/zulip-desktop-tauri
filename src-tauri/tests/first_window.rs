@@ -10,7 +10,7 @@ use std::{sync::mpsc, time::Duration};
 use winsafe::{RECT, co};
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 // Windows counts the shadow of a window as a part of it.
@@ -27,7 +27,7 @@ fn the_first_window_is_not_behind_the_taskbar() {
     })
     .unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let app = data.start_app(&["--unfocused"]).unwrap();
+    let app = App::start(data.command(&["--unfocused"])).unwrap();
     while requests.recv_timeout(TIMEOUT).unwrap() != "/" {}
 
     let window = window::find(&app).unwrap().unwrap();

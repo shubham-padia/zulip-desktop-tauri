@@ -23,7 +23,7 @@ use enigo::Enigo;
 use winsafe::POINT;
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::Data;
+use crate::app::{App, Data};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Between two clicks.
@@ -71,7 +71,7 @@ fn switching_gives_the_page_the_keyboard_and_does_not_move_it() {
     .unwrap();
     own_address.set(address.clone()).unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let app = data.start_app(&[]).unwrap();
+    let app = App::start(data.command(&[])).unwrap();
     loads.recv_timeout(TIMEOUT).unwrap();
 
     let mut mouse = Enigo::new(&enigo::Settings::default()).unwrap();
