@@ -1,5 +1,6 @@
-//! Checks that the app gives up on notifications if the desktop never answers.
-//! Otherwise a page could use up the files that the app may open.
+//! Checks that the app gives up on notifications if the desktop never answers,
+//! and that a page can only ask for so many. Otherwise a page could use up the
+//! files that the app may open.
 #![cfg(target_os = "linux")]
 #![expect(
     clippy::used_underscore_binding,
@@ -26,11 +27,13 @@ use crate::{
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// The app shows two pages.
-const NOTIFICATIONS: usize = 2 * 55;
+const NOTIFICATIONS: usize = 2 * 100;
+/// Each page can show 60 in ten seconds. They all come at once.
+const MOST_SHOWN: usize = 2 * 60;
 
 const PAGE: &str = r#"<!DOCTYPE html>
 <script>
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 100; i++) {
         electron_bridge.new_notification("Hello", {}, (type) => {
             fetch(`/${type}`);
             return true;
@@ -98,6 +101,8 @@ fn notifications_end_without_an_answer() {
             closed += 1;
         }
     }
-    let connections: HashSet<_> = connections.try_iter().collect();
+    let connections: Vec<_> = connections.try_iter().collect();
+    assert_eq!(connections.len(), MOST_SHOWN);
+    let connections: HashSet<_> = connections.into_iter().collect();
     assert_eq!(connections.len(), 1);
 }
