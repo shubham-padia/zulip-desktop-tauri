@@ -77,10 +77,10 @@ jobs:
       - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
       # On Linux this needs a display, and a session bus to find another copy
       # of the app.
-      - name: Check that organizations are isolated
+      - name: Check that organizations are isolated, and that logs are optional
         run: |
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation -- --ignored
+            cargo test --locked -p zulip-desktop --test isolation --test log_file -- --ignored
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'
         run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored

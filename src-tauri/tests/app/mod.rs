@@ -16,7 +16,7 @@ use zulip_desktop_core::{OrganizationId, SavedOrganizations, ServerInfo, ServerU
 /// The data of a copy of the app, with two accounts on one server.
 pub(crate) struct Data {
     profile: String,
-    folders: Vec<PathBuf>,
+    pub(crate) folders: Vec<PathBuf>,
 }
 
 impl Data {
@@ -58,7 +58,7 @@ impl Drop for Data {
         // The test has its result by now, so there is nothing to do about an
         // error.
         for folder in &self.folders {
-            let _ = fs::remove_dir_all(folder);
+            let _ = fs::remove_dir_all(folder).or_else(|_| fs::remove_file(folder));
         }
     }
 }

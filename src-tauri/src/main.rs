@@ -57,9 +57,12 @@ mod zoom;
 use std::{env, error::Error};
 
 use log::LevelFilter;
-use tauri::{App, AppHandle, Context, Manager, RunEvent, plugin::TauriPlugin};
+use tauri::{
+    App, AppHandle, Context, Manager, RunEvent,
+    plugin::{self, TauriPlugin},
+};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-use tauri_plugin_log::RotationStrategy;
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind, attach_logger};
 use zulip_desktop_core::{AppInfo, ServerClient, State};
 
 use crate::{
@@ -394,10 +397,30 @@ fn start_failure(error: &dyn Error) -> String {
     )
 }
 
+/// The app can start without a log file, for example if it may not write to the
+/// folder. The plugin alone would stop it.
 fn log_plugin() -> TauriPlugin<tauri::Wry> {
-    tauri_plugin_log::Builder::new()
-        .level(LevelFilter::Info)
-        .max_file_size(1_000_000)
-        .rotation_strategy(RotationStrategy::KeepSome(3))
+    let builder = || {
+        tauri_plugin_log::Builder::new()
+            .level(LevelFilter::Info)
+            .max_file_size(1_000_000)
+            .rotation_strategy(RotationStrategy::KeepSome(3))
+    };
+    plugin::Builder::new("log-file")
+        .setup(move |app, _| {
+            let (result, problem) = match builder().split(app) {
+                Ok(logger) => (logger, None),
+                Err(error) => {
+                    let only_stdout = [Target::new(TargetKind::Stdout)];
+                    (builder().targets(only_stdout).split(app)?, Some(error))
+                }
+            };
+            let (_, level, logger) = result;
+            attach_logger(level, logger)?;
+            if let Some(error) = problem {
+                log::error!("Could not open the log file: {error}");
+            }
+            Ok(())
+        })
         .build()
 }
