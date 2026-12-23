@@ -96,6 +96,11 @@ test("the search looks through every section", () => {
     type_into(SEARCH, "organization list");
     expect(headings()).toEqual(["General", "Shortcuts"]);
 
+    // The words can have others between them.
+    type_into(SEARCH, "mute sounds");
+    expect(headings()).toEqual(["Notifications"]);
+    expect(announcement()).toBe("1 setting found");
+
     type_into(SEARCH, "nothing like this");
     expect(text("main")).toBe("No settings match “nothing like this”.");
     expect(announcement()).toBe(text("main"));

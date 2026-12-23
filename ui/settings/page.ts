@@ -208,7 +208,7 @@ function search_results(sections: Section[], query: string): TemplateResult {
 }
 
 function matching_sections(sections: Section[], query: string): Section[] {
-    const wanted_text = query.toLowerCase();
+    const wanted_words = query.toLowerCase().split(/\s+/);
     return sections
         .map((section) => ({
             ...section,
@@ -216,14 +216,14 @@ function matching_sections(sections: Section[], query: string): Section[] {
                 .map(({note: _, footer, ...group}) => ({
                     ...group,
                     ...(footer !== undefined && {footer}),
-                    rows: group.rows.filter(({label, search_text = ""}) =>
-                        [label, search_text, group.title, section.name]
+                    rows: group.rows.filter(({label, search_text = ""}) => {
+                        const text = [label, search_text, group.title, section.name]
                             .join(" ")
                             // These mark where a name starts and ends in a text.
                             .replaceAll(/[\u{2068}\u{2069}]/gu, "")
-                            .toLowerCase()
-                            .includes(wanted_text),
-                    ),
+                            .toLowerCase();
+                        return wanted_words.every((word) => text.includes(word));
+                    }),
                 }))
                 .filter(({rows}) => rows.length > 0),
         }))
