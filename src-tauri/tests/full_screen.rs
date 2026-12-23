@@ -12,14 +12,17 @@ mod app;
 mod web_app;
 
 use std::{
+    num::TryFromIntError,
     sync::{
         Arc, OnceLock,
         mpsc::{self, Receiver, RecvTimeoutError},
     },
+    thread,
     time::{Duration, Instant},
 };
 
 use enigo::{Direction, Enigo, InputResult, Key, Keyboard};
+use objc2_app_kit::NSRunningApplication;
 use zulip_desktop_core::ServerUrl;
 
 use crate::app::{App, Data};
@@ -41,7 +44,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
-fn the_page_has_the_keyboard_after_the_full_screen() {
+fn typing_and_closing_work_after_the_full_screen() {
     let (sender, events) = mpsc::channel();
     let own_address = Arc::new(OnceLock::new());
     let address_for_answers = own_address.clone();
@@ -60,7 +63,7 @@ fn the_page_has_the_keyboard_after_the_full_screen() {
     .unwrap();
     own_address.set(address.clone()).unwrap();
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let _app = App::start(data.command(&[])).unwrap();
+    let app = App::start(data.command(&[])).unwrap();
     let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
 
     type_until(&mut user, &events, "/key/q/window");
@@ -70,6 +73,31 @@ fn the_page_has_the_keyboard_after_the_full_screen() {
     toggle_full_screen(&mut user).unwrap();
     wait_for_change(&events).unwrap();
     type_until(&mut user, &events, "/key/q/window");
+
+    toggle_full_screen(&mut user).unwrap();
+    wait_for_change(&events).unwrap();
+    type_until(&mut user, &events, "/key/q/full_screen");
+    close(&mut user).unwrap();
+    let start = Instant::now();
+    while !is_hidden(&app).unwrap() {
+        assert!(start.elapsed() < TIMEOUT, "the window stayed");
+        thread::sleep(Duration::from_millis(100));
+    }
+    // This shows the window again.
+    let _second_start = App::start(data.command(&[])).unwrap();
+    type_until(&mut user, &events, "/key/q/window");
+}
+
+fn close(user: &mut Enigo) -> InputResult<()> {
+    user.key(Key::Meta, Direction::Press)?;
+    user.key(Key::Unicode('w'), Direction::Click)?;
+    user.key(Key::Meta, Direction::Release)
+}
+
+fn is_hidden(app: &App) -> Result<bool, TryFromIntError> {
+    let id = app.process.id().try_into()?;
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(id);
+    Ok(app.is_some_and(|app| app.isHidden()))
 }
 
 fn toggle_full_screen(user: &mut Enigo) -> InputResult<()> {
