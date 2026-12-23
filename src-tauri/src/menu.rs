@@ -104,6 +104,28 @@ impl MenuContent {
         }
     }
 
+    /// Whether the user can choose the item of this command.
+    fn allows(&self, command: Command) -> bool {
+        match command {
+            Command::CopyAddress | Command::Reload | Command::TogglePageDeveloperTools => {
+                self.has_page
+            }
+            Command::ShowKeyboardShortcuts
+            | Command::LogOut
+            | Command::ZoomIn
+            | Command::ZoomOut
+            | Command::ResetZoom
+            | Command::Back
+            | Command::Forward => self.has_usable_page,
+            Command::SwitchToNext | Command::SwitchToPrevious => self.organizations.len() > 1,
+            Command::ToggleDoNotDisturb => self.may_change("do_not_disturb"),
+            Command::ToggleTrayIcon => self.may_change("show_tray_icon"),
+            Command::ToggleSidebar => self.may_change("show_sidebar"),
+            Command::ToggleMenuBar => self.may_change("hide_menu_bar"),
+            _ => true,
+        }
+    }
+
     /// Whether the user can change a setting. The settings page says why not.
     fn may_change(&self, name: &str) -> bool {
         !self.locked.contains(&name)
@@ -335,7 +357,7 @@ fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry
         .item(
             &CheckMenuItemBuilder::with_id(Command::ToggleDoNotDisturb.id(), tr("Do not disturb"))
                 .checked(content.is_do_not_disturb)
-                .enabled(content.may_change("do_not_disturb"))
+                .enabled(content.allows(Command::ToggleDoNotDisturb))
                 .accelerator("CmdOrCtrl+Shift+M")
                 .build(app)?,
         )
@@ -351,7 +373,7 @@ fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry
             Command::ShowKeyboardShortcuts,
             &tr("Keyboard shortcuts"),
             Some("CmdOrCtrl+Shift+K"),
-            content.has_usable_page,
+            content.allows(Command::ShowKeyboardShortcuts),
         )?)
         .separator()
         .item(&item(
@@ -359,14 +381,14 @@ fn app_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry
             Command::CopyAddress,
             &tr("Copy Zulip URL"),
             Some("CmdOrCtrl+Shift+C"),
-            content.has_page,
+            content.allows(Command::CopyAddress),
         )?)
         .item(&item(
             app,
             Command::LogOut,
             &tr("Log out of organization"),
             None,
-            content.has_usable_page,
+            content.allows(Command::LogOut),
         )?)
         .separator();
     #[cfg(target_os = "macos")]
@@ -475,14 +497,13 @@ fn add_window_items<'a>(
 }
 
 fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wry>> {
-    let has_page = content.has_usable_page;
     let menu = SubmenuBuilder::new(app, tr("View"))
         .item(&item(
             app,
             Command::Reload,
             &tr("Reload"),
             Some("CmdOrCtrl+R"),
-            content.has_page,
+            content.allows(Command::Reload),
         )?)
         .item(&item(
             app,
@@ -508,27 +529,27 @@ fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wr
             Command::ZoomIn,
             &tr("Zoom in"),
             Some("CmdOrCtrl+="),
-            has_page,
+            content.allows(Command::ZoomIn),
         )?)
         .item(&item(
             app,
             Command::ZoomOut,
             &tr("Zoom out"),
             Some("CmdOrCtrl+-"),
-            has_page,
+            content.allows(Command::ZoomOut),
         )?)
         .item(&item(
             app,
             Command::ResetZoom,
             &tr("Actual size"),
             Some("CmdOrCtrl+0"),
-            has_page,
+            content.allows(Command::ResetZoom),
         )?)
         .separator()
         .item(
             &CheckMenuItemBuilder::with_id(Command::ToggleTrayIcon.id(), tr("Show tray icon"))
                 .checked(content.has_tray_icon)
-                .enabled(content.may_change("show_tray_icon"))
+                .enabled(content.allows(Command::ToggleTrayIcon))
                 .build(app)?,
         )
         .item(
@@ -537,7 +558,7 @@ fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wr
                 tr("Show organization list"),
             )
             .checked(content.has_sidebar)
-            .enabled(content.may_change("show_sidebar"))
+            .enabled(content.allows(Command::ToggleSidebar))
             .accelerator("CmdOrCtrl+Shift+S")
             .build(app)?,
         );
@@ -545,7 +566,7 @@ fn view_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<Wr
     let menu = menu.item(
         &CheckMenuItemBuilder::with_id(Command::ToggleMenuBar.id(), tr("Auto hide menu bar"))
             .checked(content.is_bar_hidden)
-            .enabled(content.may_change("hide_menu_bar"))
+            .enabled(content.allows(Command::ToggleMenuBar))
             .build(app)?,
     );
     menu.build()
@@ -559,15 +580,20 @@ fn history_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu
     } else {
         [Some("Alt+Left"), Some("Alt+Right")]
     };
-    let has_page = content.has_usable_page;
     SubmenuBuilder::new(app, tr("History"))
-        .item(&item(app, Command::Back, &tr("Back"), back, has_page)?)
+        .item(&item(
+            app,
+            Command::Back,
+            &tr("Back"),
+            back,
+            content.allows(Command::Back),
+        )?)
         .item(&item(
             app,
             Command::Forward,
             &tr("Forward"),
             forward,
-            has_page,
+            content.allows(Command::Forward),
         )?)
         .build()
 }
@@ -586,21 +612,20 @@ fn window_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<
         }
         menu = menu.item(&item.build(app)?);
     }
-    let has_several = content.organizations.len() > 1;
     menu.separator()
         .item(&item(
             app,
             Command::SwitchToNext,
             &tr("Switch to next organization"),
             Some("Ctrl+Tab"),
-            has_several,
+            content.allows(Command::SwitchToNext),
         )?)
         .item(&item(
             app,
             Command::SwitchToPrevious,
             &tr("Switch to previous organization"),
             Some("Ctrl+Shift+Tab"),
-            has_several,
+            content.allows(Command::SwitchToPrevious),
         )?)
         .build()
 }
@@ -648,7 +673,7 @@ fn tools_menu(app: &AppHandle, content: &MenuContent) -> tauri::Result<Submenu<W
             Command::TogglePageDeveloperTools,
             &tr("Toggle DevTools for active tab"),
             Some(page_shortcut),
-            content.has_page,
+            content.allows(Command::TogglePageDeveloperTools),
         )?)
         .build()
 }
@@ -1168,6 +1193,29 @@ mod tests {
         for command in [Command::Reload, Command::SwitchToNext, switch_to] {
             assert_eq!(Command::from_id(&command.id()), Some(command));
         }
+    }
+
+    #[test]
+    fn the_settings_leave_the_page_behind_them_alone() {
+        let mut content = MenuContent {
+            has_page: true,
+            has_usable_page: true,
+            ..MenuContent::default()
+        };
+        let needs_a_page = [Command::Reload, Command::ZoomIn, Command::Back];
+        assert_eq!(
+            needs_a_page.map(|command| content.allows(command)),
+            [true; 3]
+        );
+
+        content.has_page = false;
+        content.has_usable_page = false;
+
+        assert_eq!(
+            needs_a_page.map(|command| content.allows(command)),
+            [false; 3]
+        );
+        assert!(content.allows(Command::ToggleFullScreen));
     }
 
     #[test]
