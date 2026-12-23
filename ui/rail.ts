@@ -3,6 +3,7 @@
 import {type TemplateResult, html, nothing, render} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 import {repeat} from "lit-html/directives/repeat.js";
+import assert from "minimalistic-assert";
 
 import type {Connection} from "../generated/Connection.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
@@ -238,7 +239,8 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                 is_spinning: is_loading,
                 is_disabled: active === undefined,
                 on_click() {
-                    run(commands.reload_page(active!.organization_id));
+                    assert(active !== undefined);
+                    run(commands.reload_page(active.organization_id));
                 },
                 after_mouse_click: focus_page,
             })}
@@ -247,7 +249,8 @@ function rail_template(snapshot: Snapshot): TemplateResult {
                 label: $t({defaultMessage: "Go back"}),
                 is_disabled: !can_go_back(active),
                 on_click() {
-                    run(commands.go_back(active!.organization_id));
+                    assert(active !== undefined);
+                    run(commands.go_back(active.organization_id));
                 },
                 after_mouse_click: focus_page,
             })}

@@ -2,6 +2,7 @@
 
 import {type TemplateResult, html, nothing} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
+import assert from "minimalistic-assert";
 
 import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
@@ -131,8 +132,11 @@ export function connection_problem_title(organization: OrganizationSnapshot): st
     switch (connection.problem) {
         case "no_certificates":
         case "proxy_unsupported":
-        case "unusable_enterprise_config":
-            return connection_mark(connection)!.title;
+        case "unusable_enterprise_config": {
+            const mark = connection_mark(connection);
+            assert(mark !== null);
+            return mark.title;
+        }
         default:
             return explain(organization, connection.problem).title;
     }
