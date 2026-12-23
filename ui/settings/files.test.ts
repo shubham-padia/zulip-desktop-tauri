@@ -95,6 +95,19 @@ test("the user learns that the folder is gone when the settings open again", asy
     });
 });
 
+test("nobody is asked to choose another folder than the administrator's", async () => {
+    vi.mocked(commands.find_downloads_folder).mockResolvedValue({path: "/disk", is_missing: true});
+    const snapshot = open_settings("/disk");
+    snapshot.settings.locked = ["downloads_folder"];
+    shell.show(snapshot);
+
+    await vi.waitFor(() => {
+        expect(text("main .field-error")).toBe(
+            "Zulip can't save to this folder, so files are saved to your downloads folder.",
+        );
+    });
+});
+
 test("an administrator can choose the folder", () => {
     const snapshot = open_settings("/files");
     snapshot.settings.locked = ["downloads_folder"];

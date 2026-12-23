@@ -37,6 +37,18 @@ async function choose_folder(): Promise<void> {
     downloads_folder.ask_again();
 }
 
+function problem_text({is_locked}: {is_locked: boolean}): string {
+    return is_locked
+        ? $t({
+              defaultMessage:
+                  "Zulip can't save to this folder, so files are saved to your downloads folder.",
+          })
+        : $t({
+              defaultMessage:
+                  "Zulip can't save to this folder. Files are saved to your downloads folder until you choose another.",
+          });
+}
+
 function downloads_folder_row({settings, locked}: EffectiveSettings): Row {
     const id = "setting-downloads_folder";
     // A disk can come and go, which no snapshot tells.
@@ -44,12 +56,7 @@ function downloads_folder_row({settings, locked}: EffectiveSettings): Row {
         JSON.stringify([settings_state.visit, settings.downloads_folder]),
     );
     const is_locked = locked.includes("downloads_folder");
-    const error = folder?.is_missing
-        ? $t({
-              defaultMessage:
-                  "Zulip can't save to this folder. Files are saved to your downloads folder until you choose another.",
-          })
-        : undefined;
+    const error = folder?.is_missing ? problem_text({is_locked}) : undefined;
     const button_label = $t({defaultMessage: "Change the downloads folder"});
     return setting_row({
         id,

@@ -314,6 +314,7 @@
     "Zulip can't go around the system's proxy on macOS, so your organizations won't load.": "Zulip can't go around the system's proxy on macOS, so your organizations won't load.",
     "Zulip can't go around the system's proxy on macOS. Your organizations won't load until you choose another setting.": "Zulip can't go around the system's proxy on macOS. Your organizations won't load until you choose another setting.",
     "Zulip can't read this file, so its styles aren't applied.": "Zulip can't read this file, so its styles aren't applied.",
+    "Zulip can't save to this folder, so files are saved to your downloads folder.": "Zulip can't save to this folder, so files are saved to your downloads folder.",
     "Zulip can't save to this folder. Files are saved to your downloads folder until you choose another.": "Zulip can't save to this folder. Files are saved to your downloads folder until you choose another.",
     "Zulip can't start: {error}.": "Zulip can't start: {error}.",
     "Zulip can't use a PAC script of its own on this system, so your organizations won't load.": "Zulip can't use a PAC script of its own on this system, so your organizations won't load.",
