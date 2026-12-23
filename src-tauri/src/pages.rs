@@ -1050,10 +1050,7 @@ pub(crate) fn focus(app: &AppHandle) {
 }
 
 fn try_focus(app: &AppHandle) -> tauri::Result<()> {
-    let Some(window) = shell::window(app) else {
-        return Ok(());
-    };
-    if !window.is_focused()? {
+    if !shell::has_focus(app) {
         return Ok(());
     }
     let shown = *lock(&app.state::<PageLayout>().shown);

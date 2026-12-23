@@ -99,7 +99,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           pnpm --silent build:ui
-          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test keyboard -- --ignored
+          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test switching --test keyboard -- --ignored
 
   windows-installers:
     runs-on: windows-latest
