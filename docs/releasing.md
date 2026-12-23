@@ -103,6 +103,11 @@ update again.** If it leaks, whoever has it can sign updates.
   Until the app for macOS is signed and notarized, the release workflow
   stops, and only trial builds work.
 
+- **Signing for Fedora.** Since Fedora 45, `rpm` refuses a package without a
+  signature. `dnf install` still takes one that the user has downloaded. Tauri
+  signs the package if `TAURI_SIGNING_RPM_KEY` has a GPG key, which users then
+  have to import.
+
 - **An AppImage, for other Linux distributions.** It has its own copy of
   WebKitGTK, and the pages of organizations in it are not [isolated from the
   user's files](architecture.md#isolation-of-pages-on-linux). Before a release
