@@ -409,6 +409,37 @@ fn start_url(app: &AppHandle, organization: &Organization) -> Url {
     })
 }
 
+/// Opens the invitation at an address in the page of an organization that is
+/// already there. Returns whether it did.
+pub(crate) fn open_invitation(app: &AppHandle, address: &str) -> Result<bool, StateError> {
+    let organization_ids = app
+        .state::<AppState>()
+        .read(|state| state.organizations().ids());
+    // The main thread answers this, and it can be waiting for the state.
+    let page_urls: HashMap<OrganizationId, Url> = organization_ids
+        .into_iter()
+        .filter_map(|organization_id| {
+            let url = app.get_webview(&label(organization_id))?.url().ok()?;
+            Some((organization_id, url))
+        })
+        .collect();
+    let invited_id = app_state::change(app, |state| {
+        let invited = state.invited_organization(address, |organization_id| {
+            page_urls.get(&organization_id).cloned()
+        });
+        let Some((organization_id, invitation)) = invited else {
+            return Ok(None);
+        };
+        state.activate_organization(organization_id)?;
+        state.update_page(organization_id, |page| page.invite(invitation));
+        Ok::<_, StateError>(Some(organization_id))
+    })?;
+    if let Some(organization_id) = invited_id {
+        load(app, organization_id);
+    }
+    Ok(invited_id.is_some())
+}
+
 /// Loads the web app again.
 fn load(app: &AppHandle, organization_id: OrganizationId) {
     let organization = app

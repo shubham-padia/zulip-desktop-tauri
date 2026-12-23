@@ -483,6 +483,46 @@ impl State {
         Ok(organization_id)
     }
 
+    /// Opens a new organization with the invitation in the address that the user
+    /// typed, if it is one.
+    pub fn invite_to(&mut self, organization_id: OrganizationId, address: &str) {
+        let invitation = self
+            .organizations()
+            .get(organization_id)
+            .and_then(|organization| organization.url.invitation(address));
+        if let Some(invitation) = invitation {
+            self.update_page(organization_id, |page| page.invite(invitation));
+        }
+    }
+
+    /// Finds an organization that the user is invited to by an address that they
+    /// typed, with the invitation, if its page has nothing to lose. Zulip's other
+    /// pages can have a draft, or the form for a new account. A page that waits for
+    /// the link in an email comes first.
+    pub fn invited_organization(
+        &self,
+        address: &str,
+        page_url: impl Fn(OrganizationId) -> Option<Url>,
+    ) -> Option<(OrganizationId, Url)> {
+        let invited = self.organizations().iter().filter_map(|organization| {
+            let organization_id = organization.organization_id;
+            let invitation = organization.url.invitation(address)?;
+            let page = self.page(organization_id);
+            let url = page_url(organization_id)?;
+            let has_nothing_to_lose = page.connection() == Connection::LoggedOut
+                && !page.is_loading
+                && organization.url.contains(&url)
+                && (url.path() == "/login/"
+                    || organization.url.is_waiting_for_email(&url)
+                    // These stay when an invitation has expired.
+                    || organization.url.invitation(url.as_str()).is_some());
+            let is_waiting = organization.url.is_waiting_for_email(&url);
+            has_nothing_to_lose.then_some((!is_waiting, organization_id, invitation))
+        });
+        let (_, organization_id, invitation) = invited.min_by_key(|(is_later, ..)| *is_later)?;
+        Some((organization_id, invitation))
+    }
+
     /// Adds the server of an organization once more, so that the user can log in
     /// there with another account. It becomes the active one.
     ///
@@ -1160,6 +1200,101 @@ mod tests {
 
         assert!(state.organizations().is_empty());
         assert_eq!(state.settings().settings, Settings::default());
+    }
+
+    #[test]
+    fn an_invitation_replaces_only_a_page_with_nothing_to_lose() {
+        const INVITATION: &str = "https://a.test/join/abcdefghijklmnopqrstu234/";
+        let mut state = Fixture::new().load();
+        let organization_id = state.add_organization(info("a.test")).unwrap();
+        let invited = |state: &State, address: &str, page_url: &str| {
+            let page_url = Url::parse(page_url).unwrap();
+            state.invited_organization(address, |_| Some(page_url.clone()))
+        };
+        let login = "https://a.test/login/?next=/";
+        assert_eq!(invited(&state, INVITATION, login), None);
+
+        state.update_page(organization_id, |page| {
+            page.server_answered();
+            page.page_loaded(PageContent::Login);
+        });
+        assert_eq!(
+            invited(&state, INVITATION, login),
+            Some((organization_id, INVITATION.parse().unwrap()))
+        );
+        for page_url in [
+            "https://a.test/accounts/send_confirm/?email=new@a.test",
+            "https://a.test/accounts/do_confirm/abcdefghijklmnopqrstu235",
+            "https://a.test/join/abcdefghijklmnopqrstu235/",
+        ] {
+            assert!(
+                invited(&state, INVITATION, page_url).is_some(),
+                "{page_url}"
+            );
+        }
+        assert_eq!(invited(&state, "https://a.test", login), None);
+        let other = INVITATION.replace("a.test", "b.test");
+        assert_eq!(invited(&state, &other, login), None);
+        for page_url in [
+            "https://a.test/accounts/register/",
+            "https://a.test/accounts/password/reset/",
+            "https://login.test/login/",
+        ] {
+            assert_eq!(invited(&state, INVITATION, page_url), None, "{page_url}");
+        }
+
+        state.update_page(organization_id, PageState::loading_started);
+        assert_eq!(invited(&state, INVITATION, login), None);
+        state.update_page(organization_id, |page| {
+            page.page_loaded(PageContent::WebApp);
+        });
+        assert_eq!(invited(&state, INVITATION, login), None);
+    }
+
+    #[test]
+    fn the_link_in_an_email_opens_where_the_user_signed_up() {
+        const LINK: &str = "https://a.test/accounts/do_confirm/abcdefghijklmnopqrstu234";
+        let mut state = Fixture::new().load();
+        let first_id = state.add_organization(info("a.test")).unwrap();
+        let second_id = state.add_account(first_id).unwrap();
+        for organization_id in [first_id, second_id] {
+            state.update_page(organization_id, |page| {
+                page.server_answered();
+                page.page_loaded(PageContent::Login);
+            });
+        }
+        let invited_id = |waiting_id| {
+            let page_url = |organization_id| {
+                let is_waiting = Some(organization_id) == waiting_id;
+                let path = if is_waiting {
+                    "accounts/send_confirm"
+                } else {
+                    "login"
+                };
+                Some(Url::parse(&format!("https://a.test/{path}/")).unwrap())
+            };
+            Some(state.invited_organization(LINK, page_url)?.0)
+        };
+
+        assert_eq!(invited_id(Some(second_id)), Some(second_id));
+        assert_eq!(invited_id(Some(first_id)), Some(first_id));
+        assert_eq!(invited_id(None), Some(first_id));
+    }
+
+    #[test]
+    fn an_invitation_opens_a_new_account() {
+        const INVITATION: &str = "https://a.test/join/abcdefghijklmnopqrstu234/";
+        let mut state = Fixture::new().load();
+        let first_id = state.add_organization(info("a.test")).unwrap();
+        state.invite_to(first_id, "https://a.test/login/");
+        assert_eq!(state.page(first_id).invitation(), None);
+
+        let second_id = state.add_account(first_id).unwrap();
+        state.invite_to(second_id, INVITATION);
+
+        assert_eq!(state.page(first_id).invitation(), None);
+        let page = state.page(second_id);
+        assert_eq!(page.invitation().map(Url::as_str), Some(INVITATION));
     }
 
     #[test]

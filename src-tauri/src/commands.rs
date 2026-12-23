@@ -56,32 +56,39 @@ pub(crate) async fn find_organization(
     zulip_desktop_core::find_organization(&client, &address).await
 }
 
-/// Adds the server of an organization once more, for another login.
+/// Adds the server of an organization once more, for another login. If the user
+/// got there with an invitation for that, this opens the invitation.
 #[tauri::command]
 pub(crate) async fn add_account(
     app: AppHandle,
     organization_id: OrganizationId,
+    address: String,
 ) -> Result<(), StateError> {
-    let account_id = app_state::change(&app, |state| state.add_account(organization_id))?;
+    let account_id = app_state::change(&app, |state| {
+        let account_id = state.add_account(organization_id)?;
+        state.invite_to(account_id, &address);
+        Ok::<_, StateError>(account_id)
+    })?;
     pages::open(&app, account_id);
     Ok(())
 }
 
 /// Adds an organization that `find_organization` found, and shows it. If the
-/// user got there with an invitation, this opens the invitation.
+/// user got there with an invitation, this opens the invitation, also in an
+/// organization that is already there but only shows its login form.
 #[tauri::command]
 pub(crate) async fn add_organization(
     app: AppHandle,
     info: ServerInfo,
     address: String,
 ) -> Result<(), StateError> {
-    let invitation = info.url.invitation(&address);
+    if pages::open_invitation(&app, &address)? {
+        return Ok(());
+    }
     let organization_id = app_state::change(&app, |state| {
-        state.add_organization(info).inspect(|organization_id| {
-            if let Some(invitation) = invitation {
-                state.update_page(*organization_id, |page| page.invite(invitation));
-            }
-        })
+        let organization_id = state.add_organization(info)?;
+        state.invite_to(organization_id, &address);
+        Ok::<_, StateError>(organization_id)
     })?;
     pages::open(&app, organization_id);
     Ok(())

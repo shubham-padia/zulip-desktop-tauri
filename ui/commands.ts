@@ -25,8 +25,9 @@ export async function find_organization(address: string): Promise<ServerInfo> {
     return invoke("find_organization", {address});
 }
 
-export async function add_account(organization_id: string): Promise<void> {
-    await invoke("add_account", {organizationId: organization_id});
+// The address is what the user typed, as for add_organization.
+export async function add_account(organization_id: string, address: string): Promise<void> {
+    await invoke("add_account", {organizationId: organization_id, address});
 }
 
 // The address is what the user typed. If it is an invitation, this opens it.
