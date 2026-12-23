@@ -23,8 +23,8 @@ use tauri::{
 use tokio::time;
 use ts_rs::TS;
 use zulip_desktop_core::{
-    LoginKey, Organization, OrganizationId, OrganizationUpdate, PageReport, PageReports, ServerUrl,
-    User,
+    LoginKey, Organization, OrganizationId, OrganizationUpdate, PageReport, PageReports, PageState,
+    ServerUrl, User,
 };
 
 use crate::{
@@ -369,6 +369,7 @@ fn show_report(app: &AppHandle, organization_id: OrganizationId, report: PageRep
         }
         if let Some(user) = report.user {
             state.update_organization(organization_id, OrganizationUpdate::User(user));
+            state.update_page(organization_id, PageState::user_reported);
         }
     });
     if has_new_messages {

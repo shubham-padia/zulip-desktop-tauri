@@ -84,6 +84,9 @@ pub struct PageState {
     content: Option<PageContent>,
     failure: Option<Failure>,
     is_unresponsive: bool,
+    /// Whether the server has told the page who is logged in, since the page
+    /// started to load. Then it isn't the error page of a server that is down.
+    has_user: bool,
     /// Whether the web view is loading, also if it still shows an old page.
     pub is_loading: bool,
     pub can_go_back: bool,
@@ -158,11 +161,18 @@ impl PageState {
     }
 
     /// The web view starts to load another page, or the same one again.
-    pub fn loading_started(&mut self) {
+    ///
+    /// Returns whether the app has to ask the server again. The page can do this
+    /// by itself, and then the error page of a server that is down would look
+    /// like a page that works.
+    pub fn loading_started(&mut self) -> bool {
+        let was_usable = self.is_usable();
         self.is_loading = true;
+        self.has_user = false;
         // The new page reports this if it is the web app.
         self.can_go_back = false;
         self.waiting_login_link = None;
+        was_usable
     }
 
     pub fn page_loaded(&mut self, content: PageContent) {
@@ -206,6 +216,11 @@ impl PageState {
         !self.is_loading && count > previous
     }
 
+    /// The page has said who is logged in.
+    pub const fn user_reported(&mut self) {
+        self.has_user = true;
+    }
+
     pub const fn responsiveness_changed(&mut self, is_responsive: bool) {
         self.is_unresponsive = !is_responsive;
     }
@@ -213,6 +228,7 @@ impl PageState {
     /// The web view shows nothing until the page loads again.
     pub fn crashed(&mut self) {
         self.content = None;
+        self.has_user = false;
         self.waiting_login_link = None;
         self.is_unresponsive = false;
         self.is_loading = true;
@@ -237,7 +253,13 @@ impl PageState {
         has_failed
     }
 
+    /// The app got no answer from the server. A page that works stays, because the
+    /// server can be too slow for the app only, and the user could be writing.
     pub const fn attempt_failed(&mut self, problem: ConnectionProblem, next_attempt: u64) {
+        if self.has_user && self.failure.is_none() {
+            self.is_server_up = true;
+            return;
+        }
         self.is_server_up = false;
         self.is_loading = false;
         self.failure = Some(Failure {
@@ -283,6 +305,40 @@ mod tests {
         );
         page.page_loaded(PageContent::WebApp);
 
+        assert!(!page.is_usable());
+    }
+
+    #[test]
+    fn the_app_asks_the_server_again_if_a_page_that_worked_loads_again() {
+        let mut page = PageState::default();
+        assert!(!page.loading_started());
+        page.server_answered();
+        page.page_loaded(PageContent::WebApp);
+
+        assert!(page.loading_started());
+        page.page_loaded(PageContent::WebApp);
+        page.attempt_failed(DOWN, 5);
+        assert!(!page.is_usable());
+
+        // The app loads the page because the server has just answered.
+        assert!(page.server_answered());
+        assert!(!page.loading_started());
+    }
+
+    #[test]
+    fn a_page_that_works_stays_if_the_app_gets_no_answer() {
+        let mut page = PageState::default();
+        page.loading_started();
+        page.page_loaded(PageContent::WebApp);
+        page.user_reported();
+        page.attempt_failed(DOWN, 5);
+        assert_eq!(page.connection(), Connection::Connected);
+        assert!(!page.server_answered());
+
+        // The next page could be an error page.
+        page.loading_started();
+        page.page_loaded(PageContent::WebApp);
+        page.attempt_failed(DOWN, 5);
         assert!(!page.is_usable());
     }
 
@@ -369,10 +425,13 @@ mod tests {
         assert_eq!(page.take_waiting_link(now), Some(link.clone()));
         assert_eq!(page.take_waiting_link(now), None);
 
-        let ends: [fn(&mut PageState); 3] =
-            [PageState::loading_started, PageState::crashed, |page| {
-                page.page_loaded(PageContent::WebApp);
-            }];
+        let ends: [fn(&mut PageState); 3] = [
+            |page| {
+                page.loading_started();
+            },
+            PageState::crashed,
+            |page| page.page_loaded(PageContent::WebApp),
+        ];
         for end in ends {
             page.keep_login_link(link.clone(), now);
             end(&mut page);
