@@ -358,6 +358,7 @@ impl State {
             return Err(StateError::Managed);
         }
 
+        let icon_url = organization.icon_url.clone();
         let mut saved = self.saved.clone();
         let position = saved.organizations.position(organization_id);
         saved.organizations.remove(organization_id);
@@ -369,6 +370,14 @@ impl State {
         }
         self.save_organizations(saved)?;
         self.forget_page(organization_id);
+        // Another account on the same server has the same icon.
+        let is_used = |url: &Url| {
+            let mut organizations = self.saved.organizations.iter();
+            organizations.any(|organization| organization.icon_url.as_ref() == Some(url))
+        };
+        if let Some(url) = icon_url.filter(|url| !is_used(url)) {
+            self.icons.remove(&url);
+        }
         self.remember_use();
         Ok(())
     }
@@ -927,6 +936,31 @@ mod tests {
             Some(("image/gif", b"GIF89a".to_vec()))
         );
         assert!(!is_missing(&mut state));
+    }
+
+    #[test]
+    fn an_icon_is_deleted_with_the_last_account_that_uses_it() {
+        let fixture = Fixture::new();
+        let icon_url: Url = "https://a.test/icon.png".parse().unwrap();
+        let mut state = fixture.load();
+        let organization_id = state
+            .add_organization(ServerInfo {
+                icon_url: Some(icon_url.clone()),
+                ..ServerInfo::not_yet_known("https://a.test".parse().unwrap())
+            })
+            .unwrap();
+        let account_id = state.add_account(organization_id).unwrap();
+        state.take_missing_icons(Instant::now());
+        state.save_icon(&icon_url, b"GIF89a").unwrap();
+        let copy_url = state.snapshot().organizations[0].icon_url.clone().unwrap();
+        let name = copy_url.path().trim_start_matches('/');
+        let copy = fixture.folders.config.join("organization-icons").join(name);
+
+        state.remove_organization(organization_id).unwrap();
+        assert!(copy.exists());
+        state.remove_organization(account_id).unwrap();
+        assert!(!copy.exists());
+        assert_eq!(state.read_icon(name), None);
     }
 
     #[test]
