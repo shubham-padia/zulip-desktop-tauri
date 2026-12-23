@@ -37,6 +37,9 @@ test("the user chooses, changes and removes a CSS file", () => {
 
     open_settings("/home/maya/zulip.css");
     expect(text(".path")).toBe("/home/maya/zulip.css");
+    expect(button("Change the CSS file").getAttribute("aria-describedby")).toBe(
+        document.querySelector(".path")!.id,
+    );
     button("Change the CSS file").click();
     expect(commands.choose_custom_css_file).toHaveBeenCalledTimes(2);
 

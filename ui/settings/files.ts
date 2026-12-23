@@ -65,13 +65,13 @@ function downloads_folder_row({settings, locked}: EffectiveSettings): Row {
         search_text: button_label,
         error,
         is_locked,
-        control: html`<span class="path"
+        control: html`<span class="path" id="${id}-path"
                 ><bdi>${settings.downloads_folder ?? folder?.path}</bdi></span
             ><button
                 type="button"
                 class="button"
                 aria-label=${button_label}
-                aria-describedby=${ifDefined(description_ids(id, {error, is_locked}))}
+                aria-describedby=${ifDefined(description_ids(id, {error, has_path: true, is_locked}))}
                 ?disabled=${is_locked}
                 @click=${() => {
                     run(choose_folder());
