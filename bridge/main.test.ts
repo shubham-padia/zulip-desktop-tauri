@@ -5,6 +5,7 @@ import {replace_dialogs} from "./dialogs.ts";
 import {watch_full_screen} from "./full_screen.ts";
 import {watch_history} from "./history.ts";
 import {hide_website_navigation} from "./login_page.ts";
+import {watch_new_window_clicks} from "./new_window.ts";
 import {watch_pastes} from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
@@ -17,6 +18,7 @@ vi.mock("./dialogs.ts");
 vi.mock("./full_screen.ts");
 vi.mock("./history.ts");
 vi.mock("./login_page.ts");
+vi.mock("./new_window.ts");
 vi.mock("./pasted_picture.ts");
 vi.mock("./print.ts");
 vi.mock("./shortcuts.ts");
@@ -67,12 +69,13 @@ test("the page of the organization gets the bridge", async () => {
 });
 
 test.each([
-    ["linux", {pastes: 1, dialogs: 0, print: 0}],
-    ["macos", {pastes: 0, dialogs: 1, print: 1}],
-    ["windows", {pastes: 0, dialogs: 0, print: 0}],
+    ["linux", {new_windows: 1, pastes: 1, dialogs: 0, print: 0}],
+    ["macos", {new_windows: 1, pastes: 0, dialogs: 1, print: 1}],
+    ["windows", {new_windows: 0, pastes: 0, dialogs: 0, print: 0}],
 ] as const)("the page gets what the web view of %s lacks", async (system, calls) => {
     await open_page({origin, is_frame: false, system});
 
+    expect(watch_new_window_clicks).toHaveBeenCalledTimes(calls.new_windows);
     expect(watch_pastes).toHaveBeenCalledTimes(calls.pastes);
     expect(replace_dialogs).toHaveBeenCalledTimes(calls.dialogs);
     expect(replace_print).toHaveBeenCalledTimes(calls.print);
