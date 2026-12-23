@@ -1,4 +1,5 @@
-//! Closes a window that is in full screen, as zulip-desktop does.
+//! Closes a window that is in full screen, as zulip-desktop does, and follows the
+//! window of a video.
 //!
 //! macOS only hides the window after it has left the full screen, which takes
 //! about a second.
@@ -8,8 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSWindowStyleMask};
+use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
+use objc2_app_kit::{NSApplication, NSWindow, NSWindowStyleMask};
 use tauri::{AppHandle, Manager};
 
 use super::{hide, window};
@@ -25,30 +26,65 @@ pub(crate) struct WaitingClose(Mutex<Option<Instant>>);
 
 /// Returns whether the window closes later.
 pub(super) fn leave_to_close(app: &AppHandle) -> bool {
-    let is_leaving = window(app)
-        .and_then(|window| window.title().ok())
-        .is_some_and(|title| leave(&title));
-    if is_leaving {
+    let window =
+        own_window(app).filter(|window| window.styleMask().contains(NSWindowStyleMask::FullScreen));
+    if let Some(window) = &window {
+        // `Window::set_fullscreen` would say at once that the window has left.
+        window.toggleFullScreen(None);
         *lock(&app.state::<WaitingClose>().0) = Some(Instant::now());
     }
-    is_leaving
+    window.is_some()
 }
 
-/// `Window::set_fullscreen` would say at once that the window has left.
-fn leave(title: &str) -> bool {
-    let Some(main_thread) = MainThreadMarker::new() else {
+/// The windows of the app, with those that it did not open itself.
+fn windows() -> Vec<Retained<NSWindow>> {
+    MainThreadMarker::new().map_or_else(Vec::new, |main_thread| {
+        let app = NSApplication::sharedApplication(main_thread);
+        app.windows().to_vec()
+    })
+}
+
+fn own_window(app: &AppHandle) -> Option<Retained<NSWindow>> {
+    let title = window(app)?.title().ok()?;
+    windows()
+        .into_iter()
+        .find(|window| window.title().to_string() == title)
+}
+
+/// Whether a page shows a video in full screen. macOS then moves its web view
+/// into another window, and puts this in its place.
+pub(crate) fn has_video(app: &AppHandle) -> bool {
+    own_window(app)
+        .and_then(|window| window.contentView())
+        .is_some_and(|content| {
+            let views = content.subviews();
+            views
+                .iter()
+                .any(|view| is_a(&view, "FullScreenPlaceholderView"))
+        })
+}
+
+/// Brings the window of a video to the front. Returns whether there is one.
+pub(super) fn show_video(app: &AppHandle) -> bool {
+    if !has_video(app) {
         return false;
-    };
-    let windows = NSApplication::sharedApplication(main_thread).windows();
-    // A video can have a window of its own.
-    let window = windows.iter().find(|window| {
-        window.styleMask().contains(NSWindowStyleMask::FullScreen)
-            && window.title().to_string() == title
-    });
+    }
+    let window = windows()
+        .into_iter()
+        .find(|window| window.isVisible() && is_a(window, "WebCoreFullScreenWindow"));
     if let Some(window) = &window {
-        window.toggleFullScreen(None);
+        window.makeKeyAndOrderFront(None);
     }
     window.is_some()
+}
+
+/// macOS puts something before the name of a class while it observes the object.
+fn is_a(object: &AnyObject, end_of_name: &str) -> bool {
+    object
+        .class()
+        .name()
+        .to_bytes()
+        .ends_with(end_of_name.as_bytes())
 }
 
 /// The window has left the full screen.

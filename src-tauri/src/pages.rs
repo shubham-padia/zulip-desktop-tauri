@@ -102,6 +102,12 @@ pub(crate) struct PageLayout {
     /// The page that shows a video in full screen.
     full_screen: Mutex<Option<OrganizationId>>,
     was_window_full_screen: AtomicBool,
+    /// The page that macOS moved into a window of its own, for a video.
+    #[cfg(any(target_os = "macos", test))]
+    in_video_window: Mutex<Option<OrganizationId>>,
+    /// Since when that page has to end its video, because the user left it.
+    #[cfg(any(target_os = "macos", test))]
+    ending_video: Mutex<Option<Instant>>,
     /// The page that the user sees.
     shown: Mutex<Option<OrganizationId>>,
     /// When the user last left each page.
@@ -111,6 +117,24 @@ pub(crate) struct PageLayout {
 /// How long a server may take to answer a click, after which the user can have
 /// gone to another page.
 const LONGEST_ANSWER: Duration = Duration::from_secs(10);
+
+/// How long a page may take to end a video in full screen. After that, it can
+/// only be hidden.
+#[cfg(any(target_os = "macos", test))]
+const LONGEST_VIDEO_END: Duration = Duration::from_secs(3);
+
+#[cfg(target_os = "macos")]
+const VIDEO_END_INTERVAL: Duration = Duration::from_millis(100);
+
+/// What to do with a page that shows a video in full screen when the user goes
+/// to another one.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum VideoEnd {
+    Start,
+    Wait,
+    GiveUp,
+}
 
 impl PageLayout {
     pub(crate) fn set(&self, insets: Option<PageInsets>) {
@@ -146,6 +170,33 @@ impl PageLayout {
             lock(&self.full_screen).take()
         } else {
             None
+        }
+    }
+
+    /// Returns the page in the window of a video. Only the page that the user sees
+    /// can open one. This doesn't rely on what the page says, which comes later.
+    #[cfg(any(target_os = "macos", test))]
+    fn follow_video_window(&self, has_window: bool) -> Option<OrganizationId> {
+        let mut page = lock(&self.in_video_window);
+        if !has_window {
+            *page = None;
+            *lock(&self.ending_video) = None;
+        } else if page.is_none() {
+            *page = *lock(&self.shown);
+        }
+        *page
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn end_video(&self, now: Instant) -> VideoEnd {
+        let mut ending = lock(&self.ending_video);
+        match *ending {
+            None => {
+                *ending = Some(now);
+                VideoEnd::Start
+            }
+            Some(since) if now.duration_since(since) < LONGEST_VIDEO_END => VideoEnd::Wait,
+            Some(_) => VideoEnd::GiveUp,
         }
     }
 
@@ -1038,10 +1089,23 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
         *lock(&layout.insets)
     };
     let size = room(&window)?;
+    #[cfg(target_os = "macos")]
+    let video_label = layout
+        .follow_video_window(shell::full_screen::has_video(app))
+        .map(label);
 
     for webview in window.webviews() {
         if webview.label() == shell::WEBVIEW_LABEL {
             continue;
+        }
+        // It is in the window of the video, where this would move it. If it were
+        // hidden, the video could not end.
+        #[cfg(target_os = "macos")]
+        if Some(webview.label()) == video_label.as_deref() {
+            let is_shown = insets.is_some() && Some(webview.label()) == active_label.as_deref();
+            if is_shown || waits_for_video(app, &webview) {
+                continue;
+            }
         }
         let result = match insets {
             Some(insets) if Some(webview.label()) == active_label.as_deref() => webview
@@ -1062,6 +1126,31 @@ fn try_lay_out(app: &AppHandle) -> tauri::Result<()> {
         focus(app);
     }
     Ok(())
+}
+
+/// Whether a page that the user left still has to end its video in full screen.
+/// This asks it to do that.
+#[cfg(target_os = "macos")]
+fn waits_for_video(app: &AppHandle, webview: &Webview) -> bool {
+    let end = app.state::<PageLayout>().end_video(Instant::now());
+    if end == VideoEnd::Start {
+        if let Err(error) = webview.eval(EXIT_FULL_SCREEN) {
+            log::error!("Could not end the full screen of a page: {error}");
+        }
+        let app = app.clone();
+        async_runtime::spawn(async move {
+            // No event says that the web view is back in its place.
+            let start = Instant::now();
+            while start.elapsed() < LONGEST_VIDEO_END
+                && lock(&app.state::<PageLayout>().ending_video).is_some()
+            {
+                time::sleep(VIDEO_END_INTERVAL).await;
+                lay_out(&app);
+            }
+            lay_out(&app);
+        });
+    }
+    end != VideoEnd::GiveUp
 }
 
 /// The space for web views in the window.
@@ -1178,6 +1267,26 @@ mod tests {
         assert_eq!(layout.follow_window(false), None);
         assert_eq!(layout.follow_window(true), None);
         assert!(!layout.has_video(Some(id), true));
+    }
+
+    #[test]
+    fn a_page_has_a_moment_to_end_its_video() {
+        let layout = PageLayout::default();
+        let [id, other_id] = [OrganizationId::generate(), OrganizationId::generate()];
+        let left_at = Instant::now();
+        layout.show(Some(id), left_at);
+        assert_eq!(layout.follow_video_window(false), None);
+        assert_eq!(layout.follow_video_window(true), Some(id));
+
+        layout.show(Some(other_id), left_at);
+        assert_eq!(layout.follow_video_window(true), Some(id));
+        assert_eq!(layout.end_video(left_at), VideoEnd::Start);
+        assert_eq!(layout.end_video(left_at), VideoEnd::Wait);
+        let too_late = left_at + LONGEST_VIDEO_END;
+        assert_eq!(layout.end_video(too_late), VideoEnd::GiveUp);
+
+        assert_eq!(layout.follow_video_window(false), None);
+        assert_eq!(layout.end_video(too_late), VideoEnd::Start);
     }
 
     #[test]

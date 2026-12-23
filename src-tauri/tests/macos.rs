@@ -116,6 +116,40 @@ fn toggle_developer_tools(user: &mut Enigo) -> InputResult<()> {
     user.key(Key::Alt, Direction::Release)
 }
 
+const VIDEO_PAGE: &str = r#"<!DOCTYPE html>
+<title>Zulip</title>
+<video controls></video>
+<script>
+    const place = () =>
+        innerWidth === screen.width && innerHeight === screen.height ? "video" : "window";
+    addEventListener("fullscreenchange", () => {
+        if (document.fullscreenElement !== null) fetch("/video_starts");
+    });
+    addEventListener("keydown", ({key}) => {
+        if (key === "v") document.querySelector("video").requestFullscreen();
+        else fetch(`/key/${key}/${place()}/NUMBER`);
+    });
+</script>
+"#;
+
+/// A switch between the organizations must end a video in full screen, so that
+/// its page works when the user comes back.
+#[test]
+#[ignore = "it opens the app, and takes the focus"]
+fn a_page_works_after_a_switch_during_its_video() {
+    let (_data, _app, events) = start(numbered(VIDEO_PAGE)).unwrap();
+    let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
+
+    type_until(&mut user, &events, "/key/q/window/0");
+    user.key(Key::Unicode('v'), Direction::Click).unwrap();
+    while events.recv_timeout(TIMEOUT).unwrap() != "/video_starts" {}
+    type_until(&mut user, &events, "/key/q/video/0");
+    press_with_command(&mut user, '2').unwrap();
+    type_until(&mut user, &events, "/key/q/window/1");
+    press_with_command(&mut user, '1').unwrap();
+    type_until(&mut user, &events, "/key/q/window/0");
+}
+
 #[test]
 #[ignore = "it opens the app, and takes the focus"]
 fn typing_and_closing_work_after_the_full_screen() {
@@ -250,7 +284,7 @@ fn start(
         _ if path.starts_with("/key/")
             || matches!(
                 path,
-                "/blur" | "/field_used" | "/hidden" | "/visible" | "/size/other"
+                "/blur" | "/field_used" | "/hidden" | "/visible" | "/size/other" | "/video_starts"
             ) =>
         {
             // The test stops listening when it has its result.

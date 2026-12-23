@@ -398,6 +398,9 @@ fn try_show(app: &AppHandle) -> tauri::Result<()> {
     {
         full_screen::forget_close(app);
         app.show()?;
+        if full_screen::show_video(app) {
+            return Ok(());
+        }
     }
     let Some(window) = window(app) else {
         return Ok(());
