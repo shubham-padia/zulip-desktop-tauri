@@ -24,9 +24,9 @@ import {
     unusable_enterprise_config_page,
     usual_loading_time_left,
 } from "./connection_page.ts";
-import {set_translation} from "./i18n.ts";
+import {$t, set_translation} from "./i18n.ts";
 import {notice, notice_announcement} from "./notice.ts";
-import {forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
+import {display_name, forget_broken_icons, forget_icons_of_changed} from "./organization.ts";
 import {initialize_rail, render_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
 import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
@@ -127,6 +127,7 @@ function draw(): void {
     }
     // This also starts and ends the notice about the full screen.
     const shown_notice = notice(snapshot);
+    document.title = document_title(snapshot);
     keep_focus(() => {
         render_rail(snapshot);
         render(
@@ -171,6 +172,17 @@ function keep_focus(change: () => void): void {
         neighbors.find((each) => each?.isConnected)?.querySelector<HTMLElement>("button") ??
         (item === null ? null : pane.querySelector<HTMLElement>(":scope .actions button"));
     (next_button ?? pane.querySelector<HTMLElement>("main"))?.focus();
+}
+
+// Screen readers say this when the user gets to this web view.
+function document_title(snapshot: Snapshot): string {
+    const active = active_organization(snapshot);
+    if (snapshot.view === "settings") {
+        return `Zulip - ${$t({defaultMessage: "Settings"})}`;
+    }
+    return snapshot.view === "add_organization" || active === undefined
+        ? `Zulip - ${$t({defaultMessage: "Add organization"})}`
+        : `Zulip - ${display_name(active)}`;
 }
 
 // Without the attribute, the system decides.
