@@ -21,9 +21,10 @@ to write one.
   what a page may not do to the rest of the app. On Linux, `arriving_page` does
   it for another site that is still there while the organization's page loads,
   `silent_desktop` for notifications that the desktop never answers, and
-  `notification_text` for what the desktop gets of the others. `outage` checks
-  that pages open when their server or the site to log in is back, and
-  `moved_server` that they follow a server to a new address.
+  `notification_text` for what the desktop gets of the others. `custom_css`
+  checks that the user's CSS changes the pages, `outage` that they open when their
+  server or the site to log in is back, and `moved_server` that they follow a
+  server to a new address.
 - `cargo test --features tauri/custom-protocol --test shown_page -- --ignored`
   checks on Linux that a second start shows only the page of the open
   organization, and that the user sees the error page of a login site. It needs
