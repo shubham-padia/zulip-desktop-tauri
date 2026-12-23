@@ -82,6 +82,9 @@ pub struct PageState {
     is_server_up: bool,
     /// What the web view shows, once it has loaded.
     content: Option<PageContent>,
+    /// Whether the web view could not load the page. It then still shows what it
+    /// had before.
+    has_load_failed: bool,
     failure: Option<Failure>,
     is_unresponsive: bool,
     /// Whether the server has told the page who is logged in, since the page
@@ -168,6 +171,7 @@ impl PageState {
     pub fn loading_started(&mut self) -> bool {
         let was_usable = self.is_usable();
         self.is_loading = true;
+        self.has_load_failed = false;
         self.has_user = false;
         // The new page reports this if it is the web app.
         self.can_go_back = false;
@@ -176,6 +180,10 @@ impl PageState {
     }
 
     pub fn page_loaded(&mut self, content: PageContent) {
+        // WebKitGTK also says this after a failure.
+        if self.has_load_failed {
+            return;
+        }
         self.content = Some(content);
         self.is_loading = false;
         match content {
@@ -183,6 +191,17 @@ impl PageState {
             // Another user can log in.
             PageContent::Login => self.unread_count = 0,
         }
+    }
+
+    /// The web view could not load the page. Returns whether nothing else is wrong
+    /// with the server so far.
+    pub const fn load_failed(&mut self) -> bool {
+        self.has_load_failed = true;
+        self.has_user = false;
+        self.content = None;
+        self.is_loading = false;
+        self.can_go_back = false;
+        self.failure.is_none()
     }
 
     /// Keeps a link that a login asked for while the user wasn't there.
@@ -245,7 +264,7 @@ impl PageState {
     /// Returns whether the page has to load again.
     pub const fn server_answered(&mut self) -> bool {
         self.is_server_up = true;
-        let has_failed = self.failure.is_some();
+        let has_failed = self.failure.is_some() || self.has_load_failed;
         if has_failed {
             self.failure = None;
             self.content = None;
@@ -340,6 +359,24 @@ mod tests {
         page.page_loaded(PageContent::WebApp);
         page.attempt_failed(DOWN, 5);
         assert!(!page.is_usable());
+    }
+
+    #[test]
+    fn a_page_that_could_not_load_loads_again_when_the_server_answers() {
+        let mut page = PageState::default();
+        page.server_answered();
+        page.loading_started();
+        page.page_loaded(PageContent::WebApp);
+
+        assert!(page.load_failed());
+        page.page_loaded(PageContent::WebApp);
+        assert_eq!(page.connection(), Connection::Loading);
+        assert!(page.server_answered());
+        page.loading_started();
+        page.page_loaded(PageContent::WebApp);
+
+        assert_eq!(page.connection(), Connection::Connected);
+        assert!(!page.server_answered());
     }
 
     #[test]
