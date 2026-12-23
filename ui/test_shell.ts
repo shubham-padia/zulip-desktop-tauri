@@ -67,6 +67,11 @@ export function text(selector: string): string | undefined {
     return content === undefined ? undefined : plain(content).replaceAll(/\s+/g, " ").trim();
 }
 
+// What a screen reader says about the page.
+export function announcement(): string {
+    return text(".pane > [aria-live=polite]")!;
+}
+
 export function press(key: string): void {
     const target = document.activeElement ?? document.body;
     target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));

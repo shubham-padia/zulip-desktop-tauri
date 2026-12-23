@@ -15,6 +15,7 @@ import {
 import * as commands from "./commands.ts";
 import {
     connection_problem_page,
+    connection_problem_title,
     follow_connections,
     loading_page,
     no_certificates_page,
@@ -118,7 +119,11 @@ function draw(): void {
     }
     keep_focus(() => {
         render_rail(snapshot);
-        render(html`${notice(snapshot)}${page(snapshot)}`, pane);
+        render(
+            html`<p class="visually-hidden" aria-live="polite">${page_announcement(snapshot)}</p>
+                ${notice(snapshot)}${page(snapshot)}`,
+            pane,
+        );
     });
     follow_web_area();
     if (is_form_new) {
@@ -179,6 +184,15 @@ function page(snapshot: Snapshot): unknown {
     // Another organization gets new elements, so that its loading page also
     // appears only after a moment.
     return keyed(active.organization_id, organization_page(active, snapshot));
+}
+
+// What a screen reader says when it changes. It only notices a change inside an
+// element that was already there, so this one belongs to all pages.
+function page_announcement(snapshot: Snapshot): string {
+    const active = active_organization(snapshot);
+    return snapshot.view === "organization" && active !== undefined
+        ? connection_problem_title(active)
+        : "";
 }
 
 function organization_page(organization: OrganizationSnapshot, snapshot: Snapshot): TemplateResult {
