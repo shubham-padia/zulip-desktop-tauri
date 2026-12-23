@@ -4,6 +4,7 @@ use std::{
     env, fs,
     io::{self, BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
+    panic,
     path::PathBuf,
     process::{Child, Command},
     sync::{
@@ -160,13 +161,24 @@ pub(crate) fn serve<P: Into<Page>>(
 ) {
     let answer = Arc::new(answer);
     thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
+        loop {
+            let stream = accept(&listener);
             let answer = answer.clone();
             // A web view can open a connection and not use it, so each has its
             // own thread. An error means that the web view closed it.
             thread::spawn(move || respond(&stream, answer(&read_path(&stream)?)));
         }
     });
+}
+
+/// Waits for the next connection. On macOS, the standard library panics if a web
+/// view closes one too early. That must not end the server.
+pub(crate) fn accept(listener: &TcpListener) -> TcpStream {
+    loop {
+        if let Ok(Ok((stream, _))) = panic::catch_unwind(|| listener.accept()) {
+            return stream;
+        }
+    }
 }
 
 /// Reads a request, and returns its path.
