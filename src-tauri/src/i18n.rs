@@ -54,8 +54,7 @@ pub(crate) fn translation(app: &AppHandle) -> Translation {
 }
 
 fn chosen_language(app: &AppHandle) -> Option<String> {
-    app.state::<AppState>()
-        .read(|state| state.settings().settings.language)
+    app.state::<AppState>().settings().language
 }
 
 fn translation_for(language: Option<String>) -> Translation {

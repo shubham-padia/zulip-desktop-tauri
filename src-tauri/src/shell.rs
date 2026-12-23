@@ -54,11 +54,8 @@ pub(crate) struct ShownColors(Mutex<Option<bool>>);
 /// the page of each organization, so that they can be placed side by side.
 pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> {
     let is_restart = restart::finish(app);
-    let starts_hidden = arguments.is_hidden
-        || app
-            .state::<AppState>()
-            .read(|state| state.settings().settings.start_minimized)
-            && !is_restart;
+    let starts_hidden =
+        arguments.is_hidden || app.state::<AppState>().settings().start_minimized && !is_restart;
     let builder = WindowBuilder::new(app, WINDOW_LABEL)
         .title(title(app))
         .min_inner_size(MINIMUM_SIZE.width, MINIMUM_SIZE.height)
@@ -304,9 +301,7 @@ pub(crate) fn page_background(app: &AppHandle, window: &Window) -> Color {
 }
 
 fn is_dark(app: &AppHandle, window: &Window) -> bool {
-    let theme = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.theme);
+    let theme = app.state::<AppState>().settings().theme;
     match theme {
         core::Theme::Automatic => matches!(window.theme(), Ok(Theme::Dark)),
         core::Theme::Light => false,
@@ -320,9 +315,7 @@ fn choose([light, dark]: [Color; 2], is_dark: bool) -> Color {
 
 /// Hides the window, so that messages still arrive, or quits.
 fn close(app: &AppHandle) {
-    let quits = app
-        .state::<AppState>()
-        .read(|state| state.settings().settings.quit_on_close);
+    let quits = app.state::<AppState>().settings().quit_on_close;
     if quits {
         restart::quit(app);
     } else if let Err(error) = hide(app) {

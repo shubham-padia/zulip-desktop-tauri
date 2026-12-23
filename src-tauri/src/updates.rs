@@ -129,7 +129,7 @@ pub(crate) fn start(app: &AppHandle) {
     async_runtime::spawn(async move {
         loop {
             let mut interval = CHECK_INTERVAL;
-            if settings(&app).update_automatically {
+            if app.state::<AppState>().settings().update_automatically {
                 if check(&app, Trigger::Schedule).await.is_err() {
                     interval = RETRY_INTERVAL;
                 }
@@ -196,7 +196,7 @@ fn act_on(app: &AppHandle, update: &Update) -> UpdateStatus {
     }
     let failed_version = failed_version(app);
     let downloads = installation::find(app).downloads_automatically(
-        &settings(app),
+        &app.state::<AppState>().settings(),
         &version,
         failed_version.as_deref(),
     );
@@ -258,7 +258,7 @@ pub(crate) fn open_download_page() {
 
 async fn find(app: &AppHandle) -> Result<Option<Update>, Box<dyn Error + Send + Sync>> {
     let config = UpdaterConfig::of(app.config())?;
-    let settings = settings(app);
+    let settings = app.state::<AppState>().settings();
     let endpoints = endpoints(&config.endpoints, &settings)?;
     let proxy = proxy(app).ok_or("the updater can't use the proxy settings")?;
     let updater = app
@@ -382,7 +382,7 @@ pub(crate) fn setting_changed(app: &AppHandle, name: &str) {
 /// Drops an update that the user no longer wants.
 fn follow_settings(app: &AppHandle) {
     let updates = app.state::<Updates>();
-    let settings = settings(app);
+    let settings = app.state::<AppState>().settings();
     let mut downloaded = lock(&updates.downloaded);
     let is_asked_by_user = downloaded
         .as_ref()
@@ -511,11 +511,6 @@ fn endpoints(templates: &[Url], settings: &Settings) -> Result<Vec<Url>, <Url as
                 .parse()
         })
         .collect()
-}
-
-fn settings(app: &AppHandle) -> Settings {
-    app.state::<AppState>()
-        .read(|state| state.settings().settings)
 }
 
 pub(crate) fn status(app: &AppHandle) -> UpdateStatus {

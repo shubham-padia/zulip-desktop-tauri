@@ -43,6 +43,5 @@ pub(crate) fn update(app: &AppHandle) {
 }
 
 fn are_muted(app: &AppHandle) -> bool {
-    app.state::<AppState>()
-        .read(|state| state.settings().settings.is_muted())
+    app.state::<AppState>().settings().is_muted()
 }

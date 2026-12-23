@@ -80,10 +80,8 @@ pub(crate) async fn show(
     mut notification: Notification,
     closed: impl Future<Output = ()> + Send,
 ) -> Outcome {
-    let appearance = app
-        .state::<AppState>()
-        .read(|state| notification.topic.appearance(&state.settings().settings));
-    let Some(appearance) = appearance else {
+    let settings = app.state::<AppState>().settings();
+    let Some(appearance) = notification.topic.appearance(&settings) else {
         return Outcome::Closed;
     };
     let mut closed = pin!(closed);
