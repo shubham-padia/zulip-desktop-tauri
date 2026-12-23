@@ -6,7 +6,8 @@ use std::{
 };
 
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Theme, WebviewUrl, Window, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Theme, Url, WebviewUrl, Window, WindowEvent,
+    is_dev,
     utils::config::{BackgroundThrottlingPolicy, Color},
     webview::{NewWindowResponse, WebviewBuilder},
     window::WindowBuilder,
@@ -76,6 +77,10 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
             .auto_resize()
             .background_color(choose(FRAME_COLORS, is_dark(app, &window)))
             .background_throttling(BackgroundThrottlingPolicy::Disabled)
+            .on_navigation({
+                let app = app.clone();
+                move |url| is_own_page(url, app.config().build.dev_url.as_ref())
+            })
             .on_new_window(|url, _| {
                 links::open_in_browser(&url);
                 NewWindowResponse::Deny
@@ -140,6 +145,17 @@ impl FocusEvents {
         }
         is_new
     }
+}
+
+/// Whether the shell may go to an address. Another site in its place would look
+/// like a part of the app.
+fn is_own_page(url: &Url, development_url: Option<&Url>) -> bool {
+    let is_bundled = if cfg!(windows) {
+        url.scheme() == "http" && url.host_str() == Some("tauri.localhost")
+    } else {
+        url.scheme() == "tauri"
+    };
+    is_bundled || is_dev() && development_url.is_some_and(|own| own.origin() == url.origin())
 }
 
 /// Places the pages again when the shell has a new size. The menu bar changes
@@ -354,10 +370,11 @@ fn try_show(app: &AppHandle) -> tauri::Result<()> {
     window.set_focus()
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn the_focus_that_the_app_moves_itself_is_not_news() {
         let events = FocusEvents::default();
@@ -366,5 +383,27 @@ mod tests {
         assert!(events.is_new(start));
         assert!(!events.is_new(start + Duration::from_millis(10)));
         assert!(events.is_new(start + FOCUS_INTERVAL));
+    }
+
+    #[test]
+    fn only_the_pages_of_the_app_open_in_the_shell() {
+        let own = if cfg!(windows) {
+            "http://tauri.localhost/"
+        } else {
+            "tauri://localhost/"
+        };
+        for (address, is_own) in [
+            (own, true),
+            ("https://example.com/", false),
+            ("https://tauri.localhost.example.com/", false),
+            ("data:text/html,Zulip", false),
+            ("file:///etc/passwd", false),
+        ] {
+            assert_eq!(
+                is_own_page(&address.parse().unwrap(), None),
+                is_own,
+                "{address}"
+            );
+        }
     }
 }
