@@ -283,7 +283,11 @@ test("a PAC script turns the other fields off", () => {
 
     expect(document.querySelector<HTMLInputElement>(RULES)!.disabled).toBe(true);
     expect(document.querySelector<HTMLInputElement>(BYPASS)!.disabled).toBe(true);
+    expect(document.querySelectorAll("main .setting.is-off")).toHaveLength(2);
     expect(text(`${RULES}-hint`)).toBe("Not used with a PAC script.");
+    expect(document.querySelector(RULES)!.getAttribute("aria-describedby")).toBe(
+        "setting-proxy_rules-hint",
+    );
 });
 
 test("saving a server removes a PAC script that the system can't use", () => {
@@ -363,12 +367,63 @@ test("on macOS, no address means the proxy of the computer", () => {
     );
 });
 
-test("a problem with a locked proxy doesn't ask for something that the user can't do", () => {
-    show({proxy_mode: "manual"}, {proxy_problem: "no_usable_server"}, PROXY_SETTINGS);
+test.each([
+    ["no_usable_server", "Zulip can't use this proxy server"],
+    ["pac_unsupported", "Zulip can't use a PAC script of its own on this system"],
+    ["direct_unsupported", "Zulip can't go around the system's proxy on macOS"],
+] as const)("only a user who can change the proxy is asked to: %s", (proxy_problem, reason) => {
+    show({proxy_mode: "manual"}, {proxy_problem}, PROXY_SETTINGS);
+    expect(text("#setting-proxy_mode-error")).toBe(`${reason}, so your organizations won't load.`);
 
-    expect(text("#setting-proxy_mode-error")).toBe(
-        "Zulip can't use this proxy server, so your organizations won't load.",
+    show({proxy_mode: "manual"}, {proxy_problem});
+    expect(text("#setting-proxy_mode-error")).toMatch(
+        new RegExp(`^${reason}\\. Your organizations won't load until you `),
     );
+});
+
+test("an administrator can choose only the PAC script", () => {
+    show({proxy_mode: "manual"}, {}, ["proxy_mode", "proxy_pac_url"]);
+
+    expect(document.querySelector<HTMLInputElement>(PAC_URL)!.disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>(RULES)!.disabled).toBe(false);
+});
+
+test("the user can save a PAC script", () => {
+    choose("manual");
+    type_into(PAC_URL, " https://a.test/proxy.pac ");
+    save();
+
+    expect(commands.change_settings).toHaveBeenCalledExactlyOnceWith({
+        proxy_mode: "manual",
+        proxy_pac_url: "https://a.test/proxy.pac",
+        proxy_rules: null,
+        proxy_bypass: "",
+    });
+});
+
+test("a field without an error or a hint has no description", () => {
+    show({proxy_mode: "manual"});
+
+    const field = document.querySelector(RULES)!;
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+    expect(field.getAttribute("aria-describedby")).toBeNull();
+});
+
+test("there is nothing to discard after the user typed the saved value again", () => {
+    show({proxy_mode: "manual", proxy_rules: "a.test:8080"});
+    type_into(RULES, "a.test:80");
+    expect(button("Discard")).toBeDefined();
+    type_into(RULES, "a.test:8080");
+
+    expect(() => button("Discard")).toThrow();
+});
+
+test("another mode discards what the user typed", () => {
+    show({proxy_mode: "manual", proxy_rules: "a.test:8080"});
+    type_into(RULES, "b.test:8080");
+    choose("manual");
+
+    expect(value(RULES)).toBe("a.test:8080");
 });
 
 test("the problem with the old proxy is gone while the user sets up a new one", () => {

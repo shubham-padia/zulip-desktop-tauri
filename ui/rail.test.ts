@@ -190,6 +190,11 @@ test("the label tells about unread messages or a problem", () => {
 
     expect(labels()).toEqual(["a, 1,204 unread", "a, logged out, 3 unread", "a, can't connect"]);
     expect(text(".org .count")).toBe("1K+");
+    const has_problem = [...document.querySelectorAll(".org")].map(({classList}) =>
+        classList.contains("has-problem"),
+    );
+    expect(has_problem).toEqual([false, false, true]);
+    expect(document.querySelectorAll(".org-problem.is-logged-out")).toHaveLength(1);
     expect(document.querySelector(".org:nth-child(1) .org-problem")).toBeNull();
     expect(document.querySelector(".org:nth-child(2) .org-problem .zi-log-in")).not.toBeNull();
     expect(
@@ -234,6 +239,14 @@ test("only the first nine organizations have a shortcut", () => {
     // The label hides that text from screen readers.
     expect(button("i").getAttribute("aria-keyshortcuts")).toBe("Control+9");
     expect(button("j").getAttribute("aria-keyshortcuts")).toBeNull();
+});
+
+test("on macOS, the shortcuts have another key", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
+    shell.show(example_snapshot(a));
+
+    expect(text(".org-shortcut")).toBe("⌘1");
+    expect(button("a").getAttribute("aria-keyshortcuts")).toBe("Meta+1");
 });
 
 test("an icon that doesn't load is replaced", () => {

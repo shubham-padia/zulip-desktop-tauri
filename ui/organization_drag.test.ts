@@ -221,9 +221,13 @@ test("Escape puts an organization back, and does nothing else", () => {
     shell.show({...example_snapshot(a, b, c), view: "settings"});
     press_on("a", 30);
     pointer("pointermove", 90);
-    press("Escape");
+    const escape = new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true});
+    button("a").dispatchEvent(escape);
 
     expect(offsets()).toEqual([0, 0, 0]);
+    expect(list().className).not.toContain("is-reordering");
+    // On macOS, it would also leave the full screen.
+    expect(escape.defaultPrevented).toBe(true);
     release_on("a", 90);
     expect(commands.move_organization).not.toHaveBeenCalled();
     expect(commands.activate_organization).not.toHaveBeenCalled();

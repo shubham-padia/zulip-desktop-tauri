@@ -125,6 +125,18 @@ test.each(["organization", "add_organization", "settings"] as const)(
     },
 );
 
+test("the notice about the full screen starts again each time", () => {
+    const snapshot = example_snapshot(a);
+    shell.show({...snapshot, is_full_screen: true});
+    vi.advanceTimersByTime(500);
+    expect(document.querySelector(".notice")).not.toBeNull();
+
+    shell.show(snapshot);
+    expect(document.querySelector(".notice")).toBeNull();
+    shell.show({...snapshot, is_full_screen: true});
+    expect(document.querySelector(".notice")).toBeNull();
+});
+
 test("a video in full screen has no notice", () => {
     const snapshot = example_snapshot(a);
     // The app learns about the video a moment after the window covers the screen.

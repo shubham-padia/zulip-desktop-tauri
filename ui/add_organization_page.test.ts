@@ -61,6 +61,25 @@ test("the field has the focus when the page opens", () => {
     expect(document.activeElement).toBe(field());
 });
 
+test("the page greets only a new user", () => {
+    expect(text("h1")).toBe("Connect to an organization");
+    expect(text(".card")).not.toContain("to get started");
+    expect(button("Back to your organization")).toBeDefined();
+    expect(field().getAttribute("aria-invalid")).toBeNull();
+
+    shell.show(example_snapshot());
+    expect(text("h1")).toBe("Welcome to Zulip");
+    expect(text(".card")).toContain("Connect to your organization to get started.");
+    expect(() => button("Back to your organization")).toThrow();
+});
+
+test("the form doesn't load another page", () => {
+    const event = new SubmitEvent("submit", {cancelable: true});
+    document.querySelector("form")!.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+});
+
 test("the page is empty when it opens again", () => {
     type_into(FIELD, "b.test");
 
@@ -255,6 +274,7 @@ test("a new user can stop too, and keeps the address", async () => {
 
     expect(field().value).toBe("b.test");
     expect(field().disabled).toBe(false);
+    expect(document.activeElement).toBe(field());
     expect(commands.show_view).not.toHaveBeenCalled();
 });
 
@@ -318,6 +338,20 @@ test.each<[FindOrganizationError, string]>([
 
     type_into(FIELD, "b.tes");
     expect(document.querySelector(".field-error")).toBeNull();
+});
+
+test("nobody is asked to change a proxy that their administrator chose", async () => {
+    const snapshot = example_snapshot(a);
+    const settings = {...snapshot.settings, locked: ["proxy_mode" as const]};
+    shell.show({...snapshot, settings, view: "add_organization"});
+    vi.mocked(commands.find_organization).mockRejectedValue("proxy_unsupported");
+    type_into(FIELD, "b.test");
+
+    await submit();
+
+    expect(text(".field-error")).toBe(
+        "Zulip can't use the proxy that your administrator chose, so it didn't connect.",
+    );
 });
 
 test("the page has an error if something else goes wrong", async () => {

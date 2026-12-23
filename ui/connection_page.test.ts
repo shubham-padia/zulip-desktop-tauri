@@ -252,8 +252,15 @@ test("only a problem that a proxy could solve offers the network settings", () =
     button("Network settings").click();
     expect(commands.show_view).toHaveBeenCalledExactlyOnceWith("settings");
 
-    show_problem("server_error");
-    expect(() => button("Network settings")).toThrow();
+    for (const problem of [
+        "server_error",
+        "crashed",
+        "unresponsive",
+        {invalid_certificate: "expired"},
+    ] as const) {
+        show_problem(problem);
+        expect(() => button("Network settings"), JSON.stringify(problem)).toThrow();
+    }
 });
 
 test("with a damaged file of the administrator, the user can only start again", () => {
