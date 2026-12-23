@@ -21,7 +21,7 @@ use gtk::{
     glib,
     prelude::{DragContextExtManual, WidgetExt},
 };
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{AppHandle, Manager, Webview, async_runtime};
 use uuid::Uuid;
 use webkit2gtk::{FileChooserRequestExt, WebViewExt};
 use zulip_desktop_core::OrganizationId;
@@ -35,11 +35,15 @@ const URI_LIST: u32 = 2;
 /// How long the page can ask for the files after the drop. It does that at once.
 const ANSWER_TIME: Duration = Duration::from_secs(2);
 
+/// How long a network folder can take to answer. Later, the user can be somewhere
+/// else in the page.
+const LONGEST_CHECK: Duration = Duration::from_secs(10);
+
 /// The files that are over a page, and the ones that were dropped there.
 #[derive(Default)]
 struct Files {
     is_drag_over: bool,
-    dragged: Vec<String>,
+    dragged: Vec<PathBuf>,
     dropped: Option<Drop>,
 }
 
@@ -64,7 +68,7 @@ impl Files {
     }
 
     /// The files of a drag have arrived. That can be too late.
-    fn received(&mut self, files: Vec<String>) {
+    fn received(&mut self, files: Vec<PathBuf>) {
         if self.is_drag_over {
             self.dragged = files;
         }
@@ -83,8 +87,7 @@ impl Files {
     }
 
     /// Returns the key for the page, or `None` if there are no files.
-    fn dropped(&mut self, now: Instant) -> Option<String> {
-        let files = mem::take(&mut self.dragged);
+    fn dropped(&mut self, files: Vec<String>, now: Instant) -> Option<String> {
         if files.is_empty() {
             return None;
         }
@@ -137,7 +140,7 @@ pub(crate) fn watch(webview: &Webview, organization_id: OrganizationId) -> tauri
             let files = files.clone();
             move |_, drag, _, _, data, info, _| {
                 if info == URI_LIST && !is_from_app(drag) {
-                    files.borrow_mut().received(existing_files(&data.uris()));
+                    files.borrow_mut().received(local_paths(&data.uris()));
                 }
             }
         });
@@ -157,18 +160,28 @@ pub(crate) fn watch(webview: &Webview, organization_id: OrganizationId) -> tauri
                 if is_from_app(drag) {
                     return false;
                 }
-                let key = files.borrow_mut().dropped(Instant::now());
-                let Some(key) = key else { return false };
+                let paths = mem::take(&mut files.borrow_mut().dragged);
+                if paths.is_empty() {
+                    return false;
+                }
                 let place = [
                     (x, webview.allocated_width()),
                     (y, webview.allocated_height()),
                 ];
                 let [x, y] = place.map(|(place, size)| f64::from(place) / f64::from(size.max(1)));
-                tell_page(
-                    &app,
-                    organization_id,
-                    PageMessage::FilesDropped { key, x, y },
-                );
+                let app = app.clone();
+                let files = files.clone();
+                glib::spawn_future_local(async move {
+                    let dropped = without_folders(paths).await;
+                    let key = files.borrow_mut().dropped(dropped, Instant::now());
+                    if let Some(key) = key {
+                        tell_page(
+                            &app,
+                            organization_id,
+                            PageMessage::FilesDropped { key, x, y },
+                        );
+                    }
+                });
                 drag.drag_finish(true, false, time);
                 true
             }
@@ -201,13 +214,38 @@ fn is_from_app(drag: &DragContext) -> bool {
     drag.drag_get_source_widget().is_some()
 }
 
-/// Leaves out folders and everything that isn't on this computer.
-fn existing_files(addresses: &[glib::GString]) -> Vec<String> {
+/// Leaves out everything that isn't on this computer.
+fn local_paths(addresses: &[glib::GString]) -> Vec<PathBuf> {
     addresses
         .iter()
         .filter_map(|address| glib::filename_from_uri(address).ok())
-        .filter(|(path, host)| host.is_none() && path.is_file())
-        .filter_map(|(path, _): (PathBuf, _)| path.into_os_string().into_string().ok())
+        .filter_map(|(path, host)| host.is_none().then_some(path))
+        .collect()
+}
+
+/// A folder on the network can answer late or never, so another thread looks at
+/// the paths.
+async fn without_folders(paths: Vec<PathBuf>) -> Vec<String> {
+    let files = async_runtime::spawn_blocking(|| existing_files(paths));
+    match glib::future_with_timeout(LONGEST_CHECK, files).await {
+        Ok(Ok(files)) => files,
+        Ok(Err(error)) => {
+            log::error!("Could not look at the dropped files: {error}");
+            Vec::new()
+        }
+        Err(_) => {
+            log::warn!("The folder of the dropped files doesn't answer");
+            Vec::new()
+        }
+    }
+}
+
+/// Leaves out folders.
+fn existing_files(paths: Vec<PathBuf>) -> Vec<String> {
+    paths
+        .into_iter()
+        .filter(|path| path.is_file())
+        .filter_map(|path| path.into_os_string().into_string().ok())
         .collect()
 }
 
@@ -219,7 +257,7 @@ mod tests {
     fn dragged() -> Files {
         let mut files = Files::default();
         files.moved();
-        files.received(vec!["/file".to_owned()]);
+        files.received(vec!["/file".into()]);
         files.moved();
         files
     }
@@ -227,9 +265,8 @@ mod tests {
     #[test]
     fn a_page_gets_dropped_files_once() {
         let now = Instant::now();
-        let mut files = dragged();
-        files.left();
-        let key = files.dropped(now).unwrap();
+        let mut files = Files::default();
+        let key = files.dropped(vec!["/file".to_owned()], now).unwrap();
         let accepted = [format!("application/{key}")];
 
         assert_eq!(files.answer(&["image/png"], now), Answer::AskUser);
@@ -239,15 +276,14 @@ mod tests {
             Answer::Files(vec!["/file".to_owned()])
         );
         assert_eq!(files.answer(&accepted, now), Answer::AskUser);
-        files.moved();
-        assert_eq!(files.dropped(now), None);
+        assert_eq!(files.dropped(Vec::new(), now), None);
     }
 
     #[test]
     fn a_page_gets_dropped_files_only_at_once() {
         let now = Instant::now();
-        let mut files = dragged();
-        let key = files.dropped(now).unwrap();
+        let mut files = Files::default();
+        let key = files.dropped(vec!["/file".to_owned()], now).unwrap();
 
         let answer = files.answer(&[format!("application/{key}")], now + ANSWER_TIME);
 
@@ -256,8 +292,6 @@ mod tests {
 
     #[test]
     fn a_page_never_gets_files_that_left_again() {
-        let now = Instant::now();
-
         // The next drag has no files, and enters before or after the app is idle.
         for is_idle_between in [true, false] {
             let mut files = dragged();
@@ -267,14 +301,14 @@ mod tests {
             }
             files.moved();
             files.left();
-            assert_eq!(files.dropped(now), None);
+            assert_eq!(files.dragged, Vec::<PathBuf>::new());
         }
 
         let mut files = Files::default();
         files.moved();
         files.left();
-        files.received(vec!["/late".to_owned()]);
-        assert_eq!(files.dropped(now), None);
+        files.received(vec!["/late".into()]);
+        assert_eq!(files.dragged, Vec::<PathBuf>::new());
     }
 
     #[test]
@@ -283,12 +317,14 @@ mod tests {
         let address = glib::filename_to_uri(file.path(), None).unwrap();
         let folder = glib::filename_to_uri(file.path().parent().unwrap(), None).unwrap();
 
-        let files = existing_files(&[
+        let paths = local_paths(&[
             address,
             folder,
             "https://example.com/".into(),
+            "file://elsewhere/file".into(),
             "file:///no/such/file".into(),
         ]);
+        let files = existing_files(paths);
 
         assert_eq!(files, [file.path().to_str().unwrap()]);
     }
