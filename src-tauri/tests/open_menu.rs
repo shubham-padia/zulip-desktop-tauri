@@ -9,6 +9,7 @@
 
 mod app;
 mod empty_pages;
+mod xdotool;
 
 use std::{
     io,
@@ -58,7 +59,7 @@ fn open_menu(app: &App) -> io::Result<()> {
     };
     let [x, y] = ORGANIZATION;
     let is_open = wait_until(TIMEOUT, || {
-        xdotool(&["mousemove", "--window", window, x, y, "click", "3"])?;
+        xdotool::run(&["mousemove", "--window", window, x, y, "click", "3"])?;
         thread::sleep(Duration::from_secs(1));
         Ok(self::windows(app)?.len() > 1)
     })?;
@@ -72,13 +73,8 @@ fn open_menu(app: &App) -> io::Result<()> {
 /// The visible windows of the app. A menu is one too.
 fn windows(app: &App) -> io::Result<Vec<String>> {
     let process_id = app.process.id().to_string();
-    let output = xdotool(&["search", "--onlyvisible", "--pid", &process_id])?;
+    let output = xdotool::run(&["search", "--onlyvisible", "--pid", &process_id])?;
     Ok(output.lines().map(str::to_owned).collect())
-}
-
-fn xdotool(arguments: &[&str]) -> io::Result<String> {
-    let output = Command::new("xdotool").args(arguments).output()?;
-    String::from_utf8(output.stdout).map_err(io::Error::other)
 }
 
 /// Returns whether the condition came true in time.

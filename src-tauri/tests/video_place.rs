@@ -10,10 +10,12 @@
 #![cfg(target_os = "linux")]
 
 mod app;
+mod user_input;
 mod web_app;
+mod xdotool;
 
 use std::{
-    fs, io,
+    fs,
     process::Command,
     sync::mpsc,
     thread,
@@ -22,7 +24,10 @@ use std::{
 
 use zulip_desktop_core::ServerUrl;
 
-use crate::app::{App, Data};
+use crate::{
+    app::{App, Data},
+    user_input::act,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Between two presses of the key. The app may still start.
@@ -66,7 +71,7 @@ fn a_video_does_not_change_the_next_window() {
     }
     loop {
         assert!(start.elapsed() < TIMEOUT, "there was no video");
-        press_key(&app).unwrap();
+        act(&app, &["key", "q"]).unwrap();
         if videos.recv_timeout(INTERVAL).is_ok() {
             break;
         }
@@ -80,18 +85,4 @@ fn a_video_does_not_change_the_next_window() {
     assert!(app.process.wait().unwrap().success());
 
     assert_eq!(fs::read_to_string(&place).unwrap(), before);
-}
-
-/// Does nothing if the window in front belongs to another program.
-fn press_key(app: &App) -> io::Result<()> {
-    let owner = xdotool(&["getactivewindow", "getwindowpid"])?;
-    if owner.trim() == app.process.id().to_string() {
-        xdotool(&["key", "q"])?;
-    }
-    Ok(())
-}
-
-fn xdotool(arguments: &[&str]) -> io::Result<String> {
-    let output = Command::new("xdotool").args(arguments).output()?;
-    String::from_utf8(output.stdout).map_err(io::Error::other)
 }
