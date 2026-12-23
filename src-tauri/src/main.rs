@@ -26,6 +26,8 @@ mod installation;
 mod keep_awake;
 mod links;
 mod login;
+#[cfg(target_os = "linux")]
+mod memory;
 mod menu;
 mod notifications;
 mod opener;

@@ -51,7 +51,7 @@ use crate::{
     zoom::{self, ZoomLevels},
 };
 #[cfg(target_os = "linux")]
-use crate::{drops, pasted_picture};
+use crate::{drops, memory, pasted_picture};
 
 /// How long to wait before the app tries again to open a page.
 const OPENING_INTERVAL: Duration = Duration::from_mins(1);
@@ -623,6 +623,8 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
                     app.state::<Logins>().stop(organization_id);
                     app.state::<PageLayout>()
                         .set_full_screen(organization_id, false);
+                    #[cfg(target_os = "linux")]
+                    async_runtime::spawn_blocking(memory::end_pages_first);
                     let has_to_check =
                         connections::update_page(app, organization_id, PageState::loading_started);
                     // A login on another site doesn't need the server yet.
