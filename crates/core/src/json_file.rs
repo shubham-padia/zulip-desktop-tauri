@@ -139,9 +139,11 @@ impl JsonFile {
         // file has to be beside the real one.
         let directory = self.path.parent().unwrap_or(Path::new("."));
         fs::create_dir_all(directory)?;
+        // On a network, each small write could take its own time.
+        let mut json = serde_json::to_vec_pretty(value)?;
+        json.push(b'\n');
         let mut file = NamedTempFile::new_in(directory)?;
-        serde_json::to_writer_pretty(&mut file, value)?;
-        file.write_all(b"\n")?;
+        file.write_all(&json)?;
         file.as_file().sync_all()?;
         replace_file(file, &self.path)
     }
