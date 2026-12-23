@@ -92,7 +92,7 @@ Wait-Until "the app opens its window" {
 
 if ($is_msi) {
     # Without the last option, Windows Installer closes every program that has a
-    # file of the app open.  On GitHub's computers, that can be the program that
+    # file of the app open. On GitHub's computers, that can be the program that
     # runs them, and then the computer is lost.
     Invoke-Program "msiexec.exe" `
         "/x `"$installer_path`" /qn /norestart MSIRESTARTMANAGERCONTROL=Disable"

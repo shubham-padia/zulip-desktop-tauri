@@ -1,5 +1,5 @@
 # Tells one program that the session of Windows ends, with the messages that
-# Windows itself sends when the user logs out or shuts the computer down.  With
+# Windows itself sends when the user logs out or shuts the computer down. With
 # -Cancel, the user changes their mind after Windows has asked the program.
 param([Parameter(Mandatory)] [int] $ProcessId, [switch] $Cancel)
 
@@ -29,7 +29,7 @@ public static class Session {
         IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout,
         out IntPtr result);
 
-    // Returns how many windows got the messages.  PowerShell cannot call a method
+    // Returns how many windows got the messages. PowerShell cannot call a method
     // with the name "End".
     public static int SendMessages(uint processId, bool ends) {
         var windows = new List<IntPtr>();
