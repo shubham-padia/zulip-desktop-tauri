@@ -96,13 +96,13 @@ jobs:
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
             cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test open_menu -- --ignored
-      # Openbox gives the window the keyboard.
+      # Openbox gives the window the keyboard, and lets a video cover the screen.
       - name: Check what the page of the open organization may do
         if: runner.os == 'Linux'
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session sh -c '
             openbox &
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test hidden_print -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test hidden_print --test video_place -- --ignored
           '
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'
