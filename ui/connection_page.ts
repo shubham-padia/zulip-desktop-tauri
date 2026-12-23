@@ -5,6 +5,7 @@ import {ifDefined} from "lit-html/directives/if-defined.js";
 import assert from "minimalistic-assert";
 
 import type {ConnectionProblem} from "../generated/ConnectionProblem.ts";
+import type {LoginSiteProblem} from "../generated/LoginSiteProblem.ts";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ProxyProblem} from "../generated/ProxyProblem.ts";
@@ -155,7 +156,8 @@ export function connection_problem_page(
     );
     // The app never gives up a page that doesn't respond by itself, because the
     // user could lose what they were writing.
-    const only_user_retries = problem === "unresponsive" || problem === "login_site_unreachable";
+    const only_user_retries =
+        problem === "unresponsive" || (typeof problem === "object" && "login_site" in problem);
     // The button keeps the focus while it is turned off.
     const is_trying = next_attempt === null && !only_user_retries;
     return html`<main tabindex="-1" class="page">
@@ -358,9 +360,40 @@ function explain(
                           }),
                 offers_network_settings: true,
             };
-        case "login_site_unreachable":
+        case "server_error":
             return {
-                title: $t({defaultMessage: "Can't open the login page"}),
+                title: $t({defaultMessage: "Server error"}),
+                text: $t({
+                    defaultMessage: "The server answered, but Zulip isn't working there right now.",
+                }),
+                offers_network_settings: false,
+            };
+        default:
+            if ("login_site" in problem) {
+                return explain_login_site(name, problem.login_site);
+            }
+            return {
+                title: $t({defaultMessage: "Can't connect securely"}),
+                text: $t(
+                    {
+                        defaultMessage:
+                            "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.",
+                    },
+                    {address: display_url(url)},
+                ),
+                reason: certificate_reason(problem.invalid_certificate),
+                offers_network_settings: false,
+            };
+    }
+}
+
+// This doesn't name the site, because the user may never have heard of it.
+function explain_login_site(name: string, problem: LoginSiteProblem): Explanation {
+    const title = $t({defaultMessage: "Can't open the login page"});
+    switch (problem) {
+        case "unreachable":
+            return {
+                title,
                 text: $t(
                     {
                         defaultMessage:
@@ -372,21 +405,25 @@ function explain(
             };
         case "server_error":
             return {
-                title: $t({defaultMessage: "Server error"}),
-                text: $t({
-                    defaultMessage: "The server answered, but Zulip isn't working there right now.",
-                }),
+                title,
+                text: $t(
+                    {
+                        defaultMessage:
+                            "{name} uses another website to log in, and that website isn't working right now.",
+                    },
+                    {name},
+                ),
                 offers_network_settings: false,
             };
         default:
             return {
-                title: $t({defaultMessage: "Can't connect securely"}),
+                title,
                 text: $t(
                     {
                         defaultMessage:
-                            "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.",
+                            "{name} uses another website to log in. The certificate of that website isn't valid, so Zulip didn't open it. Ask your organization's administrator to fix this.",
                     },
-                    {address: display_url(url)},
+                    {name},
                 ),
                 reason: certificate_reason(problem.invalid_certificate),
                 offers_network_settings: false,
