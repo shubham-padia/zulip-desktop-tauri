@@ -98,6 +98,17 @@ impl OrganizationIcons {
         self.attempts.remove(icon_url);
     }
 
+    /// Deletes the copy, and loads the icon at once if it is needed again.
+    pub(crate) fn remove(&mut self, icon_url: &Url) {
+        self.forget_attempt(icon_url);
+        let name = file_name(icon_url);
+        if self.names.remove(&name)
+            && let Err(error) = fs::remove_file(self.folder.join(name))
+        {
+            log::warn!("Could not delete the copy of an icon: {error}");
+        }
+    }
+
     pub(crate) fn save(&mut self, icon_url: &Url, content: &[u8]) -> Result<(), IconError> {
         content_type(content).ok_or(IconError::UnknownType)?;
         fs::create_dir_all(&self.folder)?;
