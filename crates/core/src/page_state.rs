@@ -428,6 +428,62 @@ mod tests {
     }
 
     #[test]
+    fn a_page_that_is_gone_does_not_count_as_one_that_works() {
+        let load_failed = |page: &mut PageState| {
+            page.load_failed();
+        };
+        let ways: [fn(&mut PageState); 2] = [load_failed, PageState::crashed];
+        for end in ways {
+            let mut page = PageState::default();
+            page.server_answered();
+            page.loading_started();
+            page.page_loaded(PageContent::WebApp);
+            page.user_reported();
+            page.history_reported(true);
+
+            end(&mut page);
+            assert!(!page.can_go_back());
+            page.attempt_failed(DOWN, 5);
+            assert_eq!(
+                page.connection(),
+                Connection::Failed {
+                    problem: DOWN,
+                    next_attempt: Some(5),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_page_that_crashed_has_to_start_again() {
+        let mut page = PageState::default();
+        page.loading_started();
+        assert!(page.has_started());
+
+        page.crashed();
+        assert!(!page.has_started());
+    }
+
+    #[test]
+    fn an_old_page_does_not_hide_that_the_server_is_still_down() {
+        let mut page = PageState::default();
+        page.attempt_failed(DOWN, 5);
+        // The web view still has the page from before.
+        page.user_reported();
+
+        page.attempt_started();
+        page.attempt_failed(DOWN, 10);
+
+        assert_eq!(
+            page.connection(),
+            Connection::Failed {
+                problem: DOWN,
+                next_attempt: Some(10),
+            }
+        );
+    }
+
+    #[test]
     fn a_page_that_could_not_load_loads_again_when_the_server_answers() {
         let mut page = PageState::default();
         page.server_answered();
@@ -603,9 +659,11 @@ mod tests {
         assert!(!page.unread_count_reported(2));
         assert!(page.unread_count_reported(3));
 
-        page.page_loaded(PageContent::Login);
-        page.page_loaded(PageContent::WebApp);
-        assert!(page.unread_count_reported(1));
+        for login in [PageContent::Login, PageContent::LoginElsewhere] {
+            page.page_loaded(login);
+            page.page_loaded(PageContent::WebApp);
+            assert!(page.unread_count_reported(1), "{login:?}");
+        }
     }
 
     #[test]
