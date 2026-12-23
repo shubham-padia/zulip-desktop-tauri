@@ -1,13 +1,15 @@
 //! What `WebKitGTK` leaves to the app in the page of an organization.
 
-use tauri::{Manager, Webview};
-use webkit2gtk::{NetworkError, PolicyError, SettingsExt, WebViewExt};
+use tauri::{Manager, Url, Webview};
+use webkit2gtk::{LoadEvent, NetworkError, PolicyError, SettingsExt, WebViewExt};
 use zulip_desktop_core::OrganizationId;
 
+use super::ArrivedPages;
 use crate::{app_state, crashes, drops, pasted_picture, print, spelling};
 
 pub(super) fn prepare(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let_logins_open_browser(webview)?;
+    watch_for_arrivals(webview, organization_id)?;
     watch_for_crash(webview, organization_id)?;
     watch_for_hang(webview, organization_id)?;
     watch_for_failed_load(webview, organization_id)?;
@@ -24,6 +26,20 @@ fn let_logins_open_browser(webview: &Webview) -> tauri::Result<()> {
         if let Some(settings) = webview.inner().settings() {
             settings.set_javascript_can_open_windows_automatically(true);
         }
+    })
+}
+
+/// Keeps the address of the page that is there, see `ArrivedPages`.
+fn watch_for_arrivals(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
+    let app = webview.app_handle().clone();
+    webview.with_webview(move |webview| {
+        webview.inner().connect_load_changed(move |webview, event| {
+            if event == LoadEvent::Committed
+                && let Some(url) = webview.uri().and_then(|url| Url::parse(&url).ok())
+            {
+                app.state::<ArrivedPages>().arrived(organization_id, url);
+            }
+        });
     })
 }
 
