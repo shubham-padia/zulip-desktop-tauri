@@ -237,6 +237,11 @@ pub(crate) fn follow_full_screen(app: &AppHandle) {
         covers_screen && (cfg!(target_os = "macos") || !pages::has_video(app, covers_screen));
     if is_full_screen != app.state::<AppState>().read(State::is_full_screen) {
         app_state::change(app, |state| state.set_full_screen(is_full_screen));
+        // At the end of the full screen, Tauri takes the keyboard from the web
+        // view that had it.
+        if cfg!(target_os = "macos") && !is_full_screen {
+            pages::focus(app);
+        }
     }
 }
 

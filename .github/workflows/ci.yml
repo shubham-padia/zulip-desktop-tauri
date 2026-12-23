@@ -102,6 +102,11 @@ jobs:
         run: |
           pnpm --silent build:ui
           cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test switching --test keyboard -- --ignored
+      - name: Check that the keyboard reaches the page after the full screen
+        if: runner.os == 'macOS'
+        run: |
+          pnpm --silent build:ui
+          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test full_screen -- --ignored
 
   windows-installers:
     runs-on: windows-latest

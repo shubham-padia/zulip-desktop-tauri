@@ -104,6 +104,7 @@ cargo test --test private_folders -- --ignored # not on Windows: other users can
 cargo test --test reopen -- --ignored    # only on Linux: starts again after a quit; takes the focus
 cargo test --test end_of_session -- --ignored # only on Windows: a shutdown keeps drafts
 cargo test --features tauri/custom-protocol --test keyboard -- --ignored # only on Windows: typing works; takes the focus
+cargo test --features tauri/custom-protocol --test full_screen -- --ignored # only on macOS: typing works after the full screen; takes the focus
 pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix style
 ```
 
