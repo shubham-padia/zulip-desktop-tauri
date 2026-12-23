@@ -143,7 +143,7 @@ pub(crate) fn serve(
             let answer = answer.clone();
             // A web view can open a connection and not use it, so each has its
             // own thread. An error means that the web view closed it.
-            thread::spawn(move || respond(&stream, &*answer));
+            thread::spawn(move || respond(&stream, answer(&read_path(&stream)?)));
         }
     });
 }
@@ -161,8 +161,9 @@ pub(crate) fn read_path(stream: &TcpStream) -> io::Result<String> {
     Ok(request.split(' ').nth(1).unwrap_or_default().to_owned())
 }
 
-fn respond(mut stream: &TcpStream, answer: &dyn Fn(&str) -> Option<String>) -> io::Result<()> {
-    let (status, body) = match answer(&read_path(stream)?) {
+/// Answers a request with a page.
+pub(crate) fn respond(mut stream: &TcpStream, page: Option<String>) -> io::Result<()> {
+    let (status, body) = match page {
         Some(body) => ("200 OK", body),
         None => ("404 Not Found", String::new()),
     };
