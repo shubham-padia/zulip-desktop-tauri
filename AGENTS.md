@@ -108,6 +108,7 @@ cargo test --test private_folders -- --ignored # not on Windows: other users can
 cargo test --test reopen -- --ignored    # only on Linux: starts again after a quit; takes the focus
 cargo test --features tauri/custom-protocol --test downloads -- --ignored # only the open page saves files; opens the app
 cargo test --features tauri/custom-protocol --test background_page -- --ignored # not on macOS: a hidden page leaves the keyboard alone; needs xdotool on Linux; takes the focus
+cargo test --features tauri/custom-protocol --test go_back -- --ignored # only on Linux: goes back from an invitation; needs xdotool; takes the focus
 cargo test --features tauri/custom-protocol --test open_menu -- --ignored # only on Linux: ends with an open menu; needs xdotool; takes the mouse
 cargo test --features tauri/custom-protocol --test hidden_print -- --ignored # only on Linux: only the open page prints; takes the focus
 cargo test --features tauri/custom-protocol --test links -- --ignored # only on Linux: links open in the browser; takes the focus

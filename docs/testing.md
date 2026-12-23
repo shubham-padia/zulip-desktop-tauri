@@ -33,7 +33,8 @@ to write one.
   window to the front. `hidden_print`, `links`, `login` and `video_place` do this
   under X11, for the print dialog, for links that open in the browser, for a login
   that comes back from there and for a video in full screen. `downloads` runs on
-  each system, and checks that only the open page saves files.
+  each system, and checks that only the open page saves files. `go_back` checks
+  on Linux that going back from an invitation leads to the login page.
 
 `tools/check` runs all that need no window. [AGENTS.md](../AGENTS.md) lists the
 other commands.
