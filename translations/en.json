@@ -259,6 +259,7 @@
     "This computer has no certificates": "This computer has no certificates",
     "This computer has no certificates, so Zulip didn't connect. Install the package ca-certificates, and then restart Zulip.": "This computer has no certificates, so Zulip didn't connect. Install the package ca-certificates, and then restart Zulip.",
     "This is taking longer than usual.": "This is taking longer than usual.",
+    "This is the new Zulip desktop app. Log in once more to each of your organizations.": "This is the new Zulip desktop app. Log in once more to each of your organizations.",
     "This logs you out of every organization and removes all app settings from this computer. You can't undo it.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it.",
     "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.": "This logs you out of every organization and removes all app settings from this computer. You can't undo it. Your administrator's organizations and settings will come back.",
     "This looks like an email address. Enter the address of your organization, or <accounts>find your accounts by email</accounts>.": "This looks like an email address. Enter the address of your organization, or <accounts>find your accounts by email</accounts>.",

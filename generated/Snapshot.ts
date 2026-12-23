@@ -12,6 +12,11 @@ import type { View } from "./View.ts";
  */
 export type Snapshot = { organizations: Array<OrganizationSnapshot>, active_organization_id: OrganizationId | null, 
 /**
+ * Those that came from zulip-desktop since the app started. Their logins
+ * didn't.
+ */
+imported_organization_ids: Array<OrganizationId>, 
+/**
  * The one that the user moved last, for a screen reader to say where it is.
  */
 moved_organization_id: OrganizationId | null, settings: EffectiveSettings, app_version: string, updated_by_package_manager: boolean, update: UpdateStatus, 

@@ -26,6 +26,7 @@ let full_screen_timer: ReturnType<typeof setTimeout> | undefined;
 
 // These come back the next time that the app starts.
 const dismissed_organization_ids = new Set<OrganizationId>();
+let is_new_login_notice_dismissed = false;
 
 export function notice(snapshot: Snapshot): TemplateResult | typeof nothing {
     follow_full_screen(snapshot);
@@ -60,8 +61,10 @@ function status_notice(snapshot: Snapshot): StatusNotice | null {
     if (is_full_screen_notice_shown) {
         return full_screen_notice();
     }
-    // This is about one organization, so it belongs only above its page.
-    return snapshot.view === "organization" ? outdated_server_notice(snapshot) : null;
+    // These are about one organization, so they belong only above its page.
+    return snapshot.view === "organization"
+        ? (new_login_notice(snapshot) ?? outdated_server_notice(snapshot))
+        : null;
 }
 
 function status_template({text, close}: StatusNotice): TemplateResult {
@@ -102,6 +105,32 @@ function full_screen_notice(): StatusNotice {
             {shortcut: platform() === "macos" ? "⌃⌘F" : "F11"},
         ),
         close: hide_full_screen_notice,
+    };
+}
+
+// The web view of the system can't use the logins of zulip-desktop.
+function new_login_notice({
+    organizations,
+    active_organization_id,
+    imported_organization_ids,
+}: Snapshot): StatusNotice | null {
+    const active = organizations.find((each) => each.organization_id === active_organization_id);
+    if (
+        is_new_login_notice_dismissed ||
+        active?.connection.type !== "logged_out" ||
+        !imported_organization_ids.includes(active.organization_id)
+    ) {
+        return null;
+    }
+    return {
+        text: $t({
+            defaultMessage:
+                "This is the new Zulip desktop app. Log in once more to each of your organizations.",
+        }),
+        close() {
+            is_new_login_notice_dismissed = true;
+            redraw();
+        },
     };
 }
 
