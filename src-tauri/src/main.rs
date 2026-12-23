@@ -21,6 +21,7 @@ mod downloads;
 mod drops;
 #[cfg(target_os = "linux")]
 mod fatal_error;
+mod folders;
 mod i18n;
 mod idle;
 mod installation;
@@ -257,8 +258,8 @@ fn set_up(app: &App, arguments: &Arguments) {
 
 fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     let reset_result = reset::finish(app.handle());
-    app_state::protect_folders(app.handle())?;
-    let folders = app_state::folders(app, arguments.profile.is_some())?;
+    folders::protect(app.handle())?;
+    let folders = folders::find(app, arguments.profile.is_some())?;
     let app_info = AppInfo {
         version: app.package_info().version.to_string(),
         updated_by_package_manager: installation::is_left_to_package_manager(app.config()),
