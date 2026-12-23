@@ -15,7 +15,7 @@ mod web_app;
 mod window;
 
 use std::{
-    sync::{Arc, OnceLock, mpsc},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -51,25 +51,21 @@ const PAGE: &str = r#"<!DOCTYPE html>
 fn switching_gives_the_page_the_keyboard_and_does_not_move_it() {
     let (sender, events) = mpsc::channel();
     let (load_sender, loads) = mpsc::channel();
-    let own_address = Arc::new(OnceLock::new());
-    let address_for_answers = own_address.clone();
-    let address = app::serve(move |path| match path {
+    let (listener, address) = app::listen().unwrap();
+    let settings = web_app::server_settings(&address);
+    app::serve(listener, move |path| match path {
         "/" => {
             // The test stops listening when it has its result.
             let _ = load_sender.send(());
             Some(PAGE.to_owned())
         }
-        "/api/v1/server_settings" => address_for_answers
-            .get()
-            .map(|address: &String| web_app::server_settings(address)),
+        "/api/v1/server_settings" => Some(settings.clone()),
         _ if path == "/focus" || path.starts_with("/moved/") => {
             let _ = sender.send(path.to_owned());
             Some(String::new())
         }
         _ => None,
-    })
-    .unwrap();
-    own_address.set(address.clone()).unwrap();
+    });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let app = App::start(data.command(&[])).unwrap();
     loads.recv_timeout(TIMEOUT).unwrap();

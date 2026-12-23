@@ -28,14 +28,14 @@ impl Drop for NextCopy<'_> {
 #[ignore = "it opens the app, and takes the focus"]
 fn the_app_starts_again_if_the_user_opens_it_while_it_quits() {
     let (sender, pages) = mpsc::channel();
-    let address = app::serve(move |path| {
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
         (path == "/").then(|| {
             // The test stops listening when it has its result.
             let _ = sender.send(());
             String::new()
         })
-    })
-    .unwrap();
+    });
     let wait_for_both_accounts = || {
         for _ in 0..2 {
             pages.recv_timeout(TIMEOUT).unwrap();

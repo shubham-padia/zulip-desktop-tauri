@@ -36,12 +36,12 @@ const PAGE: &str = r#"<!DOCTYPE html>
 #[ignore = "it opens the app, so it needs a display"]
 fn a_page_cannot_stop_the_app() {
     let (sender, requests) = mpsc::channel();
-    let address = app::serve(move |path| {
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
         // The test stops listening when it has its result.
         let _ = sender.send(path.to_owned());
         (path == "/").then(|| PAGE.to_owned())
-    })
-    .unwrap();
+    });
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let _app = App::start(data.command(&["--hidden"])).unwrap();
 
