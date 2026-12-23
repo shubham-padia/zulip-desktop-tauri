@@ -118,11 +118,10 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
         });
         let Some(url) = url else { return };
 
-        let mut canonical_url = None;
         let client = app.state::<ServerClient>();
-        let problem = match client.fetch_info(&url, Redirects::Encrypted).await {
+        let canonical_url = match client.fetch_info(&url, Redirects::Encrypted).await {
             Ok(info) => {
-                canonical_url = Some(info.url.clone());
+                let canonical_url = info.url.clone();
                 app_state::change(&app, |state| {
                     // If the other address doesn't answer now, the next start of
                     // the app has to ask again.
@@ -130,33 +129,32 @@ async fn try_until_it_answers(app: AppHandle, organization_id: OrganizationId) {
                         state.update_organization(organization_id, OrganizationUpdate::Info(info));
                     }
                 });
-                None
+                Some(canonical_url)
             }
             Err(error) => {
                 log::warn!("Organization {organization_id}: {error}");
-                error.connection_problem()
+                if let Some(problem) = error.connection_problem() {
+                    // The old address may never answer again.
+                    if pages::finish_move(&app, organization_id) {
+                        return;
+                    }
+                    wait(&app, organization_id, problem, backoff.next_delay()).await;
+                    continue;
+                }
+                None
             }
-        };
-        let Some(problem) = problem else {
-            if app_state::update_page(&app, organization_id, PageState::server_answered)
-                == Some(true)
-            {
-                app_state::change(&app, |state| state.retry_icon(organization_id));
-                pages::load_after_problem(&app, organization_id);
-            }
-            if let Some(url) = canonical_url {
-                follow(&app, organization_id, &url).await;
-            }
-            #[cfg(target_os = "macos")]
-            watch_load(&app, organization_id).await;
-            return;
         };
 
-        // The old address may never answer again.
-        if pages::finish_move(&app, organization_id) {
-            return;
+        if app_state::update_page(&app, organization_id, PageState::server_answered) == Some(true) {
+            app_state::change(&app, |state| state.retry_icon(organization_id));
+            pages::load_after_problem(&app, organization_id);
         }
-        wait(&app, organization_id, problem, backoff.next_delay()).await;
+        if let Some(url) = canonical_url {
+            follow(&app, organization_id, &url).await;
+        }
+        #[cfg(target_os = "macos")]
+        watch_load(&app, organization_id).await;
+        return;
     }
 }
 
