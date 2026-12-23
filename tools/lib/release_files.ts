@@ -3,13 +3,13 @@ import * as fs from "node:fs";
 // The updater looks for these names. They come from the operating system, the
 // processor and, for the second kind of installer on Windows, the installer.
 //
-// An app from a Linux package has no entry of its own. It finds that of the
-// AppImage, and only tells the user that there is a new version.
+// The app never installs the package for Linux. It only tells the user that there
+// is a new version, but the updater needs a file to find that out.
 const UPDATE_FILES = {
     "darwin-aarch64": /_aarch64\.app\.tar\.gz$/,
     "darwin-x86_64": /_x64\.app\.tar\.gz$/,
-    "linux-aarch64": /_aarch64\.AppImage$/,
-    "linux-x86_64": /_amd64\.AppImage$/,
+    "linux-aarch64": /_arm64\.deb$/,
+    "linux-x86_64": /_amd64\.deb$/,
     "windows-x86_64": /_x64-setup\.exe$/,
     "windows-x86_64-msi": /_x64_en-US\.msi$/,
 };
@@ -77,7 +77,7 @@ export function bundle_file_name(
     version: string,
     architecture: string,
 ): string | undefined {
-    if (!/\.(?:AppImage|app\.tar\.gz|deb|dmg|exe|msi)$/.test(name)) {
+    if (!/\.(?:app\.tar\.gz|deb|dmg|exe|msi)$/.test(name)) {
         return undefined;
     }
     return name
