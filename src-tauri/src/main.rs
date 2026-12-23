@@ -109,7 +109,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             restart::reopen(app);
         }))
         .plugin(log_plugin())
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(dialogs::plugin())
         .invoke_handler(tauri::generate_handler![
             bridge::close_notification,
             bridge::connect_page,
