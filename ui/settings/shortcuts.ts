@@ -67,6 +67,11 @@ function organization_shortcuts(): Shortcut[] {
             macos: ["⌥", "↑ ↓"],
             other: ["Alt", "↑ ↓"],
         },
+        {
+            name: $t({defaultMessage: "Move between the organizations and the page"}),
+            macos: ["F6"],
+            other: ["F6"],
+        },
     ];
 }
 

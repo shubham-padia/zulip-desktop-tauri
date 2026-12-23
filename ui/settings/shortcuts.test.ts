@@ -38,4 +38,5 @@ test.each([
     expect(keys("App settings")).toEqual(settings);
     expect(keys("Go back")).toEqual(back);
     expect(keys("Full screen")).toEqual(full_screen);
+    expect(keys("Move between the organizations and the page")).toEqual(["F6"]);
 });
