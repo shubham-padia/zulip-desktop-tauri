@@ -13,6 +13,7 @@ mod web_app;
 use std::{
     error::Error,
     num::TryFromIntError,
+    process::Command,
     sync::{
         atomic::{AtomicUsize, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError},
@@ -138,6 +139,35 @@ fn typing_and_closing_work_after_the_full_screen() {
     // This shows the window again.
     let _second_start = App::start(data.command(&[])).unwrap();
     type_until(&mut user, &events, "/key/q/window");
+}
+
+/// macOS adds the list of windows, and its own items for them, to the menu that
+/// the app names as the one for windows.
+#[test]
+#[ignore = "it opens the app, and takes the focus"]
+fn macos_adds_its_items_to_the_window_menu() {
+    let (_data, app, _events) = start(|| PAGE.to_owned()).unwrap();
+    let script = format!(
+        "tell application \"System Events\" to get name of menu items of menu 1 of \
+         menu bar item \"Window\" of menu bar 1 of \
+         (first process whose unix id is {})",
+        app.process.id(),
+    );
+
+    let start = Instant::now();
+    loop {
+        let output = Command::new("osascript")
+            .args(["-e", &script])
+            .output()
+            .unwrap();
+        let names = String::from_utf8_lossy(&output.stdout);
+        // The title of the window.
+        if names.contains("Zulip - ") {
+            break;
+        }
+        assert!(start.elapsed() < TIMEOUT, "{output:?}");
+        thread::sleep(INTERVAL);
+    }
 }
 
 /// The page that loads first gets the number 0.
