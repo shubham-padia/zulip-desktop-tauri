@@ -175,11 +175,20 @@ pub(crate) async fn may_have_files(
         refuse: tr("Cancel"),
         is_warning: false,
     };
-    confirm::is_agreed(app, question).await
+    confirm::is_agreed(app, question).await && are_unchanged(files).await
+}
+
+/// Another program can have put a link in the place of a file while the user
+/// read the question.
+async fn are_unchanged(files: &[String]) -> bool {
+    let paths = files.iter().map(PathBuf::from).collect();
+    real_files(paths).await == files
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, os::unix::fs::symlink};
+
     use super::*;
 
     fn paste(last: &PastedPicture, organization_id: OrganizationId, picture: &[u8]) -> u64 {
@@ -191,6 +200,23 @@ mod tests {
 
     fn take(last: &PastedPicture, organization_id: OrganizationId) -> Option<Vec<u8>> {
         last.take(organization_id)?.picture.try_recv().ok()
+    }
+
+    #[tokio::test]
+    async fn a_file_that_became_a_link_is_not_the_same() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        let [file, other] = ["file", "other"].map(|name| folder.join(name));
+        for path in [&file, &other] {
+            fs::write(path, "").unwrap();
+        }
+        let files = [file.to_str().unwrap().to_owned()];
+        assert!(are_unchanged(&files).await);
+
+        fs::remove_file(&file).unwrap();
+        assert!(!are_unchanged(&files).await);
+        symlink(&other, &file).unwrap();
+        assert!(!are_unchanged(&files).await);
     }
 
     #[test]
