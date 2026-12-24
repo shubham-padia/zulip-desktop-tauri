@@ -26,7 +26,7 @@ cargo test --test isolation -- --ignored
 
 | File                | Systems      | Checks that                                          |
 | ------------------- | ------------ | ---------------------------------------------------- |
-| `isolation`         | all          | accounts don't share logins                          |
+| `isolation`         | all          | accounts don't share logins, and stay logged in      |
 | `custom_css`        | all          | the user's CSS changes the pages                     |
 | `electron_bridge`   | all          | the web app and the app talk to each other           |
 | `log_file`          | all          | the app starts when it can't write its logs          |
