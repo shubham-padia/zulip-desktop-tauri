@@ -1,2 +1,14 @@
 # Give the community a day to notice a compromised release.
 minimumReleaseAge: 1440
+
+# pnpm runs no script of a package that isn't allowed to have one. Without this,
+# it only warns that there is a new one.
+strictDepBuilds: true
+
+# A package that another one brings in must come from the registry, and not from
+# a Git repository or another address.
+blockExoticSubdeps: true
+
+# Refuse a version that was published in a less trusted way than earlier ones,
+# such as with a stolen password instead of from GitHub.
+trustPolicy: no-downgrade
