@@ -52,6 +52,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | File                 | Systems        | Checks that                                                      |
 | -------------------- | -------------- | ---------------------------------------------------------------- |
 | `downloads`          | all            | only the open page saves files                                   |
+| `downloaded_file`    | Linux          | a click on its notification selects a downloaded file            |
 | `background_page`    | Linux, Windows | a hidden page leaves the keyboard alone                          |
 | `closing`            | Linux          | the app goes on without its window                               |
 | `copied_picture`     | Linux          | other programs get a picture that the user copies                |

@@ -86,7 +86,7 @@ jobs:
         run: |
           pnpm --silent build:ui
           ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test downloads -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test downloads --test downloaded_file -- --ignored
       # Mutter is the part of GNOME that shows windows. Under X11, the mistake
       # that `shown_page` looks for doesn't show every time.
       - name: Check how the window comes to the front under Wayland
