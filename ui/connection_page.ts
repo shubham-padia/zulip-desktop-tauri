@@ -12,13 +12,13 @@ import type {ProxyProblem} from "../generated/ProxyProblem.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {open_settings, run_in_background} from "./actions.ts";
+import * as actions from "./actions.ts";
 import * as commands from "./commands.ts";
-import {get_certificate_reason, get_connection_mark} from "./connection_mark.ts";
-import {get_unusable_enterprise_config_text} from "./errors.ts";
+import * as connection_mark from "./connection_mark.ts";
+import * as errors from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {render_icon} from "./icons.ts";
-import {get_display_name, get_display_url, render_organization_icon} from "./organization_ui.ts";
+import * as organization_ui from "./organization_ui.ts";
 import {redraw} from "./redraw.ts";
 
 type PageProblem = Exclude<
@@ -98,7 +98,7 @@ export function get_usual_loading_time_left({organization_id}: OrganizationSnaps
 
 export function render_loading_page(organization: OrganizationSnapshot): TemplateResult {
     const {organization_id} = organization;
-    const name = get_display_name(organization);
+    const name = organization_ui.get_display_name(organization);
     const is_slow = get_usual_loading_time_left(organization) === 0;
     const slow_text = is_slow ? $t({defaultMessage: "This is taking longer than usual."}) : nothing;
     return html`<main tabindex="-1" class="page is-loading" aria-labelledby="loading-title">
@@ -113,7 +113,7 @@ export function render_loading_page(organization: OrganizationSnapshot): Templat
                           class="button"
                           @click=${() => {
                               loading_since.delete(organization_id);
-                              run_in_background(commands.reload_page(organization_id));
+                              actions.run_in_background(commands.reload_page(organization_id));
                               redraw();
                           }}
                       >
@@ -134,7 +134,7 @@ export function get_connection_problem_title(organization: OrganizationSnapshot)
         case "no_certificates":
         case "proxy_unsupported":
         case "unusable_enterprise_config": {
-            const mark = get_connection_mark(connection);
+            const mark = connection_mark.get_connection_mark(connection);
             assert(mark !== null);
             return mark.title;
         }
@@ -182,7 +182,7 @@ export function render_connection_problem_page(
                     aria-disabled=${ifDefined(is_trying ? "true" : undefined)}
                     @click=${() => {
                         if (!is_trying) {
-                            run_in_background(
+                            actions.run_in_background(
                                 commands.retry_connection(organization.organization_id),
                             );
                         }
@@ -241,7 +241,7 @@ export function render_unusable_enterprise_config_page(
         organization,
         {
             title: $t({defaultMessage: "Can't use your administrator's settings"}),
-            text: get_unusable_enterprise_config_text(),
+            text: errors.get_unusable_enterprise_config_text(),
         },
         html`<div class="buttons">${render_restart_button()}</div>`,
     );
@@ -299,9 +299,11 @@ export function render_proxy_problem_page(
 // direction.
 function render_page_header(organization: OrganizationSnapshot): TemplateResult {
     return html`<header class="page-header">
-        ${render_organization_icon(organization)}<b id="organization-name" dir="auto"
-            >${get_display_name(organization)}</b
-        ><span class="address" dir="ltr">${get_display_url(organization.url)}</span>
+        ${organization_ui.render_organization_icon(organization)}<b
+            id="organization-name"
+            dir="auto"
+            >${organization_ui.get_display_name(organization)}</b
+        ><span class="address" dir="ltr">${organization_ui.get_display_url(organization.url)}</span>
     </header>`;
 }
 
@@ -310,7 +312,7 @@ function render_restart_button(): TemplateResult {
         type="button"
         class="button is-primary"
         @click=${() => {
-            run_in_background(commands.restart());
+            actions.run_in_background(commands.restart());
         }}
     >
         ${$t({defaultMessage: "Restart Zulip"})}
@@ -322,7 +324,7 @@ function render_network_settings_button({is_primary}: {is_primary: boolean}): Te
         type="button"
         class="button ${is_primary ? "is-primary" : ""}"
         @click=${() => {
-            open_settings("network");
+            actions.open_settings("network");
         }}
     >
         ${$t({defaultMessage: "Network settings"})}
@@ -335,7 +337,7 @@ function get_explanation(
     proxy_mode?: Settings["proxy_mode"],
 ): Explanation {
     const {url} = organization;
-    const name = get_display_name(organization);
+    const name = organization_ui.get_display_name(organization);
     if (problem === "crashed") {
         return {
             title: $t({defaultMessage: "Stopped working"}),
@@ -398,9 +400,9 @@ function get_explanation(
                         defaultMessage:
                             "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.",
                     },
-                    {address: get_display_url(url)},
+                    {address: organization_ui.get_display_url(url)},
                 ),
-                reason: get_certificate_reason(problem.invalid_certificate),
+                reason: connection_mark.get_certificate_reason(problem.invalid_certificate),
                 offers_network_settings: false,
             };
     }
@@ -419,7 +421,7 @@ function explain_login_site(name: string, problem: LoginSiteProblem): Explanatio
                 },
                 {name},
             ),
-            reason: get_certificate_reason(problem.invalid_certificate),
+            reason: connection_mark.get_certificate_reason(problem.invalid_certificate),
             offers_network_settings: false,
         };
     }

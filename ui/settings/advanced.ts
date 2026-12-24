@@ -2,19 +2,14 @@ import {html, nothing} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
-import {change_setting, run_in_background} from "../actions.ts";
+import * as actions from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 import {redraw} from "../redraw.ts";
 
 import {Answer} from "./answer.ts";
-import {
-    type Row,
-    type Section,
-    build_setting_row,
-    get_description_ids,
-    render_result_text,
-} from "./setting_rows.ts";
+import * as setting_rows from "./setting_rows.ts";
+import type {Row, Section} from "./setting_rows.ts";
 import {settings_state} from "./settings_state.ts";
 
 let logs_status: "none" | "saving" | "saved" | "failed" = "none";
@@ -53,7 +48,7 @@ function build_custom_css_row({settings: {custom_css_file}, locked}: EffectiveSe
         has_file && is_missing === true
             ? $t({defaultMessage: "Zulip can't read this file, so its styles aren't applied."})
             : undefined;
-    return build_setting_row({
+    return setting_rows.build_setting_row({
         id,
         label: $t({defaultMessage: "CSS file for all organizations"}),
         error,
@@ -67,10 +62,10 @@ function build_custom_css_row({settings: {custom_css_file}, locked}: EffectiveSe
                 aria-label=${ifDefined(
                     has_file ? $t({defaultMessage: "Change the CSS file"}) : undefined,
                 )}
-                aria-describedby=${ifDefined(get_description_ids(id, {error, has_path: true, is_locked}))}
+                aria-describedby=${ifDefined(setting_rows.get_description_ids(id, {error, has_path: true, is_locked}))}
                 ?disabled=${is_locked}
                 @click=${() => {
-                    run_in_background(choose_custom_css_file());
+                    actions.run_in_background(choose_custom_css_file());
                 }}
             >
                 ${has_file ? $t({defaultMessage: "Change"}) : $t({defaultMessage: "Select file"})}</button
@@ -82,7 +77,7 @@ function build_custom_css_row({settings: {custom_css_file}, locked}: EffectiveSe
                           aria-label=${$t({defaultMessage: "Remove the CSS file"})}
                           ?disabled=${is_locked}
                           @click=${() => {
-                              change_setting("custom_css_file", null);
+                              actions.change_setting("custom_css_file", null);
                               // This button is gone now.
                               document.querySelector<HTMLElement>(`#${id}`)?.focus();
                           }}
@@ -113,7 +108,7 @@ function build_logs_row(): Row {
             defaultMessage: "Couldn't save the logs. Check that your disk isn't full.",
         }),
     };
-    return build_setting_row({
+    return setting_rows.build_setting_row({
         id,
         label: $t({defaultMessage: "App logs"}),
         hint,
@@ -121,11 +116,11 @@ function build_logs_row(): Row {
                 type="button"
                 class="button"
                 aria-disabled=${ifDefined(logs_status === "saving" ? "true" : undefined)}
-                aria-describedby=${ifDefined(get_description_ids(id, {hint, is_locked: false}))}
+                aria-describedby=${ifDefined(setting_rows.get_description_ids(id, {hint, is_locked: false}))}
                 @click=${() => {
                     if (logs_status === "saved") {
                         logs_status = "none";
-                        run_in_background(commands.show_saved_logs());
+                        actions.run_in_background(commands.show_saved_logs());
                         redraw();
                     } else if (logs_status !== "saving") {
                         void save_logs();
@@ -137,7 +132,7 @@ function build_logs_row(): Row {
                         ? $t({defaultMessage: "Show in folder"})
                         : $t({defaultMessage: "Save logs"})
                 }</button
-            >${render_result_text(texts[logs_status], {is_failed: logs_status === "failed"})}`,
+            >${setting_rows.render_result_text(texts[logs_status], {is_failed: logs_status === "failed"})}`,
     });
 }
 
@@ -159,16 +154,16 @@ function build_reset_row(): Row {
         defaultMessage:
             "Removes all organizations and settings from this computer. Your Zulip accounts aren't affected.",
     });
-    return build_setting_row({
+    return setting_rows.build_setting_row({
         id,
         label: $t({defaultMessage: "Reset the app"}),
         hint,
         control: html`<button
             type="button"
             class="button is-danger"
-            aria-describedby=${ifDefined(get_description_ids(id, {hint, is_locked: false}))}
+            aria-describedby=${ifDefined(setting_rows.get_description_ids(id, {hint, is_locked: false}))}
             @click=${() => {
-                run_in_background(commands.reset_app());
+                actions.run_in_background(commands.reset_app());
             }}
         >
             ${$t({defaultMessage: "Reset app"})}

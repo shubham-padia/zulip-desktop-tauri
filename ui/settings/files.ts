@@ -2,18 +2,13 @@ import {html} from "lit-html";
 import {ifDefined} from "lit-html/directives/if-defined.js";
 
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
-import {run_in_background} from "../actions.ts";
+import * as actions from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 
 import {Answer} from "./answer.ts";
-import {
-    type Row,
-    type Section,
-    build_checkbox_row,
-    build_setting_row,
-    get_description_ids,
-} from "./setting_rows.ts";
+import * as setting_rows from "./setting_rows.ts";
+import type {Row, Section} from "./setting_rows.ts";
 import {settings_state} from "./settings_state.ts";
 
 const downloads_folder = new Answer(async () => commands.find_downloads_folder());
@@ -28,7 +23,7 @@ export function build_files_section(settings: EffectiveSettings): Section {
                 title: $t({defaultMessage: "Downloads"}),
                 rows: [
                     build_downloads_folder_row(settings),
-                    build_checkbox_row(settings, "ask_where_to_save", {
+                    setting_rows.build_checkbox_row(settings, "ask_where_to_save", {
                         label: $t({defaultMessage: "Ask where to save each file"}),
                     }),
                 ],
@@ -64,7 +59,7 @@ function build_downloads_folder_row({settings, locked}: EffectiveSettings): Row 
     const is_locked = locked.includes("downloads_folder");
     const error = folder?.is_missing ? describe_folder_problem({is_locked}) : undefined;
     const button_label = $t({defaultMessage: "Change the downloads folder"});
-    return build_setting_row({
+    return setting_rows.build_setting_row({
         id,
         label: $t({defaultMessage: "Save files to"}),
         // Nothing else in the row says "folder".
@@ -77,10 +72,10 @@ function build_downloads_folder_row({settings, locked}: EffectiveSettings): Row 
                 type="button"
                 class="button"
                 aria-label=${button_label}
-                aria-describedby=${ifDefined(get_description_ids(id, {error, has_path: true, is_locked}))}
+                aria-describedby=${ifDefined(setting_rows.get_description_ids(id, {error, has_path: true, is_locked}))}
                 ?disabled=${is_locked}
                 @click=${() => {
-                    run_in_background(choose_downloads_folder());
+                    actions.run_in_background(choose_downloads_folder());
                 }}
             >
                 ${$t({defaultMessage: "Change"})}

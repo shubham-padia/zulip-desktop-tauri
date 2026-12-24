@@ -10,21 +10,15 @@ import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {change_setting, open_settings, run_in_background} from "./actions.ts";
-import {focus_address} from "./add_organization_page.ts";
+import * as actions from "./actions.ts";
+import * as add_organization_page from "./add_organization_page.ts";
 import * as commands from "./commands.ts";
-import {type ConnectionMark, get_connection_mark} from "./connection_mark.ts";
+import * as connection_mark from "./connection_mark.ts";
+import type {ConnectionMark} from "./connection_mark.ts";
 import {$t} from "./i18n.ts";
 import {type IconName, render_icon} from "./icons.ts";
-import {
-    end_drag_if_list_changed,
-    initialize_organization_drag,
-    is_dragged,
-    is_dragging,
-    is_end_of_drag,
-    start_press,
-} from "./organization_drag.ts";
-import {get_display_name, render_organization_icon} from "./organization_ui.ts";
+import * as organization_drag from "./organization_drag.ts";
+import * as organization_ui from "./organization_ui.ts";
 import {get_platform} from "./platform.ts";
 
 // The organizations after these have no shortcut.
@@ -45,9 +39,9 @@ let last_snapshot: Snapshot | undefined;
 // What a screen reader says after an organization has moved.
 let announcement = "";
 
-export function initialize_rail(): HTMLElement {
+export function initialize(): HTMLElement {
     new ResizeObserver(follow_size).observe(element);
-    initialize_organization_drag();
+    organization_drag.initialize();
     return element;
 }
 
@@ -60,7 +54,7 @@ export function update_rail(snapshot: Snapshot): void {
     const {active_organization_id, view, settings} = snapshot;
     element.hidden = !settings.settings.show_sidebar;
     element.classList.toggle("is-offline", !navigator.onLine);
-    end_drag_if_list_changed(element.hidden ? [] : snapshot.organizations);
+    organization_drag.end_drag_if_list_changed(element.hidden ? [] : snapshot.organizations);
     keep_focus(() => {
         render(render_rail(snapshot), element);
     });
@@ -108,7 +102,7 @@ function follow_scrolling(): void {
 function follow_size(): void {
     rail_height = element.clientHeight;
     update_below();
-    if (is_open_organization_in_view && !is_dragging()) {
+    if (is_open_organization_in_view && !organization_drag.is_dragging()) {
         scroll_to_open_organization();
         update_below();
     }
@@ -147,7 +141,7 @@ function describe_move(
     return $t(
         {defaultMessage: "{name}: position {position, number} of {total, number}"},
         {
-            name: get_display_name(moved),
+            name: organization_ui.get_display_name(moved),
             position: organizations.indexOf(moved) + 1,
             total: organizations.length,
         },
@@ -195,7 +189,7 @@ function render_rail(snapshot: Snapshot): TemplateResult {
     const is_adding =
         view === "add_organization" || (view === "organization" && active === undefined);
 
-    const list_class = `org-list ${below.length > 0 ? "has-more" : ""} ${is_dragging() ? "is-reordering" : ""}`;
+    const list_class = `org-list ${below.length > 0 ? "has-more" : ""} ${organization_drag.is_dragging() ? "is-reordering" : ""}`;
     return html`<div class=${list_class} @scroll=${follow_scrolling}>
             ${repeat(
                 organizations,
@@ -215,9 +209,9 @@ function render_rail(snapshot: Snapshot): TemplateResult {
             on_click() {
                 if (is_adding) {
                     // Nothing else would change. The user goes on typing.
-                    focus_address();
+                    add_organization_page.focus_address();
                 } else {
-                    run_in_background(commands.show_view("add_organization"));
+                    actions.run_in_background(commands.show_view("add_organization"));
                 }
             },
         })}
@@ -228,7 +222,7 @@ function render_rail(snapshot: Snapshot): TemplateResult {
                 is_pressed: do_not_disturb,
                 is_disabled: settings.locked.includes("do_not_disturb"),
                 on_click() {
-                    change_setting("do_not_disturb", !do_not_disturb);
+                    actions.change_setting("do_not_disturb", !do_not_disturb);
                 },
                 after_mouse_click: focus_page,
             })}
@@ -241,7 +235,7 @@ function render_rail(snapshot: Snapshot): TemplateResult {
                 is_disabled: active === undefined,
                 on_click() {
                     assert(active !== undefined);
-                    run_in_background(commands.reload_page(active.organization_id));
+                    actions.run_in_background(commands.reload_page(active.organization_id));
                 },
                 after_mouse_click: focus_page,
             })}
@@ -251,7 +245,7 @@ function render_rail(snapshot: Snapshot): TemplateResult {
                 is_disabled: !can_go_back(active),
                 on_click() {
                     assert(active !== undefined);
-                    run_in_background(commands.go_back(active.organization_id));
+                    actions.run_in_background(commands.go_back(active.organization_id));
                 },
                 after_mouse_click: focus_page,
             })}
@@ -260,7 +254,7 @@ function render_rail(snapshot: Snapshot): TemplateResult {
                 label: $t({defaultMessage: "Settings"}),
                 is_current: view === "settings",
                 on_click() {
-                    open_settings();
+                    actions.open_settings();
                 },
             })}
         </div>
@@ -286,25 +280,25 @@ function render_organization_button(
     return html`<button
         type="button"
         class="org ${connection.type === "failed" ? "has-problem" : ""} ${
-            is_dragged(organization) ? "is-dragged" : ""
+            organization_drag.is_dragged(organization) ? "is-dragged" : ""
         }"
-        title=${ifDefined(is_dragging() ? undefined : get_display_name(organization))}
+        title=${ifDefined(organization_drag.is_dragging() ? undefined : organization_ui.get_display_name(organization))}
         aria-label=${get_organization_label(organization)}
         aria-current=${ifDefined(is_current ? "page" : undefined)}
         aria-keyshortcuts=${ifDefined(digit === null ? undefined : get_aria_shortcut(digit))}
         @pointerdown=${(event: PointerEvent) => {
-            start_press(event, index, organizations);
+            organization_drag.start_press(event, index, organizations);
         }}
         @pointermove=${(event: PointerEvent) => {
             // There is no `pointerdown` while another button is pressed. After
             // the menu, WebKit still thinks that of the right button.
             if (event.button === 0 && event.buttons % 2 === 1) {
-                start_press(event, index, organizations);
+                organization_drag.start_press(event, index, organizations);
             }
         }}
         @click=${(event: MouseEvent) => {
-            if (!is_end_of_drag(event)) {
-                run_in_background(commands.activate_organization(organization_id));
+            if (!organization_drag.is_end_of_drag(event)) {
+                actions.run_in_background(commands.activate_organization(organization_id));
             }
         }}
         @keydown=${(event: KeyboardEvent) => {
@@ -315,11 +309,11 @@ function render_organization_button(
             event.preventDefault();
             // This list can be older than the last press of the key, so the app
             // works out the position.
-            run_in_background(commands.move_organization(organization_id, step));
+            actions.run_in_background(commands.move_organization(organization_id, step));
         }}
         @contextmenu=${(event: MouseEvent) => {
             event.preventDefault();
-            if (is_dragging()) {
+            if (organization_drag.is_dragging()) {
                 return;
             }
             // VoiceOver opens the menu with a simulated click, which takes the focus
@@ -327,11 +321,11 @@ function render_organization_button(
             if (!is_from_mouse(event) && event.currentTarget instanceof HTMLElement) {
                 event.currentTarget.focus();
             }
-            run_in_background(open_menu(organization_id, event));
+            actions.run_in_background(open_menu(organization_id, event));
         }}
     >
         <span class="org-cell"
-            >${render_organization_icon(organization)}${render_account_mark(organization)}${render_problem_mark(organization)}</span
+            >${organization_ui.render_organization_icon(organization)}${render_account_mark(organization)}${render_problem_mark(organization)}</span
         >${
             unread_count > 0
                 ? html`<span class="count">${format_count(unread_count)}</span>`
@@ -398,7 +392,7 @@ function render_account_mark({account}: OrganizationSnapshot): TemplateResult | 
 
 function get_organization_label(organization: OrganizationSnapshot): string {
     const {account, unread_count, connection} = organization;
-    const name = get_display_name(organization);
+    const name = organization_ui.get_display_name(organization);
     // The name of a new account already says that nobody is logged in.
     const is_in_name = account?.type === "logged_out" && connection.type === "logged_out";
     const mark = is_in_name ? null : get_shown_mark(connection);
@@ -418,7 +412,7 @@ function get_organization_label(organization: OrganizationSnapshot): string {
 
 // Without a network, every organization would have the same mark.
 function get_shown_mark(connection: Connection): ConnectionMark | null {
-    return navigator.onLine ? get_connection_mark(connection) : null;
+    return navigator.onLine ? connection_mark.get_connection_mark(connection) : null;
 }
 
 function render_problem_mark({connection}: OrganizationSnapshot): TemplateResult | typeof nothing {
@@ -482,7 +476,7 @@ function scroll_down(): void {
 
 // The user goes on typing in the page.
 function focus_page(): void {
-    run_in_background(commands.focus_page());
+    actions.run_in_background(commands.focus_page());
 }
 
 // A button that is turned off keeps the focus, since it can come back soon.

@@ -10,20 +10,15 @@ import type {ProxyMode} from "../../generated/ProxyMode.ts";
 import type {ProxyProblem} from "../../generated/ProxyProblem.ts";
 import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {change_setting, run_in_background} from "../actions.ts";
+import * as actions from "../actions.ts";
 import * as commands from "../commands.ts";
-import {is_command_error} from "../errors.ts";
+import * as errors from "../errors.ts";
 import {$t} from "../i18n.ts";
 import {get_platform} from "../platform.ts";
 import {redraw} from "../redraw.ts";
 
-import {
-    type Row,
-    type Section,
-    build_setting_row,
-    get_description_ids,
-    render_picker,
-} from "./setting_rows.ts";
+import * as setting_rows from "./setting_rows.ts";
+import type {Row, Section} from "./setting_rows.ts";
 import {settings_state} from "./settings_state.ts";
 
 type FieldName = "proxy_pac_url" | "proxy_rules" | "proxy_bypass";
@@ -168,18 +163,18 @@ function build_proxy_mode_row(
         problem = describe_proxy_problem(proxy_problem, {is_fixed});
     }
     const id = "setting-proxy_mode";
-    return build_setting_row({
+    return setting_rows.build_setting_row({
         id,
         label,
         error: problem,
         is_locked,
         is_field: true,
-        control: render_picker({
+        control: setting_rows.render_picker({
             id,
             options: modes.map((value) => ({value, name: names[value]})),
             value: mode,
             is_disabled: is_locked,
-            described_by: get_description_ids(id, {error: problem, is_locked}),
+            described_by: setting_rows.get_description_ids(id, {error: problem, is_locked}),
             on_choose(chosen) {
                 choose_mode(chosen, settings.proxy_mode);
             },
@@ -263,7 +258,7 @@ function choose_mode(mode: ProxyMode, saved_mode: ProxyMode): void {
         is_choosing_manual = mode !== saved_mode;
         redraw();
     } else {
-        change_setting("proxy_mode", mode);
+        actions.change_setting("proxy_mode", mode);
     }
 }
 
@@ -282,12 +277,12 @@ function build_field_row(
     const hint = is_unused ? $t({defaultMessage: "Not used with a PAC script."}) : undefined;
     // The mode says that an administrator set the proxy.
     const described_by = [
-        get_description_ids(id, {hint, error: error_text, is_locked: false}),
+        setting_rows.get_description_ids(id, {hint, error: error_text, is_locked: false}),
         is_locked ? "setting-proxy_mode-lock" : undefined,
     ]
         .filter((ids) => ids !== undefined)
         .join(" ");
-    return build_setting_row({
+    return setting_rows.build_setting_row({
         id,
         label,
         hint,
@@ -383,7 +378,7 @@ function render_restart_line(): TemplateResult {
             type="button"
             class="button"
             @click=${() => {
-                run_in_background(commands.restart());
+                actions.run_in_background(commands.restart());
             }}
         >
             ${$t({defaultMessage: "Restart Zulip"})}</button
@@ -450,7 +445,7 @@ async function save_proxy(values: Values, locked: (keyof Settings)[]): Promise<v
 }
 
 function get_invalid_setting(error: unknown): string | undefined {
-    return is_command_error(error) && typeof error === "object" && "invalid_setting" in error
+    return errors.is_command_error(error) && typeof error === "object" && "invalid_setting" in error
         ? error.invalid_setting
         : undefined;
 }

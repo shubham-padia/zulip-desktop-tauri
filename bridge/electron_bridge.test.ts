@@ -3,7 +3,7 @@ import {beforeEach, expect, test, vi} from "vitest";
 import * as commands from "./commands.ts";
 import {receive_drop} from "./drops.ts";
 import {create_electron_bridge} from "./electron_bridge.ts";
-import {mute_notification_sounds} from "./sounds.ts";
+import * as sounds from "./sounds.ts";
 
 vi.mock("./commands.ts");
 vi.mock("./drops.ts");
@@ -72,7 +72,7 @@ test("the app mutes the sounds of new messages", () => {
 
     on_message({type: "sounds", are_muted: true});
 
-    expect(mute_notification_sounds).toHaveBeenCalledExactlyOnceWith(true);
+    expect(sounds.mute_notification_sounds).toHaveBeenCalledExactlyOnceWith(true);
 });
 
 test("the web app hears what the user does with a notification", () => {

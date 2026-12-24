@@ -9,16 +9,12 @@ import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {ServerInfo} from "../generated/ServerInfo.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {open_settings, run_in_background} from "./actions.ts";
+import * as actions from "./actions.ts";
 import * as commands from "./commands.ts";
-import {
-    describe_save_failure,
-    get_unusable_enterprise_config_text,
-    is_command_error,
-} from "./errors.ts";
+import * as errors from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
 import {render_icon} from "./icons.ts";
-import {get_display_name, get_display_url, render_organization_icon} from "./organization_ui.ts";
+import * as organization_ui from "./organization_ui.ts";
 import {redraw} from "./redraw.ts";
 
 const ZULIP_CLOUD_URL = "https://zulipchat.com";
@@ -127,7 +123,7 @@ export function render_add_organization_page({organizations, settings}: Snapshot
 export function close_add_organization_page(): void {
     // This also stops an attempt to connect.
     reset_add_organization_page();
-    run_in_background(commands.show_view("organization"));
+    actions.run_in_background(commands.show_view("organization"));
 }
 
 // What a screen reader says while the user stays in the form.
@@ -137,7 +133,7 @@ export function get_add_organization_announcement(): string {
     }
     if (status.type === "found") {
         const {name, url} = status.info;
-        return `${name} ${get_display_url(url)}`;
+        return `${name} ${organization_ui.get_display_url(url)}`;
     }
     return "";
 }
@@ -164,9 +160,9 @@ function render_description(organizations: OrganizationSnapshot[]): TemplateResu
     const found = status.type === "connecting" ? status.found : info;
     if (found !== undefined) {
         return html`<div class="found-org">
-            ${render_organization_icon(found)}<span
+            ${organization_ui.render_organization_icon(found)}<span
                 ><b><bdi>${found.name}</bdi></b
-                ><span class="soft">${get_display_url(found.url)}</span></span
+                ><span class="soft">${organization_ui.get_display_url(found.url)}</span></span
             >
         </div>`;
     }
@@ -189,13 +185,13 @@ function render_problem(
                     ? text
                     : html`${$t(
                               {defaultMessage: "You're already connected to {name}."},
-                              {name: get_display_name(existing)},
+                              {name: organization_ui.get_display_name(existing)},
                           )}
                           <button
                               type="button"
                               class="link"
                               @click=${() => {
-                                  run_in_background(
+                                  actions.run_in_background(
                                       commands.activate_organization(existing.organization_id),
                                   );
                               }}
@@ -243,7 +239,7 @@ function render_links(): TemplateResult {
                 type="button"
                 class="link"
                 @click=${() => {
-                    open_settings("network");
+                    actions.open_settings("network");
                 }}
             >
                 ${$t({defaultMessage: "Network settings"})}
@@ -325,7 +321,7 @@ export function focus_address(): void {
 }
 
 function get_problem_from_error(error: unknown): Problem {
-    if (!is_command_error(error)) {
+    if (!errors.is_command_error(error)) {
         console.error(error);
         return {text: $t({defaultMessage: "Something went wrong. Try again."})};
     }
@@ -337,7 +333,7 @@ function get_problem_from_error(error: unknown): Problem {
                         defaultMessage:
                             "No Zulip organization found at {address}. Check the address and try again.",
                     },
-                    {address: get_display_url(error.not_found)},
+                    {address: organization_ui.get_display_url(error.not_found)},
                 ),
             };
         }
@@ -348,7 +344,7 @@ function get_problem_from_error(error: unknown): Problem {
                         defaultMessage:
                             "{address} has a problem right now. Try again in a few minutes.",
                     },
-                    {address: get_display_url(error.server_error)},
+                    {address: organization_ui.get_display_url(error.server_error)},
                 ),
             };
         }
@@ -359,7 +355,7 @@ function get_problem_from_error(error: unknown): Problem {
                         defaultMessage:
                             "Can't reach {address}. Check the address and your internet connection, and try again.",
                     },
-                    {address: get_display_url(error.unreachable)},
+                    {address: organization_ui.get_display_url(error.unreachable)},
                 ),
             };
         }
@@ -370,12 +366,12 @@ function get_problem_from_error(error: unknown): Problem {
                         defaultMessage:
                             "The certificate for {address} isn't valid, so Zulip didn't connect.",
                     },
-                    {address: get_display_url(error.invalid_certificate)},
+                    {address: organization_ui.get_display_url(error.invalid_certificate)},
                 ),
             };
         }
         if ("not_saved" in error) {
-            return {text: describe_save_failure(error.not_saved)};
+            return {text: errors.describe_save_failure(error.not_saved)};
         }
         if ("already_added" in error) {
             // If that organization is gone meanwhile, the user can add it now.
@@ -386,7 +382,7 @@ function get_problem_from_error(error: unknown): Problem {
         }
     }
     if (error === "unusable_enterprise_config") {
-        return {text: get_unusable_enterprise_config_text()};
+        return {text: errors.get_unusable_enterprise_config_text()};
     }
     if (error === "no_certificates") {
         return {

@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 import {beforeEach, expect, test, vi} from "vitest";
 
-import {mute_notification_sounds, watch_sounds} from "./sounds.ts";
+import * as sounds from "./sounds.ts";
 
 const play = vi.fn(async () => {
     await Promise.resolve();
 });
 HTMLMediaElement.prototype.play = play;
-watch_sounds();
+sounds.watch_sounds();
 
 beforeEach(() => {
     play.mockClear();
-    mute_notification_sounds(true);
+    sounds.mute_notification_sounds(true);
     document.body.innerHTML = `
         <audio id="notification">
             <source src="/static/audio/notification_sounds/ding.ogg" />
@@ -28,7 +28,7 @@ test("notification sounds can be muted", async () => {
     await start("#notification");
     expect(play).not.toHaveBeenCalled();
 
-    mute_notification_sounds(false);
+    sounds.mute_notification_sounds(false);
     await start("#notification");
     expect(play).toHaveBeenCalledOnce();
 });

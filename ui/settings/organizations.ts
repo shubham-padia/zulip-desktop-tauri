@@ -5,11 +5,11 @@ import {repeat} from "lit-html/directives/repeat.js";
 
 import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {run_in_background} from "../actions.ts";
+import * as actions from "../actions.ts";
 import * as commands from "../commands.ts";
-import {get_connection_mark} from "../connection_mark.ts";
+import * as connection_mark from "../connection_mark.ts";
 import {$t} from "../i18n.ts";
-import {get_display_name, get_display_url, render_organization_icon} from "../organization_ui.ts";
+import * as organization_ui from "../organization_ui.ts";
 
 import {render_settings_icon} from "./icons.ts";
 import type {Section} from "./setting_rows.ts";
@@ -29,7 +29,7 @@ export function build_organizations_section({organizations}: Snapshot): Section 
                         search_text: organizations
                             .map(
                                 (each) =>
-                                    `${get_display_name(each)} ${each.url} ${get_email(each)}`,
+                                    `${organization_ui.get_display_name(each)} ${each.url} ${get_email(each)}`,
                             )
                             .join(" "),
                         content: render_organization_list(organizations),
@@ -57,7 +57,7 @@ function render_organization_list(organizations: OrganizationSnapshot[]): Templa
                 type="button"
                 class="button is-primary"
                 @click=${() => {
-                    run_in_background(commands.show_view("add_organization"));
+                    actions.run_in_background(commands.show_view("add_organization"));
                 }}
             >
                 ${$t({defaultMessage: "Add organization"})}
@@ -72,13 +72,13 @@ function get_email({account}: OrganizationSnapshot): string {
 
 function render_organization_item(organization: OrganizationSnapshot): TemplateResult {
     const {organization_id, url, can_disconnect} = organization;
-    const name = get_display_name(organization);
+    const name = organization_ui.get_display_name(organization);
     const email = get_email(organization);
     return html`<li>
-        ${render_organization_icon(organization)}
+        ${organization_ui.render_organization_icon(organization)}
         <div class="who">
             <b><bdi>${name}</bdi></b
-            ><small>${get_display_url(url)}</small
+            ><small>${organization_ui.get_display_url(url)}</small
             >${email === "" ? nothing : html`<small><bdi>${email}</bdi></small>`}${render_problem_line(organization)}
         </div>
         ${
@@ -88,7 +88,9 @@ function render_organization_item(organization: OrganizationSnapshot): TemplateR
                       class="button"
                       aria-label=${$t({defaultMessage: "Disconnect {name}"}, {name})}
                       @click=${() => {
-                          run_in_background(commands.disconnect_organization(organization_id));
+                          actions.run_in_background(
+                              commands.disconnect_organization(organization_id),
+                          );
                       }}
                   >
                       ${$t({defaultMessage: "Disconnect"})}
@@ -103,7 +105,7 @@ function render_organization_item(organization: OrganizationSnapshot): TemplateR
 }
 
 function render_problem_line({connection}: OrganizationSnapshot): TemplateResult | typeof nothing {
-    const mark = get_connection_mark(connection);
+    const mark = connection_mark.get_connection_mark(connection);
     if (mark === null) {
         return nothing;
     }

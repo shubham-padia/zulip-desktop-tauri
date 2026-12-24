@@ -5,12 +5,12 @@ import {type TemplateResult, html, nothing} from "lit-html";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {run_in_background} from "./actions.ts";
+import * as actions from "./actions.ts";
 import * as commands from "./commands.ts";
-import {describe_save_failure} from "./errors.ts";
+import * as errors from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {render_icon} from "./icons.ts";
-import {get_active_organization, get_display_url} from "./organization_ui.ts";
+import * as organization_ui from "./organization_ui.ts";
 import {get_platform} from "./platform.ts";
 import {redraw} from "./redraw.ts";
 
@@ -33,18 +33,18 @@ export function render_notice(snapshot: Snapshot): TemplateResult | typeof nothi
     if (snapshot.save_error !== null) {
         return html`<div class="notice is-error" role="alert">
             ${render_icon("exclamation-circle")}
-            <p>${describe_save_failure(snapshot.save_error)}</p>
+            <p>${errors.describe_save_failure(snapshot.save_error)}</p>
             <button
                 type="button"
                 class="button"
                 @click=${() => {
-                    run_in_background(commands.retry_unsaved_change());
+                    actions.run_in_background(commands.retry_unsaved_change());
                 }}
             >
                 ${$t({defaultMessage: "Try again"})}
             </button>
             ${render_close_button(() => {
-                run_in_background(commands.dismiss_unsaved_change());
+                actions.run_in_background(commands.dismiss_unsaved_change());
             })}
         </div>`;
     }
@@ -110,7 +110,7 @@ function get_full_screen_notice(): StatusNotice {
 
 // The web view of the system can't use the logins of zulip-desktop.
 function get_new_login_notice(snapshot: Snapshot): StatusNotice | null {
-    const active = get_active_organization(snapshot);
+    const active = organization_ui.get_active_organization(snapshot);
     if (
         is_new_login_notice_dismissed ||
         active?.connection.type !== "logged_out" ||
@@ -131,7 +131,7 @@ function get_new_login_notice(snapshot: Snapshot): StatusNotice | null {
 }
 
 function get_outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
-    const active = get_active_organization(snapshot);
+    const active = organization_ui.get_active_organization(snapshot);
     if (
         active === undefined ||
         active.outdated_version === null ||
@@ -147,7 +147,10 @@ function get_outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
                 defaultMessage:
                     "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
             },
-            {address: get_display_url(active.url), version: active.outdated_version},
+            {
+                address: organization_ui.get_display_url(active.url),
+                version: active.outdated_version,
+            },
         ),
         close() {
             dismissed_organization_ids.add(active.organization_id);

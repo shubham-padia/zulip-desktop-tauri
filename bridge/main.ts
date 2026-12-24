@@ -10,7 +10,7 @@ import {watch_new_window_clicks} from "./new_window.ts";
 import {watch_pastes} from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
-import {watch_sounds} from "./sounds.ts";
+import * as sounds from "./sounds.ts";
 import {watch_user} from "./user.ts";
 
 // src-tauri/src/bridge.rs declares this around the script.
@@ -47,7 +47,7 @@ if (window.top === window && window.location.origin === page_origin) {
     watch_history();
     watch_full_screen();
     hide_website_navigation();
-    watch_sounds();
+    sounds.watch_sounds();
     watch_user();
     listen_for_shortcuts(is_macos);
     // WebView2 does these by itself.

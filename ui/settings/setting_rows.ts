@@ -6,7 +6,7 @@ import {live} from "lit-html/directives/live.js";
 
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import type {Settings} from "../../generated/Settings.ts";
-import {change_setting} from "../actions.ts";
+import * as actions from "../actions.ts";
 import {$t} from "../i18n.ts";
 
 import {type SettingsIconName, render_settings_icon} from "./icons.ts";
@@ -176,7 +176,7 @@ export function build_checkbox_row(
         value_while_do_not_disturb,
         is_available = true,
         on_change = (is_on) => {
-            change_setting(name, is_on);
+            actions.change_setting(name, is_on);
         },
     }: {
         label: string;

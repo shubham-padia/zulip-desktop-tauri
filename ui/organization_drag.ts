@@ -9,7 +9,7 @@ import assert from "minimalistic-assert";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 
-import {run_in_background} from "./actions.ts";
+import * as actions from "./actions.ts";
 import * as commands from "./commands.ts";
 import {redraw} from "./redraw.ts";
 
@@ -44,7 +44,7 @@ let drag: Drag | undefined;
 let is_click_from_drag = false;
 let focused_at = 0;
 
-export function initialize_organization_drag(): void {
+export function initialize(): void {
     window.addEventListener("focus", ({timeStamp}) => {
         focused_at = timeStamp;
     });
@@ -156,7 +156,7 @@ function take_focus(started: Drag): void {
     started.has_focus_of_page = !has_focus || focused_at > started.pressed_at - FOCUS_TIME;
     started.rows[started.index]!.focus({preventScroll: true});
     if (!has_focus) {
-        run_in_background(commands.focus_shell());
+        actions.run_in_background(commands.focus_shell());
     }
 }
 
@@ -200,7 +200,7 @@ function drop_organization(): void {
     dropped.step = "dropped";
     give_focus_back(dropped);
     place_rows();
-    run_in_background(save_order(dropped, step_count));
+    actions.run_in_background(save_order(dropped, step_count));
 }
 
 // The rows stay where they are until the new list arrives. That can be after
@@ -229,7 +229,7 @@ function end_drag(): void {
 
 function give_focus_back({has_focus_of_page}: Drag): void {
     if (has_focus_of_page) {
-        run_in_background(commands.focus_page());
+        actions.run_in_background(commands.focus_page());
     }
 }
 

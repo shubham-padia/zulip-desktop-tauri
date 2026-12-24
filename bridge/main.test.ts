@@ -11,7 +11,7 @@ import {watch_new_window_clicks} from "./new_window.ts";
 import {watch_pastes} from "./pasted_picture.ts";
 import {replace_print} from "./print.ts";
 import {listen_for_shortcuts} from "./shortcuts.ts";
-import {watch_sounds} from "./sounds.ts";
+import * as sounds from "./sounds.ts";
 import {watch_user} from "./user.ts";
 
 vi.mock("./close.ts");
@@ -66,7 +66,7 @@ async function open_page(page: {
 test("the page of the organization gets the bridge", async () => {
     expect(await open_page({origin, is_frame: false})).toHaveProperty("electron_bridge");
     expect(hide_website_navigation).toHaveBeenCalledOnce();
-    expect(watch_sounds).toHaveBeenCalledOnce();
+    expect(sounds.watch_sounds).toHaveBeenCalledOnce();
     expect(watch_user).toHaveBeenCalledOnce();
     expect(watch_full_screen).toHaveBeenCalledOnce();
     expect(watch_history).toHaveBeenCalledOnce();

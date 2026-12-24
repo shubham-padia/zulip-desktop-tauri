@@ -8,10 +8,10 @@ import assert from "minimalistic-assert";
 
 import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {run_in_background} from "../actions.ts";
+import * as actions from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
-import {get_active_organization, get_display_name} from "../organization_ui.ts";
+import * as organization_ui from "../organization_ui.ts";
 import {redraw} from "../redraw.ts";
 
 import {build_advanced_section} from "./advanced.ts";
@@ -50,7 +50,7 @@ export function render_settings_page(snapshot: Snapshot): TemplateResult {
     // could not scroll it.
     const has_tab_stop = is_searching || current.section_id === "shortcuts";
     return html`<div class="settings">
-        ${render_navigation(sections, is_searching ? undefined : current, get_active_organization(snapshot))}
+        ${render_navigation(sections, is_searching ? undefined : current, organization_ui.get_active_organization(snapshot))}
         <header>
             <h2 id="settings-heading">
                 ${is_searching ? $t({defaultMessage: "Search results"}) : current.name}
@@ -89,7 +89,7 @@ function get_no_results_text(query: string): string {
 
 export function close_settings(): void {
     settings_state.query = "";
-    run_in_background(commands.show_view(settings_state.view_before));
+    actions.run_in_background(commands.show_view(settings_state.view_before));
 }
 
 // The first Escape ends a search.
@@ -162,13 +162,16 @@ function render_navigation(
 
 function render_organization_settings_link(organization: OrganizationSnapshot): TemplateResult {
     const {organization_id} = organization;
-    const label = $t({defaultMessage: "{name} settings"}, {name: get_display_name(organization)});
+    const label = $t(
+        {defaultMessage: "{name} settings"},
+        {name: organization_ui.get_display_name(organization)},
+    );
     return html`<footer>
         <button
             type="button"
             title=${label}
             @click=${() => {
-                run_in_background(commands.open_organization_settings(organization_id));
+                actions.run_in_background(commands.open_organization_settings(organization_id));
             }}
         >
             ${render_settings_icon("external-link")}<span>${label}</span>

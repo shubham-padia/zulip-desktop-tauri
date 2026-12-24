@@ -3,11 +3,12 @@ import {ifDefined} from "lit-html/directives/if-defined.js";
 
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {change_setting, change_settings, run_in_background} from "../actions.ts";
+import * as actions from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 
-import {type Row, type Section, build_checkbox_row, render_result_text} from "./setting_rows.ts";
+import * as setting_rows from "./setting_rows.ts";
+import type {Row, Section} from "./setting_rows.ts";
 
 const DOWNLOAD_URL = "https://zulip.com/apps/";
 
@@ -28,7 +29,7 @@ export function build_updates_section(snapshot: Snapshot): Section {
                     build_version_row(snapshot),
                     ...(can_update
                         ? [
-                              build_checkbox_row(settings, "update_automatically", {
+                              setting_rows.build_checkbox_row(settings, "update_automatically", {
                                   label: updated_by_package_manager
                                       ? $t({defaultMessage: "Tell me about new versions"})
                                       : $t({defaultMessage: "Install updates automatically"}),
@@ -36,7 +37,7 @@ export function build_updates_section(snapshot: Snapshot): Section {
                                       set_auto_update(settings, is_on);
                                   },
                               }),
-                              build_checkbox_row(settings, "install_beta_updates", {
+                              setting_rows.build_checkbox_row(settings, "install_beta_updates", {
                                   label: $t({defaultMessage: "Get beta versions"}),
                                   hint: $t({
                                       defaultMessage: "New features sooner, with more bugs.",
@@ -62,7 +63,7 @@ function build_version_row({update, app_version, updated_by_package_manager}: Sn
                 update.kind === "unavailable"
                     ? nothing
                     : html`<div class="control">
-                          ${render_update_button(update, updated_by_package_manager)}${render_result_text(
+                          ${render_update_button(update, updated_by_package_manager)}${setting_rows.render_result_text(
                               describe_update(update, updated_by_package_manager),
                               {is_failed: has_failed},
                           )}
@@ -94,7 +95,7 @@ function render_update_button(
         aria-disabled=${ifDefined(is_busy ? "true" : undefined)}
         @click=${() => {
             if (!is_busy) {
-                run_in_background(start());
+                actions.run_in_background(start());
             }
         }}
     >
@@ -125,9 +126,9 @@ function set_auto_update({locked}: EffectiveSettings, is_on: boolean): void {
     // Beta versions show as off without the updates. They stay off when the
     // user turns the updates on again.
     if (is_on || locked.includes("install_beta_updates")) {
-        change_setting("update_automatically", is_on);
+        actions.change_setting("update_automatically", is_on);
     } else {
-        change_settings({update_automatically: false, install_beta_updates: false});
+        actions.change_settings({update_automatically: false, install_beta_updates: false});
     }
 }
 
