@@ -13,7 +13,9 @@ use std::{
     collections::BTreeMap,
     error::Error,
     fs, io,
+    net::TcpListener,
     path::Path,
+    process::Command,
     sync::{
         Arc, Mutex,
         mpsc::{self, Receiver, RecvTimeoutError},
@@ -65,7 +67,14 @@ impl Server {
         let (sender, requests) = mpsc::channel();
         let wanted_file = Arc::new(Mutex::new(None));
         let next_file = wanted_file.clone();
-        let (listener, address) = app::listen()?;
+        let (listener, address) = if cfg!(windows) {
+            // Windows puts no mark on a file from "localhost".
+            let listener = TcpListener::bind("127.0.0.1:0")?;
+            let address = format!("http://{}", listener.local_addr()?);
+            (listener, address)
+        } else {
+            app::listen()?
+        };
         let settings = web_app::server_settings(&address);
         app::serve(listener, move |path| {
             // The test stops listening when it has its result.
@@ -136,6 +145,22 @@ fn compress(file: &[u8]) -> Option<Page> {
     })
 }
 
+/// Whether the system knows that a file is from the internet. It then checks a
+/// program before it starts. Linux has no such mark.
+fn is_marked_as_downloaded(file: &Path) -> io::Result<bool> {
+    const INTERNET: &str = "ZoneId=3";
+    if cfg!(target_os = "macos") {
+        let output = Command::new("/usr/bin/xattr").arg(file).output()?;
+        Ok(String::from_utf8_lossy(&output.stdout).contains("com.apple.quarantine"))
+    } else if cfg!(windows) {
+        let mut mark = file.as_os_str().to_owned();
+        mark.push(":Zone.Identifier");
+        Ok(fs::read_to_string(mark).is_ok_and(|text| text.contains(INTERNET)))
+    } else {
+        Ok(true)
+    }
+}
+
 /// The names and the texts of the files in a folder. An empty one is there only
 /// for a moment: the app checks if it can write, or keeps a name for a file.
 fn read_files(folder: &Path) -> io::Result<BTreeMap<String, String>> {
@@ -183,4 +208,10 @@ fn only_complete_files_of_the_page_on_the_screen_are_saved() {
     }
     let expected = [("report.html".to_owned(), VISIBLE_FILE.to_owned())];
     assert_eq!(files, expected.into());
+    let file = folder.path().join("report.html");
+    // Windows adds the mark after the text.
+    while !is_marked_as_downloaded(&file).unwrap() {
+        assert!(start.elapsed() < TIMEOUT, "the file has no mark");
+        thread::sleep(Duration::from_millis(100));
+    }
 }
