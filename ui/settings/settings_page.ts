@@ -66,7 +66,6 @@ export function render_settings_page(snapshot: Snapshot): TemplateResult {
     </div>`;
 }
 
-// How many settings a search has found, for screen readers.
 export function get_search_announcement(snapshot: Snapshot): string {
     const query = settings_state.query.trim();
     if (query === "") {
