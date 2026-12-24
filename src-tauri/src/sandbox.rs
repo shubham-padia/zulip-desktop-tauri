@@ -21,7 +21,7 @@ pub(crate) const VARIABLE: &str = "WEBKIT_FORCE_SANDBOX";
 const ON: &str = "1";
 /// The user can set this if no page opens with the sandbox. For `WebKitGTK`, it
 /// counts more than the other variable.
-const OFF_VARIABLE: &str = "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS";
+pub(crate) const OFF_VARIABLE: &str = "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS";
 /// `WebKitGTK` starts these from here.
 const PROGRAMS: [&str; 2] = ["/usr/bin/bwrap", "/usr/bin/xdg-dbus-proxy"];
 

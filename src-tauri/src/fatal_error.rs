@@ -16,7 +16,7 @@ use gtk::{
     prelude::{DialogExt, GtkWindowExt},
 };
 
-use crate::i18n::tr_with;
+use crate::{i18n::tr_with, sandbox};
 
 /// Has the error if the app was only started to explain it.
 const VARIABLE: &str = "ZULIP_FATAL_ERROR";
@@ -44,11 +44,20 @@ pub(crate) fn watch() {
 
 /// Only returns if it fails. Then the app ends as usual.
 fn start_to_explain(message: &str) {
-    log::error!("The app has to close: {message}");
+    log::error!("{}", log_text(message));
     if let Ok(path) = env::current_exe() {
         let error = Command::new(path).env(VARIABLE, message).exec();
         log::error!("Could not explain why: {error}");
     }
+}
+
+/// Names the dangerous way out, which the dialog doesn't.
+fn log_text(error: &str) -> String {
+    format!(
+        "The app has to close: {error}. If this happens at each start, {}=1 lets it start, but \
+         then nothing isolates the pages from the user's files.",
+        sandbox::OFF_VARIABLE
+    )
 }
 
 /// Shows the error and ends, if the app was started for that.
@@ -87,5 +96,12 @@ mod tests {
     #[test]
     fn the_user_sees_the_error() {
         assert!(text("failed to receive credentials").contains(": failed to receive credentials."));
+    }
+
+    #[test]
+    fn only_the_log_names_the_way_without_a_sandbox() {
+        assert!(log_text("no process").contains("no process. "));
+        assert!(log_text("no process").contains("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1"));
+        assert!(!text("no process").contains("WEBKIT_"));
     }
 }
