@@ -132,11 +132,17 @@ test("an organization that moves keeps the focus and tells its position", () => 
         [a, [a, c, b], 1],
     ] as const) {
         button(moved.name).focus();
+        const focus = vi.spyOn(HTMLElement.prototype, "focus");
         shell.show({
             ...example_snapshot(...order),
             moved_organization_id: moved.organization_id,
         });
 
+        // WebKit would hide the focus until the next key.
+        for (const [options] of focus.mock.calls) {
+            expect(options).toEqual({focusVisible: true});
+        }
+        focus.mockRestore();
         expect(document.activeElement).toBe(button(moved.name));
         expect(text(announcement)).toBe(`${moved.name}: position ${position} of 3`);
     }
