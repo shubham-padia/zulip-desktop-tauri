@@ -33,6 +33,7 @@ cargo test --test isolation -- --ignored
 | `hostile_page`      | all          | a page can't disturb the rest of the app             |
 | `moved_server`      | all          | pages follow a server to its new address             |
 | `outage`            | all          | pages open when their server or login site is back   |
+| `proxy`             | all          | pages and the app use the proxy                      |
 | `zoom`              | all          | each organization has its own zoom                   |
 | `private_folders`   | Linux, macOS | other users can't read the app's files               |
 | `arriving_page`     | Linux        | another site can't use the bridge while a page loads |
