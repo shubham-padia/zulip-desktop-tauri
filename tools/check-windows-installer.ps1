@@ -51,6 +51,20 @@ function Get-Shortcut {
     Get-ChildItem $folders -Recurse -Filter "$Name.lnk"
 }
 
+# What the app left behind, and the programs that could be the reason.
+function Get-Remains([string] $Executable) {
+    Get-InstalledApp | ForEach-Object { "in the list of installed apps: $($_.DisplayName)" }
+    Get-Shortcut | ForEach-Object { "shortcut: $($_.FullName)" }
+    $folder = Split-Path $Executable
+    if (Test-Path $folder) {
+        Get-ChildItem $folder -Recurse | ForEach-Object { "file: $($_.FullName)" }
+    }
+    # The copy of an uninstaller runs as Un_A.exe, or with another last letter.
+    Get-CimInstance Win32_Process |
+        Where-Object { "$($_.ExecutablePath)".StartsWith("$folder\") -or $_.Name -like "Un_*.exe" } |
+        ForEach-Object { "running: $($_.ProcessId) $($_.CommandLine)" }
+}
+
 function Assert-One([string] $Description, [object[]] $Found) {
     if ($Found.Count -ne 1) {
         throw "Expected one $Description, but found $($Found.Count): $Found"
@@ -107,7 +121,12 @@ if ($is_msi) {
     Invoke-Program $Matches[1] "$($Matches[2]) /S"
 }
 # The uninstaller of a setup program goes on in a copy of itself.
-Wait-Until "the app is gone" {
-    @(Get-InstalledApp).Count -eq 0 -and @(Get-Shortcut).Count -eq 0 -and -not (Test-Path $executable)
+try {
+    Wait-Until "the app is gone" {
+        @(Get-InstalledApp).Count -eq 0 -and @(Get-Shortcut).Count -eq 0 -and -not (Test-Path $executable)
+    }
+} catch {
+    Get-Remains $executable | ForEach-Object { Write-Host "Left: $_" }
+    throw
 }
 Write-Host "Removed $Name"
