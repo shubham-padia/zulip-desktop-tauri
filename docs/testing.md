@@ -54,6 +54,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `copied_picture`     | Linux          | other programs get a picture that the user copies                |
 | `go_back`            | Linux          | going back from an invitation opens the login page               |
 | `hidden_print`       | Linux          | only the open page can print                                     |
+| `hung_page`          | Linux          | a page can load again if it hangs; add `--test-threads=1`        |
 | `links`              | Linux          | links open in the browser                                        |
 | `login`              | Linux          | a login comes back from the browser                              |
 | `notification_click` | Linux          | a click on a notification shows the window                       |

@@ -100,7 +100,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test open_menu --test go_back -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test open_menu --test go_back --test hung_page -- --ignored --test-threads=1
       # Openbox gives the window the keyboard, and lets a video cover the screen.
       - name: Check what the page of the open organization may do
         if: runner.os == 'Linux'

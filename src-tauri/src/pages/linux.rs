@@ -1,11 +1,12 @@
 //! What `WebKitGTK` leaves to the app in the page of an organization.
 
-use std::path::Path;
+use std::{cell::Cell, path::Path, rc::Rc};
 
 use tauri::{AppHandle, Manager, Url, Webview};
 use webkit2gtk::{
     DownloadExt, LoadEvent, NetworkError, PolicyError, SettingsExt, URIResponse, URIResponseExt,
-    WebContextExt, WebViewExt, gio::TlsCertificateFlags,
+    WebContextExt, WebView, WebViewExt,
+    gio::{Cancellable, TlsCertificateFlags},
 };
 use zulip_desktop_core::{CertificateProblem, OrganizationId, PageContent};
 
@@ -67,15 +68,48 @@ fn watch_for_crash(webview: &Webview, organization_id: OrganizationId) -> tauri:
 fn watch_for_hang(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let app = webview.app_handle().clone();
     webview.with_webview(move |webview| {
-        webview
-            .inner()
-            .connect_is_web_process_responsive_notify(move |webview| {
-                let is_responsive = webview.is_web_process_responsive();
-                app_state::update_page(&app, organization_id, |page| {
-                    page.responsiveness_changed(is_responsive);
-                });
-            });
+        let webview = webview.inner();
+        let is_waiting_for_user = Rc::new(Cell::new(false));
+        webview.connect_is_web_process_responsive_notify({
+            let is_waiting_for_user = is_waiting_for_user.clone();
+            move |webview| {
+                if webview.is_web_process_responsive() {
+                    // WebKitGTK also says this as soon as the app hides the page.
+                    let app = app.clone();
+                    when_page_answers(webview, move |has_answered| {
+                        if has_answered {
+                            set_responsive(&app, organization_id, true);
+                        }
+                    });
+                } else if !is_waiting_for_user.get() {
+                    set_responsive(&app, organization_id, false);
+                }
+            }
+        });
+        // A page stops until the user answers its question. If it asks whether
+        // to leave the page, WebKitGTK takes that for a page that hangs.
+        webview.connect_script_dialog(move |webview, _| {
+            is_waiting_for_user.set(true);
+            let is_waiting_for_user = is_waiting_for_user.clone();
+            when_page_answers(webview, move |_| is_waiting_for_user.set(false));
+            // Let WebKitGTK show the question.
+            false
+        });
     })
+}
+
+/// Asks the page itself for a sign of life, because only a page that responds runs
+/// a script. If it crashes instead, this says that it has not answered.
+fn when_page_answers(webview: &WebView, then: impl FnOnce(bool) + 'static) {
+    webview.evaluate_javascript("0", None, None, Cancellable::NONE, move |result| {
+        then(result.is_ok());
+    });
+}
+
+fn set_responsive(app: &AppHandle, organization_id: OrganizationId, is_responsive: bool) {
+    app_state::update_page(app, organization_id, |page| {
+        page.responsiveness_changed(is_responsive);
+    });
 }
 
 /// WebKitGTK would show its own error, which nothing replaces when the server
