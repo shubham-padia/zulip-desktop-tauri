@@ -63,6 +63,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `notification_click` | Linux          | a click on a notification shows the window                       |
 | `open_menu`          | Linux          | the app quits while a menu is open                               |
 | `reopen`             | Linux          | the app starts again if it is opened while it quits              |
+| `shortcuts`          | Linux          | the shortcuts of the menu work in a page                         |
 | `shown_page`         | Linux          | only the page of the open organization is on screen              |
 | `tray`               | Linux          | the tray icon and the dock count messages                        |
 | `video_place`        | Linux          | a video doesn't change the next window                           |
