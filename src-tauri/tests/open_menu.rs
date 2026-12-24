@@ -1,5 +1,6 @@
-//! Checks that the app quits when the system asks for it while the menu of an
-//! organization is open. Nothing else runs on the main thread then.
+//! Checks that the menu of an organization opens at the mouse pointer, and that
+//! the app quits when the system asks for it while the menu is open. Nothing else
+//! runs on the main thread then.
 //!
 //! The shell opens the menu, so it has to be a part of the app. Run
 //! `pnpm build:ui`, and then this with `--features tauri/custom-protocol`. It
@@ -76,13 +77,29 @@ fn open_menu(app: &App) -> io::Result<()> {
     let is_open = wait_until(TIMEOUT, || {
         xdotool::run(&["mousemove", "--window", window, x, y, "click", "3"])?;
         thread::sleep(Duration::from_secs(1));
-        Ok(self::windows(app)?.len() > 1)
+        let pointer = place(&xdotool::run(&["getmouselocation", "--shell"])?);
+        for window in self::windows(app)? {
+            // The other new window is the name of the organization.
+            if place(&xdotool::run(&["getwindowgeometry", "--shell", &window])?) == pointer {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     })?;
     if is_open {
         Ok(())
     } else {
-        Err(io::Error::other("the menu did not open"))
+        Err(io::Error::other("no menu opened at the mouse pointer"))
     }
+}
+
+/// The lines with the place in what xdotool says.
+fn place(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter(|line| line.starts_with("X=") || line.starts_with("Y="))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The visible windows of the app. A menu is one too.

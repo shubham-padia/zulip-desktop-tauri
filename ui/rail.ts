@@ -346,11 +346,10 @@ function step_of_key({key, altKey, ctrlKey, metaKey, shiftKey}: KeyboardEvent): 
     return key === "ArrowDown" ? 1 : null;
 }
 
-// The menu opens at the mouse pointer, unless the user pressed a key. WebKitGTK
-// then also says that it was the right button, but not that it is down. On
-// Windows, that button is up again by now, and the event has its place.
+// Without a position, the menu opens at the mouse pointer. Under Wayland, the app
+// doesn't know where that is.
 function menu_position({buttons, clientX, clientY}: MouseEvent): [number, number] | null {
-    return buttons === 0 ? [clientX, clientY] : null;
+    return platform() === "macos" && buttons !== 0 ? null : [clientX, clientY];
 }
 
 async function open_menu(organization_id: OrganizationId, event: MouseEvent): Promise<void> {
@@ -373,7 +372,8 @@ export function is_menu_open_from_key(): boolean {
     return is_menu_from_key;
 }
 
-// A key has no button, except in WebKitGTK.
+// For a key, WebKitGTK also says that it was the right button, but not that it is
+// down. On Windows, that button is up again by now.
 function is_from_mouse({button, buttons}: MouseEvent): boolean {
     return buttons !== 0 || (platform() === "windows" && button === 2);
 }

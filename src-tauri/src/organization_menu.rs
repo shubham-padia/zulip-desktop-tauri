@@ -3,6 +3,8 @@
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(target_os = "linux")]
+use tauri::Window;
 use tauri::{
     AppHandle, LogicalPosition, Manager,
     menu::{ContextMenu, Menu, MenuBuilder, MenuId, MenuItemBuilder},
@@ -109,7 +111,7 @@ impl Command {
     }
 }
 
-/// Opens the menu at a place in the window, or else at the mouse pointer. This
+/// Opens the menu at a place in the shell, or else at the mouse pointer. This
 /// returns when the menu has closed.
 pub(crate) fn open(
     app: &AppHandle,
@@ -121,6 +123,10 @@ pub(crate) fn open(
         return Ok(());
     };
     let menu = build(app, organization_id)?;
+    #[cfg(target_os = "linux")]
+    let position = position
+        .map(|position| place_in_window(&window, position))
+        .transpose()?;
     #[cfg(target_os = "linux")]
     let key_menu = app.state::<KeyMenu>();
     #[cfg(target_os = "linux")]
@@ -138,6 +144,32 @@ pub(crate) fn open(
         pages::focus(app);
     }
     Ok(())
+}
+
+/// Adds what is above and beside the shell: the menu bar, and under Wayland also
+/// the title bar and the shadow that GTK draws.
+#[cfg(target_os = "linux")]
+fn place_in_window(
+    window: &Window,
+    position: LogicalPosition<f64>,
+) -> tauri::Result<LogicalPosition<f64>> {
+    use gtk::{
+        glib::object::ObjectExt,
+        prelude::{ContainerExt, WidgetExt},
+    };
+
+    let shell = window
+        .default_vbox()?
+        .children()
+        .into_iter()
+        .find(ObjectExt::is::<gtk::Fixed>);
+    let (left, top) = shell
+        .and_then(|shell| shell.translate_coordinates(&window.gtk_window().ok()?, 0, 0))
+        .unwrap_or_default();
+    Ok(LogicalPosition::new(
+        position.x + f64::from(left),
+        position.y + f64::from(top),
+    ))
 }
 
 fn build(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<Menu<tauri::Wry>> {

@@ -151,6 +151,8 @@ test("a right-click opens the menu of an organization at the mouse pointer", () 
         cancelable: true,
         button: 2,
         buttons: 2,
+        clientX: 30,
+        clientY: 90,
     });
     button("b").dispatchEvent(event);
 
@@ -158,15 +160,19 @@ test("a right-click opens the menu of an organization at the mouse pointer", () 
         "id-of-b",
         true,
         1,
-        null,
+        [30, 90],
     );
     expect(event.defaultPrevented).toBe(true);
 
-    // On macOS, this is a right-click too.
-    button("b").dispatchEvent(
-        new MouseEvent("contextmenu", {bubbles: true, ctrlKey: true, buttons: 1}),
-    );
-    expect(commands.open_organization_menu).toHaveBeenLastCalledWith("id-of-b", true, 1, null);
+    // On macOS, a click with Ctrl is a right-click too.
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
+    for (const pressed of [
+        {button: 2, buttons: 2},
+        {ctrlKey: true, buttons: 1},
+    ]) {
+        button("b").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, ...pressed}));
+        expect(commands.open_organization_menu).toHaveBeenLastCalledWith("id-of-b", true, 1, null);
+    }
 });
 
 test("the menu that a key opens is at the organization", () => {
