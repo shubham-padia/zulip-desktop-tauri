@@ -89,13 +89,13 @@ jobs:
             cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test downloads --test downloaded_file -- --ignored
       # Mutter is the part of GNOME that shows windows. Under X11, the mistake
       # that `shown_page` looks for doesn't show every time.
-      - name: Check how the window comes to the front under Wayland
+      - name: Check how the window comes to the front and keeps its size under Wayland
         if: runner.os == 'Linux'
         run: |
           pnpm --silent build:ui
           dbus-run-session mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
             cargo test --locked -p zulip-desktop --features tauri/custom-protocol \
-            --test notification_click --test shown_page -- --ignored
+            --test notification_click --test shown_page --test window_size -- --ignored
       - name: Check what the keyboard and an open menu do
         if: runner.os == 'Linux'
         run: |

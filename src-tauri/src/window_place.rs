@@ -11,6 +11,8 @@ use std::{
     time::Duration,
 };
 
+#[cfg(target_os = "linux")]
+use gtk::prelude::{GtkWindowExt, WidgetExt};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize,
     Window, Wry, async_runtime, window::WindowBuilder,
@@ -31,6 +33,9 @@ pub(crate) struct SavedPlace {
     place: Mutex<Option<WindowPlace>>,
     /// Counts the changes, to know which is the last.
     changes: AtomicU32,
+    /// The size to open the window with, which only GTK knows.
+    #[cfg(target_os = "linux")]
+    gtk_size: Mutex<Option<LogicalSize<u32>>>,
 }
 
 impl SavedPlace {
@@ -52,6 +57,8 @@ impl SavedPlace {
             file: WindowPlace::file(folders),
             place: Mutex::new(place),
             changes: AtomicU32::default(),
+            #[cfg(target_os = "linux")]
+            gtk_size: Mutex::default(),
         })
     }
 }
@@ -153,6 +160,24 @@ pub(crate) fn build(
     Ok(window)
 }
 
+/// Notes each new size of the window, because only the main thread can ask GTK.
+///
+/// Under Wayland, GTK draws the title bar and the shadow of the window. The size
+/// that Tauri knows includes them, so a window that opens with it is larger than
+/// before.
+#[cfg(target_os = "linux")]
+pub(crate) fn follow_size(app: &AppHandle, window: &Window) -> tauri::Result<()> {
+    let app = app.clone();
+    window
+        .gtk_window()?
+        .connect_size_allocate(move |window, _| {
+            let (width, height) = window.size();
+            let size = LogicalSize::new(width.unsigned_abs(), height.unsigned_abs());
+            *lock(&app.state::<SavedPlace>().gtk_size) = Some(size);
+        });
+    Ok(())
+}
+
 /// Saves the place of the window once it stays there.
 pub(crate) fn changed(app: &AppHandle) {
     let changes = &app.state::<SavedPlace>().changes;
@@ -208,6 +233,11 @@ fn current(app: &AppHandle, window: &Window) -> tauri::Result<Option<WindowPlace
     }
     let scale = scale(window.scale_factor()?);
     let position = window.outer_position()?.to_logical(scale);
+    #[cfg(target_os = "linux")]
+    let Some(size) = *lock(&app.state::<SavedPlace>().gtk_size) else {
+        return Ok(None);
+    };
+    #[cfg(not(target_os = "linux"))]
     let size = window.inner_size()?.to_logical(scale);
     Ok(Some(WindowPlace {
         position: Some(Position {

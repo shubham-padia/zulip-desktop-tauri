@@ -111,6 +111,7 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         linux::color_first_frame(app, frame_color)?;
         menu::listen_for_keys(app, &window)?;
         linux::follow_size(app)?;
+        window_place::follow_size(app, &window)?;
         linux::draw_when_uncovered(&window)?;
         linux::follow_key_menu(app, &window)?;
         linux::watch_for_crash(app)?;

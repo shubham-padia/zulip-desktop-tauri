@@ -39,6 +39,7 @@ cargo test --test isolation -- --ignored
 | `arriving_page`     | Linux        | another site can't use the bridge while a page loads |
 | `notification_text` | Linux        | the desktop gets the right notifications             |
 | `silent_desktop`    | Linux        | the app works if the desktop never answers           |
+| `window_size`       | Linux        | the window doesn't grow at each start                |
 | `end_of_session`    | Windows      | drafts stay when the user logs out                   |
 
 These show the window, and most of them take the focus, the mouse or the clipboard.
