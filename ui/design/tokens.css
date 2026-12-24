@@ -8,58 +8,58 @@
     color-scheme: light dark;
 
     /* Frame: the rail. The same dark indigo in both themes. */
-    --c-bg: light-dark(hsl(246deg 32% 22%), hsl(246deg 34% 30%));
-    --c-ink: hsl(246deg 30% 95%);
-    --c-icon: hsl(246deg 40% 85%);
-    --c-hover: hsl(246deg 80% 92% / 11%);
-    --c-on: hsl(246deg 80% 92% / 22%);
-    --c-mark: hsl(246deg 100% 90%);
-    --c-count: hsl(246deg 95% 88%);
-    --c-count-ink: hsl(246deg 40% 15%);
-    --c-problem: hsl(4deg 95% 76%);
+    --color-background-rail: light-dark(hsl(246deg 32% 22%), hsl(246deg 34% 30%));
+    --color-text-rail: hsl(246deg 30% 95%);
+    --color-icon-rail: hsl(246deg 40% 85%);
+    --color-background-rail-hover: hsl(246deg 80% 92% / 11%);
+    --color-background-rail-active: hsl(246deg 80% 92% / 22%);
+    --color-accent-rail: hsl(246deg 100% 90%);
+    --color-background-unread-count: hsl(246deg 95% 88%);
+    --color-text-unread-count: hsl(246deg 40% 15%);
+    --color-problem-mark: hsl(4deg 95% 76%);
 
     /* Pages the app draws itself: settings, add organization, connection problems, loading. */
-    --p-bg: light-dark(hsl(246deg 34% 94%), hsl(246deg 22% 16%));
-    --p-card: light-dark(hsl(0deg 0% 100%), hsl(246deg 20% 22%));
-    --p-line: light-dark(hsl(246deg 30% 25% / 17%), hsl(246deg 60% 90% / 14%));
-    --p-ink: light-dark(hsl(246deg 28% 17%), hsl(246deg 25% 93%));
-    --p-soft: light-dark(hsl(246deg 11% 39%), hsl(246deg 14% 71%));
-    --p-field: light-dark(hsl(0deg 0% 100%), hsl(246deg 22% 12%));
-    --p-field-line: light-dark(hsl(246deg 28% 25% / 60%), hsl(246deg 50% 90% / 50%));
-    --p-key-line: light-dark(hsl(246deg 28% 25% / 40%), hsl(246deg 50% 90% / 26%));
-    --p-accent: hsl(254deg 62% 55%);
-    --p-accent-hover: hsl(254deg 58% 49%);
-    --p-accent-ink: hsl(0deg 0% 100%);
-    --p-link: light-dark(hsl(250deg 50% 44%), hsl(246deg 90% 84%));
-    --p-quiet: light-dark(hsl(246deg 30% 30% / 11%), hsl(246deg 60% 90% / 14%));
-    --p-focus: hsl(246deg 70% 65%);
-    --p-error: light-dark(hsl(359deg 75% 41%), hsl(7deg 100% 78%));
-    --p-error-line: light-dark(hsl(359deg 75% 48%), hsl(7deg 90% 68%));
+    --color-background-page: light-dark(hsl(246deg 34% 94%), hsl(246deg 22% 16%));
+    --color-background-card: light-dark(hsl(0deg 0% 100%), hsl(246deg 20% 22%));
+    --color-border-card: light-dark(hsl(246deg 30% 25% / 17%), hsl(246deg 60% 90% / 14%));
+    --color-text-page: light-dark(hsl(246deg 28% 17%), hsl(246deg 25% 93%));
+    --color-text-secondary: light-dark(hsl(246deg 11% 39%), hsl(246deg 14% 71%));
+    --color-background-input: light-dark(hsl(0deg 0% 100%), hsl(246deg 22% 12%));
+    --color-border-input: light-dark(hsl(246deg 28% 25% / 60%), hsl(246deg 50% 90% / 50%));
+    --color-border-keyboard-key: light-dark(hsl(246deg 28% 25% / 40%), hsl(246deg 50% 90% / 26%));
+    --color-background-accent: hsl(254deg 62% 55%);
+    --color-background-accent-hover: hsl(254deg 58% 49%);
+    --color-text-on-accent: hsl(0deg 0% 100%);
+    --color-text-link: light-dark(hsl(250deg 50% 44%), hsl(246deg 90% 84%));
+    --color-background-neutral: light-dark(hsl(246deg 30% 30% / 11%), hsl(246deg 60% 90% / 14%));
+    --color-outline-focus: hsl(246deg 70% 65%);
+    --color-text-error: light-dark(hsl(359deg 75% 41%), hsl(7deg 100% 78%));
+    --color-border-error: light-dark(hsl(359deg 75% 48%), hsl(7deg 90% 68%));
 
     /* Header band on those pages. It continues the rail. */
-    --h-bg: var(--c-bg);
-    --h-ink: var(--c-ink);
-    --h-line: transparent;
+    --color-background-header: var(--color-background-rail);
+    --color-text-header: var(--color-text-rail);
+    --color-border-header: transparent;
 
     /* Behind an organization's page until it has painted, so opening one never flashes white.
        These are the web app's own background colors. */
-    --web-bg: light-dark(hsl(0deg 0% 94%), hsl(0deg 0% 11%));
+    --color-background-web-app: light-dark(hsl(0deg 0% 94%), hsl(0deg 0% 11%));
 
     /* Type */
-    --p-font: "Source Sans 3 VF", "Source Sans 3", sans-serif;
-    --p-size: 16px;
-    --p-leading: 1.4;
-    --t-title: 1.65em; /* card titles, weight 650 */
-    --t-header: 1.16em; /* header band, weight 650 */
+    --font-family-app: "Source Sans 3 VF", "Source Sans 3", sans-serif;
+    --base-font-size: 16px;
+    --base-line-height: 1.4;
+    --font-size-title: 1.65em; /* card titles, weight 650 */
+    --font-size-header: 1.16em; /* header band, weight 650 */
 
     /* Shape */
-    --p-radius: 5px; /* buttons, fields */
-    --p-card-radius: 10px;
+    --border-radius-control: 5px; /* buttons, fields */
+    --border-radius-card: 10px;
 
     /* Fixed sizes */
     --rail-width: 60px;
-    --org-height: 63px;
-    --org-cell: 48px;
+    --organization-height: 63px;
+    --organization-icon-cell-size: 48px;
     --tool-width: 38px;
     --tool-height: 36px;
     --header-height: 52px;
@@ -79,10 +79,10 @@
 /* The user asks the system for more contrast: soft text and thin lines become clear. */
 @media (prefers-contrast: more) {
     :root {
-        --c-icon: var(--c-ink);
-        --p-soft: var(--p-ink);
-        --p-line: light-dark(hsl(246deg 30% 25% / 60%), hsl(246deg 60% 90% / 60%));
-        --p-key-line: var(--p-ink);
-        --p-field-line: var(--p-ink);
+        --color-icon-rail: var(--color-text-rail);
+        --color-text-secondary: var(--color-text-page);
+        --color-border-card: light-dark(hsl(246deg 30% 25% / 60%), hsl(246deg 60% 90% / 60%));
+        --color-border-keyboard-key: var(--color-text-page);
+        --color-border-input: var(--color-text-page);
     }
 }

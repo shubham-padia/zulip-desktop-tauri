@@ -46,7 +46,8 @@ pub(crate) const WEBVIEW_LABEL: &str = "shell";
 const MINIMUM_SIZE: LogicalSize<f64> = LogicalSize::new(500.0, 400.0);
 
 /// The colors behind a page until it is drawn, in the light and the dark theme.
-/// They are `--c-bg` and `--web-bg` in `ui/design/tokens.css`.
+/// They are `--color-background-rail` and `--color-background-web-app` in
+/// `ui/design/tokens.css`.
 const FRAME_COLORS: [Color; 2] = [Color(0x2a, 0x26, 0x4a, 0xff), Color(0x38, 0x32, 0x67, 0xff)];
 const PAGE_COLORS: [Color; 2] = [Color(0xf0, 0xf0, 0xf0, 0xff), Color(0x1c, 0x1c, 0x1c, 0xff)];
 

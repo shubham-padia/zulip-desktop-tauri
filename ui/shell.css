@@ -31,11 +31,11 @@ html {
 }
 
 .app .button[aria-disabled="true"]:hover {
-    background: var(--p-quiet);
+    background: var(--color-background-neutral);
 }
 
 .app .button.is-primary[aria-disabled="true"]:hover {
-    background: var(--p-accent);
+    background: var(--color-background-accent);
 }
 
 /* These only get the focus when the control that had it is gone. */
@@ -65,7 +65,7 @@ html {
 }
 
 .org-list:has(.org) {
-    min-height: min(var(--org-height), 100%);
+    min-height: min(var(--organization-height), 100%);
 }
 
 /* A notice above the settings must not push their end out of the window. */
@@ -84,7 +84,7 @@ html {
 }
 
 .page.is-loading .button {
-    color: var(--p-ink);
+    color: var(--color-text-page);
 }
 
 /* An organization that loads quickly doesn't flash this page. */

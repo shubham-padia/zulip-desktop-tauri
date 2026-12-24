@@ -14,8 +14,8 @@
     height: 100%;
     margin: 0;
     overflow: hidden;
-    background: var(--c-bg);
-    font: var(--p-size) / var(--p-leading) var(--p-font);
+    background: var(--color-background-rail);
+    font: var(--base-font-size) / var(--base-line-height) var(--font-family-app);
 
     &,
     & * {
@@ -44,7 +44,7 @@
     }
 
     & :focus-visible {
-        outline: 2px solid var(--p-focus);
+        outline: 2px solid var(--color-outline-focus);
         outline-offset: -2px;
     }
 }
@@ -54,15 +54,15 @@
     flex: 1;
     flex-direction: column;
     min-width: 0;
-    background: var(--p-bg);
-    color: var(--p-ink);
-    scrollbar-color: var(--p-field-line) transparent;
+    background: var(--color-background-page);
+    color: var(--color-text-page);
+    scrollbar-color: var(--color-border-input) transparent;
 }
 
 .web-area {
     flex: 1;
     min-height: 0;
-    background: var(--web-bg);
+    background: var(--color-background-web-app);
 }
 
 .spin {
@@ -83,13 +83,13 @@
     align-items: center;
     width: var(--rail-width);
     padding: 6px 0;
-    background: var(--c-bg);
-    color: var(--c-ink);
+    background: var(--color-background-rail);
+    color: var(--color-text-rail);
     user-select: none;
 
     /* The color of the pages is too dark here. */
     & :focus-visible {
-        outline-color: var(--c-mark);
+        outline-color: var(--color-accent-rail);
     }
 }
 
@@ -117,15 +117,15 @@
     align-content: start;
     justify-items: center;
     width: 100%;
-    height: var(--org-height);
+    height: var(--organization-height);
 
     &:hover .org-cell {
-        background: var(--c-hover);
+        background: var(--color-background-rail-hover);
     }
 
     &[aria-current="page"] {
         & .org-cell {
-            background: var(--c-on);
+            background: var(--color-background-rail-active);
         }
 
         /* Bar at the window's edge */
@@ -138,7 +138,7 @@
             height: 24px;
             border-start-end-radius: 3px;
             border-end-end-radius: 3px;
-            background: var(--c-mark);
+            background: var(--color-accent-rail);
         }
     }
 
@@ -146,7 +146,7 @@
         position: absolute;
         top: 0;
         inset-inline-end: 4px;
-        box-shadow: 0 0 0 2px var(--c-bg);
+        box-shadow: 0 0 0 2px var(--color-background-rail);
     }
 }
 
@@ -156,7 +156,7 @@
 
     &.is-dragged {
         z-index: 1;
-        background: var(--c-bg);
+        background: var(--color-background-rail);
         cursor: grabbing;
         transition: none;
     }
@@ -164,8 +164,8 @@
 
 .org-cell {
     position: relative;
-    width: var(--org-cell);
-    height: var(--org-cell);
+    width: var(--organization-icon-cell-size);
+    height: var(--organization-icon-cell-size);
     padding: 6px;
     border-radius: 9px;
 }
@@ -201,12 +201,12 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--c-bg);
-    color: var(--c-problem);
+    background: var(--color-background-rail);
+    color: var(--color-problem-mark);
     font-size: 15px;
 
     &.is-logged-out {
-        color: var(--c-icon);
+        color: var(--color-icon-rail);
         font-size: 11px;
     }
 }
@@ -222,9 +222,9 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--c-ink);
-    box-shadow: 0 0 0 2px var(--c-bg);
-    color: var(--c-bg);
+    background: var(--color-text-rail);
+    box-shadow: 0 0 0 2px var(--color-background-rail);
+    color: var(--color-background-rail);
     font-size: 11px;
     font-weight: 600;
     line-height: 1;
@@ -232,7 +232,7 @@
 
 .org-shortcut {
     margin-top: -1px;
-    color: var(--c-icon);
+    color: var(--color-icon-rail);
     font-size: 11px;
     line-height: 13px;
     opacity: 0.85;
@@ -246,8 +246,8 @@
     height: 18px;
     padding: 0 5px;
     border-radius: 5px;
-    background: var(--c-count);
-    color: var(--c-count-ink);
+    background: var(--color-background-unread-count);
+    color: var(--color-text-unread-count);
     font-size: 12px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -267,11 +267,11 @@
     justify-content: center;
     width: 100%;
     height: 24px;
-    color: var(--c-icon);
+    color: var(--color-icon-rail);
     font-size: 14px;
 
     &:hover {
-        background: var(--c-hover);
+        background: var(--color-background-rail-hover);
     }
 }
 
@@ -289,8 +289,8 @@
     width: var(--tool-width);
     height: var(--tool-height);
     margin: 1px 0;
-    border-radius: var(--p-radius);
-    color: var(--c-icon);
+    border-radius: var(--border-radius-control);
+    color: var(--color-icon-rail);
     font-size: 21px;
 
     .app &:disabled {
@@ -299,12 +299,12 @@
     }
 
     &:not(:disabled):hover {
-        background: var(--c-hover);
+        background: var(--color-background-rail-hover);
     }
 
     &:is([aria-pressed="true"], [aria-current="page"]) {
-        background: var(--c-on);
-        color: var(--c-mark);
+        background: var(--color-background-rail-active);
+        color: var(--color-accent-rail);
     }
 }
 
@@ -326,8 +326,8 @@
 
     &.is-loading {
         gap: 12px;
-        background: var(--web-bg);
-        color: var(--p-soft);
+        background: var(--color-background-web-app);
+        color: var(--color-text-secondary);
 
         & .zi {
             font-size: 26px;
@@ -344,15 +344,15 @@
     height: var(--header-height);
     padding: 0;
     padding-inline: 10px 16px;
-    border-bottom: 1px solid var(--h-line);
-    background: var(--h-bg);
-    color: var(--h-ink);
+    border-bottom: 1px solid var(--color-border-header);
+    background: var(--color-background-header);
+    color: var(--color-text-header);
 
     & b {
         flex: none;
         max-width: 60%;
         overflow: hidden;
-        font-size: var(--t-header);
+        font-size: var(--font-size-header);
         font-weight: 650;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -379,25 +379,25 @@
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: var(--p-radius);
+    border-radius: var(--border-radius-control);
     font-size: 18px;
 
     &:hover {
-        background: var(--c-hover);
+        background: var(--color-background-rail-hover);
     }
 }
 
 .card {
     width: min(var(--card-width), 100%);
     padding: 28px 30px 26px;
-    border: 1px solid var(--p-line);
-    border-radius: var(--p-card-radius);
-    background: var(--p-card);
+    border: 1px solid var(--color-border-card);
+    border-radius: var(--border-radius-card);
+    background: var(--color-background-card);
     overflow-wrap: anywhere;
 
     & h1 {
         margin-bottom: 6px;
-        font-size: var(--t-title);
+        font-size: var(--font-size-title);
         font-weight: 650;
         line-height: 1.2;
     }
@@ -430,29 +430,29 @@
 }
 
 .soft {
-    color: var(--p-soft);
+    color: var(--color-text-secondary);
 }
 
 .field {
     width: 100%;
     height: var(--field-height);
     padding: 0 10px;
-    border: 1px solid var(--p-field-line);
-    border-radius: var(--p-radius);
-    background: var(--p-field);
+    border: 1px solid var(--color-border-input);
+    border-radius: var(--border-radius-control);
+    background: var(--color-background-input);
 
     .app & {
-        color: var(--p-ink);
+        color: var(--color-text-page);
     }
 
     &::placeholder {
-        color: var(--p-soft);
+        color: var(--color-text-secondary);
         opacity: 1;
     }
 
     &[aria-invalid="true"] {
-        border-color: var(--p-error-line);
-        box-shadow: 0 0 0 1px var(--p-error-line);
+        border-color: var(--color-border-error);
+        box-shadow: 0 0 0 1px var(--color-border-error);
     }
 }
 
@@ -461,7 +461,7 @@
     gap: 7px;
     align-items: flex-start;
     margin: 8px 0 18px !important;
-    color: var(--p-error);
+    color: var(--color-text-error);
     line-height: 1.35;
 
     & .zi {
@@ -481,8 +481,8 @@
     align-items: center;
     margin: 12px 0 18px;
     padding: 11px 13px;
-    border-radius: var(--p-card-radius);
-    background: var(--p-quiet);
+    border-radius: var(--border-radius-card);
+    background: var(--color-background-neutral);
 
     & .org-icon {
         flex: none;
@@ -497,7 +497,7 @@
 
     /* The box is lighter than the card in the dark theme. */
     & .soft {
-        color: light-dark(var(--p-soft), hsl(246deg 14% 77%));
+        color: light-dark(var(--color-text-secondary), hsl(246deg 14% 77%));
     }
 }
 
@@ -512,23 +512,23 @@
 
     .app & {
         padding: 5px 14px;
-        border-radius: var(--p-radius);
-        background: var(--p-quiet);
+        border-radius: var(--border-radius-control);
+        background: var(--color-background-neutral);
         font-weight: 500;
         white-space: nowrap;
     }
 
     .app &.is-primary {
-        background: var(--p-accent);
-        color: var(--p-accent-ink);
+        background: var(--color-background-accent);
+        color: var(--color-text-on-accent);
 
         &:not(:disabled):hover {
-            background: var(--p-accent-hover);
+            background: var(--color-background-accent-hover);
         }
     }
 
     .app &:not(:disabled, .is-primary, .is-danger):hover {
-        background: color-mix(in srgb, var(--p-ink) 18%, transparent);
+        background: color-mix(in srgb, var(--color-text-page) 18%, transparent);
     }
 
     .app &:disabled {
@@ -542,7 +542,7 @@
 }
 
 .app .link {
-    color: var(--p-link);
+    color: var(--color-text-link);
     text-align: start;
 
     &:hover {
@@ -563,8 +563,8 @@
     min-height: 40px;
     padding: 4px;
     padding-inline: 14px 6px;
-    border-bottom: 1px solid var(--p-line);
-    background: var(--p-card);
+    border-bottom: 1px solid var(--color-border-card);
+    background: var(--color-background-card);
     line-height: 1.3;
 
     & p {
@@ -574,7 +574,7 @@
 
     &.is-error .zi-exclamation-circle {
         flex: none;
-        color: var(--p-error);
+        color: var(--color-text-error);
         font-size: 18px;
     }
 
@@ -584,11 +584,11 @@
         place-items: center;
         width: 32px;
         height: 32px;
-        border-radius: var(--p-radius);
-        color: var(--p-soft);
+        border-radius: var(--border-radius-control);
+        color: var(--color-text-secondary);
 
         &:hover {
-            background: var(--p-quiet);
+            background: var(--color-background-neutral);
         }
     }
 }

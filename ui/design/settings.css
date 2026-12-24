@@ -2,21 +2,21 @@
    Buttons, fields and error lines are app.css's own. Sizes are in px at 100% zoom. */
 
 .settings {
-    --nav-width: 256px;
-    --edge: 32px;
-    --content-width: 696px; /* 760px with the edges, as in the web app's settings */
-    --danger-fill: color-mix(in srgb, var(--p-error-line) 13%, transparent);
-    --danger-hover: color-mix(in srgb, var(--p-error-line) 21%, transparent);
+    --settings-navigation-width: 256px;
+    --settings-edge-padding: 32px;
+    --settings-content-width: 696px; /* 760px with the edges, as in the web app's settings */
+    --color-background-danger: color-mix(in srgb, var(--color-border-error) 13%, transparent);
+    --color-background-danger-hover: color-mix(in srgb, var(--color-border-error) 21%, transparent);
 
     container: settings / inline-size;
     position: relative;
     display: grid;
     flex: 1;
-    grid-template: auto minmax(0, 1fr) / var(--nav-width) minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) / var(--settings-navigation-width) minmax(0, 1fr);
     min-width: 0;
     height: 100%;
-    background: var(--p-card);
-    color: var(--p-ink);
+    background: var(--color-background-card);
+    color: var(--color-text-page);
 
     & * {
         min-width: 0;
@@ -41,7 +41,7 @@
     }
 
     & a {
-        color: var(--p-link);
+        color: var(--color-text-link);
         text-decoration: none;
 
         &:hover {
@@ -51,7 +51,7 @@
 
     & small {
         display: block;
-        color: var(--p-soft);
+        color: var(--color-text-secondary);
         font-size: 15px;
         line-height: 20px;
     }
@@ -87,8 +87,8 @@
     grid-row: 1 / 3;
     flex-direction: column;
     min-height: 0;
-    background: var(--c-bg);
-    color: var(--c-ink);
+    background: var(--color-background-rail);
+    color: var(--color-text-rail);
     user-select: none;
 
     & header {
@@ -99,7 +99,7 @@
         height: var(--header-height);
         padding: 0;
         padding-inline: 10px 12px;
-        font-size: var(--t-header);
+        font-size: var(--font-size-header);
         font-weight: 650;
         line-height: 20px;
     }
@@ -110,7 +110,7 @@
     }
 
     & :focus-visible {
-        outline-color: var(--c-mark);
+        outline-color: var(--color-accent-rail);
         outline-offset: -2px;
     }
 
@@ -139,20 +139,20 @@
         width: 100%;
         min-height: 34px;
         padding: 4px 8px;
-        border-radius: var(--p-radius);
+        border-radius: var(--border-radius-control);
         text-align: start;
 
         &:hover {
-            background: var(--c-hover);
+            background: var(--color-background-rail-hover);
         }
 
         &[aria-current="page"] {
-            background: var(--c-on);
+            background: var(--color-background-rail-active);
             font-weight: 600;
         }
 
         & .settings-icon {
-            color: var(--c-icon);
+            color: var(--color-icon-rail);
         }
     }
 }
@@ -177,8 +177,8 @@
         padding: 0 8px;
         padding-inline-start: 32px;
         border: 0;
-        border-radius: var(--p-radius);
-        background: color-mix(in srgb, var(--c-ink) 9%, transparent);
+        border-radius: var(--border-radius-control);
+        background: color-mix(in srgb, var(--color-text-rail) 9%, transparent);
 
         &::placeholder {
             color: inherit;
@@ -192,8 +192,8 @@
     display: flex;
     align-items: center;
     height: var(--header-height);
-    margin-inline: var(--edge) 8px;
-    border-bottom: 1px solid var(--p-line);
+    margin-inline: var(--settings-edge-padding) 8px;
+    border-bottom: 1px solid var(--color-border-card);
 
     .settings & h2 {
         font-size: 22px;
@@ -203,7 +203,7 @@
 }
 
 .settings > main {
-    padding: 24px var(--edge) 40px;
+    padding: 24px var(--settings-edge-padding) 40px;
     overflow-y: auto;
     scrollbar-width: thin;
 
@@ -212,7 +212,7 @@
     }
 
     & > * {
-        max-width: var(--content-width);
+        max-width: var(--settings-content-width);
     }
 
     & section + section {
@@ -232,12 +232,12 @@
     & + & {
         margin-top: 32px;
         padding-top: 24px;
-        border-top: 1px solid var(--p-line);
+        border-top: 1px solid var(--color-border-card);
     }
 
     .settings & > h3 {
         margin-bottom: 10px;
-        color: var(--p-soft);
+        color: var(--color-text-secondary);
         font-size: 14px;
         font-weight: 600;
         line-height: 20px;
@@ -246,7 +246,7 @@
     .settings & > .note {
         max-width: 66ch;
         margin-top: 12px;
-        color: var(--p-soft);
+        color: var(--color-text-secondary);
         font-size: 15px;
         line-height: 20px;
     }
@@ -292,7 +292,7 @@
     }
 
     & .path {
-        color: var(--p-soft);
+        color: var(--color-text-secondary);
         overflow-wrap: anywhere;
     }
 
@@ -310,7 +310,7 @@
     display: flex;
     gap: 6px;
     align-items: center;
-    color: var(--p-soft);
+    color: var(--color-text-secondary);
     font-size: 15px;
     line-height: 20px;
 }
@@ -334,12 +334,12 @@
 }
 
 .settings .button.is-danger {
-    background: var(--danger-fill);
-    color: var(--p-error);
+    background: var(--color-background-danger);
+    color: var(--color-text-error);
 }
 
 .settings .button.is-danger:hover {
-    background: var(--danger-hover);
+    background: var(--color-background-danger-hover);
 }
 
 .settings :is(.field, .picker) {
@@ -374,7 +374,7 @@
         width: 16px;
         height: 16px;
         margin-top: 3px;
-        border: 1px solid color-mix(in srgb, var(--p-ink) 62%, transparent);
+        border: 1px solid color-mix(in srgb, var(--color-text-page) 62%, transparent);
         border-radius: 4px;
     }
 
@@ -389,9 +389,9 @@
     }
 
     & input:checked + i {
-        border-color: var(--p-accent);
-        background: var(--p-accent);
-        color: var(--p-accent-ink);
+        border-color: var(--color-background-accent);
+        background: var(--color-background-accent);
+        color: var(--color-text-on-accent);
     }
 
     & input:checked + i .settings-icon {
@@ -399,7 +399,7 @@
     }
 
     .settings & input:focus-visible + i {
-        outline: 2px solid var(--p-focus);
+        outline: 2px solid var(--color-outline-focus);
         outline-offset: 2px;
     }
 }
@@ -417,16 +417,16 @@
         height: var(--field-height);
         padding: 0 10px;
         padding-inline-end: 32px;
-        border: 1px solid var(--p-field-line);
-        border-radius: var(--p-radius);
-        background: var(--p-field);
+        border: 1px solid var(--color-border-input);
+        border-radius: var(--border-radius-control);
+        background: var(--color-background-input);
         text-overflow: ellipsis;
         appearance: none;
     }
 
     & option {
-        background: var(--p-card);
-        color: var(--p-ink);
+        background: var(--color-background-card);
+        color: var(--color-text-page);
     }
 
     & .settings-icon {
@@ -438,7 +438,7 @@
 }
 
 .settings :is(.field, .picker select):not(:disabled, [aria-invalid]):hover {
-    border-color: color-mix(in srgb, var(--p-ink) 55%, transparent);
+    border-color: color-mix(in srgb, var(--color-text-page) 55%, transparent);
 }
 
 .segments {
@@ -471,24 +471,24 @@
         min-height: 32px;
         padding: 0 12px;
         border: 1px solid transparent;
-        border-radius: var(--p-radius);
-        color: var(--p-soft);
+        border-radius: var(--border-radius-control);
+        color: var(--color-text-secondary);
         line-height: 1.2;
         text-align: center;
     }
 
     & input:not(:disabled) + span:hover {
-        background: color-mix(in srgb, var(--p-ink) 6%, transparent);
+        background: color-mix(in srgb, var(--color-text-page) 6%, transparent);
     }
 
     & input:checked + span {
         border-color: light-dark(hsl(0deg 0% 0% / 30%), hsl(0deg 0% 100% / 16%));
         background: light-dark(hsl(0deg 0% 100%), hsl(0deg 0% 100% / 7%));
-        color: var(--p-link);
+        color: var(--color-text-link);
     }
 
     .settings & input:focus-visible + span {
-        outline: 2px solid var(--p-focus);
+        outline: 2px solid var(--color-outline-focus);
         outline-offset: -2px;
     }
 }
@@ -500,8 +500,8 @@
     height: 32px;
     padding: 0;
     padding-inline: 10px 4px;
-    border-radius: var(--p-radius);
-    background: var(--p-quiet);
+    border-radius: var(--border-radius-control);
+    background: var(--color-background-neutral);
 
     & button {
         display: grid;
@@ -512,7 +512,7 @@
     }
 
     & button:not(:disabled):hover {
-        background: var(--p-quiet);
+        background: var(--color-background-neutral);
     }
 
     & .settings-icon {
@@ -531,7 +531,7 @@
     }
 
     & li + li {
-        border-top: 1px solid var(--p-line);
+        border-top: 1px solid var(--color-border-card);
     }
 
     & img {
@@ -557,11 +557,11 @@
         display: flex;
         gap: 6px;
         align-items: center;
-        color: var(--p-error);
+        color: var(--color-text-error);
     }
 
     .settings & .problem.is-mild {
-        color: var(--p-soft);
+        color: var(--color-text-secondary);
     }
 }
 
@@ -572,7 +572,7 @@
     border-spacing: 0;
 
     & tr + tr > * {
-        border-top: 1px solid var(--p-line);
+        border-top: 1px solid var(--color-border-card);
     }
 
     & :is(th, td) {
@@ -596,10 +596,10 @@
         min-width: 24px;
         margin-inline-start: 3px;
         padding: 4px 6px;
-        border: 1px solid var(--p-key-line);
+        border: 1px solid var(--color-border-keyboard-key);
         border-radius: 4px;
-        background: var(--p-field);
-        font: 600 14px/1 var(--p-font);
+        background: var(--color-background-input);
+        font: 600 14px/1 var(--font-family-app);
         text-align: center;
     }
 }
@@ -636,11 +636,11 @@
     }
 
     .settings > header {
-        margin-inline-start: calc(52px - var(--nav-width) + 20px);
+        margin-inline-start: calc(52px - var(--settings-navigation-width) + 20px);
     }
 
     .settings > main {
-        margin-inline-start: calc(52px - var(--nav-width));
+        margin-inline-start: calc(52px - var(--settings-navigation-width));
         padding-inline: 20px;
     }
 }
