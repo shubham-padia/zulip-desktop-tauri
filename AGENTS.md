@@ -105,8 +105,8 @@ pnpm format; pnpm lint:eslint --fix; pnpm lint:css --fix; cargo fmt   # fix styl
 explains why a test fails. Some of them take the focus, the mouse or the
 clipboard, so don't run those on a computer that somebody is using.
 
-You need [uv](https://docs.astral.sh/uv/), Node.js 22.18 or later, pnpm, Rust,
-and [what Tauri needs](https://v2.tauri.app/start/prerequisites/) on your system.
+[README.md](README.md#run-the-app-from-source) lists what you have to install
+first.
 
 Always give a development copy a `--profile`. Without one it imports the
 organizations of an installed zulip-desktop.
