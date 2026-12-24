@@ -16,7 +16,7 @@ use std::{
     error::Error,
     sync::{
         Arc, Barrier,
-        mpsc::{self, Sender},
+        mpsc::{self, Receiver, Sender},
     },
     thread,
     time::{Duration, Instant},
@@ -69,73 +69,103 @@ impl Tray {
     }
 }
 
+/// The app on a desktop of the test's own, with two accounts.
+struct RunningApp {
+    app: App,
+    icon: Proxy<'static>,
+    desktop: Connection,
+    /// The numbers that the app gives the dock.
+    counts: Receiver<i64>,
+    /// Both pages get their messages when the test waits here too.
+    new_messages: Arc<Barrier>,
+    _bus: SessionBus,
+    _data: Data,
+}
+
+impl RunningApp {
+    fn start() -> Result<Self, Box<dyn Error>> {
+        let (listener, address) = app::listen()?;
+        let new_messages = Arc::new(Barrier::new(3));
+        let waiting_pages = new_messages.clone();
+        app::serve(listener, move |path| match path {
+            "/" => Some(PAGE.to_owned()),
+            "/new-messages" => {
+                waiting_pages.wait();
+                Some(String::new())
+            }
+            _ => None,
+        });
+        let (sender, connections) = mpsc::channel();
+        let bus = SessionBus::start()?;
+        let tray = Tray {
+            connections: sender,
+        };
+        let desktop = bus.serve("/StatusNotifierWatcher", tray)?;
+        let counts = listen_to_dock(&desktop)?;
+        let data = Data::new(&ServerUrl::from_user_input(&address)?)?;
+        let mut command = data.command(&["--hidden"]);
+        bus.connect(&mut command);
+        let app = App::start(command)?;
+        let connection = connections.recv_timeout(TIMEOUT)?;
+        // The icon doesn't say in the usual way that a property has changed.
+        let icon = Builder::new(&desktop)
+            .destination(connection)?
+            .path("/StatusNotifierItem")?
+            .interface("org.kde.StatusNotifierItem")?
+            .cache_properties(CacheProperties::No)
+            .build()?;
+        Ok(Self {
+            app,
+            icon,
+            desktop,
+            counts,
+            new_messages,
+            _bus: bus,
+            _data: data,
+        })
+    }
+}
+
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn the_tray_icon_counts_the_messages_and_opens_the_window() {
-    let (listener, address) = app::listen().unwrap();
-    let new_messages = Arc::new(Barrier::new(3));
-    let waiting_pages = new_messages.clone();
-    app::serve(listener, move |path| match path {
-        "/" => Some(PAGE.to_owned()),
-        "/new-messages" => {
-            waiting_pages.wait();
-            Some(String::new())
-        }
-        _ => None,
-    });
-    let (sender, connections) = mpsc::channel();
-    let bus = SessionBus::start().unwrap();
-    let tray = Tray {
-        connections: sender,
-    };
-    let desktop = bus.serve("/StatusNotifierWatcher", tray).unwrap();
-    let dock = MessageIterator::for_match_rule(
-        "type='signal',interface='com.canonical.Unity.LauncherEntry',member='Update'",
-        &desktop,
-        None,
-    )
-    .unwrap();
-    let (sender, counts) = mpsc::channel();
-    thread::spawn(move || {
-        for signal in dock.flatten() {
-            // The test stops listening when it has its result.
-            let _ = sender.send(shown_count(&signal).unwrap());
-        }
-    });
-    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let mut command = data.command(&["--hidden"]);
-    bus.connect(&mut command);
-    let mut app = App::start(command).unwrap();
-    let connection = connections.recv_timeout(TIMEOUT).unwrap();
-    // The icon doesn't say in the usual way that a property has changed.
-    let icon: Proxy<'_> = Builder::new(&desktop)
-        .destination(connection)
-        .unwrap()
-        .path("/StatusNotifierItem")
-        .unwrap()
-        .interface("org.kde.StatusNotifierItem")
-        .unwrap()
-        .cache_properties(CacheProperties::No)
-        .build()
-        .unwrap();
+    let mut running = RunningApp::start().unwrap();
+    let icon = running.icon.clone();
     wait_until(|| tooltip(&icon).unwrap() == "No unread messages");
     let picture = || icon.get_property::<Picture>("IconPixmap").unwrap();
     let picture_without_messages = picture();
 
-    new_messages.wait();
+    running.new_messages.wait();
     wait_until(|| tooltip(&icon).unwrap() == "42 unread messages");
     wait_until(|| picture() != picture_without_messages);
-    while counts.recv_timeout(TIMEOUT).unwrap() != 42 {}
+    while running.counts.recv_timeout(TIMEOUT).unwrap() != 42 {}
 
-    assert!(!has_window(&app));
+    assert!(!has_window(&running.app));
     icon.call::<_, _, ()>("Activate", &(0, 0)).unwrap();
-    wait_until(|| has_window(&app));
+    wait_until(|| has_window(&running.app));
 
-    click(&desktop, &icon, "Quit").unwrap();
+    click(&running.desktop, &icon, "Quit").unwrap();
     wait_until(|| {
-        let status = app.process.try_wait().unwrap();
+        let status = running.app.process.try_wait().unwrap();
         status.is_some_and(|status| status.success())
     });
+}
+
+/// Returns the numbers that the app gives the dock from now on.
+fn listen_to_dock(desktop: &Connection) -> zbus::Result<Receiver<i64>> {
+    let signals = MessageIterator::for_match_rule(
+        "type='signal',interface='com.canonical.Unity.LauncherEntry',member='Update'",
+        desktop,
+        None,
+    )?;
+    let (sender, counts) = mpsc::channel();
+    thread::spawn(move || {
+        for signal in signals.flatten() {
+            // The test stops listening when it has its result.
+            let _ = shown_count(&signal).map(|count| sender.send(count));
+        }
+    });
+    Ok(counts)
 }
 
 /// The width, the height and the colors of each size.
