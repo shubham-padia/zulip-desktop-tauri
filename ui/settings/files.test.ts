@@ -6,7 +6,7 @@ import * as commands from "../commands.ts";
 import {example_snapshot} from "../example_state.ts";
 import {button, start_shell, text} from "../test_shell.ts";
 
-import {show_section} from "./state.ts";
+import {show_section} from "./settings_state.ts";
 
 vi.mock("../commands.ts");
 

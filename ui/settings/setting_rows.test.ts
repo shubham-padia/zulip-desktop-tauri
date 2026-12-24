@@ -7,7 +7,7 @@ import {example_snapshot} from "../example_state.ts";
 import {type Platform, get_platform} from "../platform.ts";
 import {start_shell, text} from "../test_shell.ts";
 
-import {type SectionId, show_section} from "./state.ts";
+import {type SectionId, show_section} from "./settings_state.ts";
 
 vi.mock("../commands.ts");
 vi.mock("../platform.ts");

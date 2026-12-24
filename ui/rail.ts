@@ -13,10 +13,9 @@ import type {Snapshot} from "../generated/Snapshot.ts";
 import {change_setting, open_settings, run_in_background} from "./actions.ts";
 import {focus_address} from "./add_organization_page.ts";
 import * as commands from "./commands.ts";
-import {type ConnectionMark, get_connection_mark} from "./connection.ts";
+import {type ConnectionMark, get_connection_mark} from "./connection_mark.ts";
 import {$t} from "./i18n.ts";
 import {type IconName, render_icon} from "./icons.ts";
-import {get_display_name, render_organization_icon} from "./organization.ts";
 import {
     end_drag_if_list_changed,
     initialize_organization_drag,
@@ -25,6 +24,7 @@ import {
     is_end_of_drag,
     start_press,
 } from "./organization_drag.ts";
+import {get_display_name, render_organization_icon} from "./organization_ui.ts";
 import {get_platform} from "./platform.ts";
 
 // The organizations after these have no shortcut.

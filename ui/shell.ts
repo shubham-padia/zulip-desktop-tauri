@@ -37,12 +37,16 @@ import {
     forget_icons_of_changed,
     get_active_organization,
     get_display_name,
-} from "./organization.ts";
+} from "./organization_ui.ts";
 import {get_platform} from "./platform.ts";
 import {initialize_rail, is_menu_open_from_key, update_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
-import {get_search_announcement, handle_escape, render_settings_page} from "./settings/page.ts";
-import {settings_state} from "./settings/state.ts";
+import {
+    get_search_announcement,
+    handle_escape,
+    render_settings_page,
+} from "./settings/settings_page.ts";
+import {settings_state} from "./settings/settings_state.ts";
 
 // Without any organization, the form to add one welcomes the user.
 type ShellView = View | "welcome";

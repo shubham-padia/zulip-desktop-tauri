@@ -7,7 +7,7 @@ import {change_setting, change_settings, run_in_background} from "../actions.ts"
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 
-import {type Row, type Section, build_checkbox_row, render_result_text} from "./rows.ts";
+import {type Row, type Section, build_checkbox_row, render_result_text} from "./setting_rows.ts";
 
 const DOWNLOAD_URL = "https://zulip.com/apps/";
 

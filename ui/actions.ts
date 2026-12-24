@@ -4,7 +4,7 @@ import type {Settings} from "../generated/Settings.ts";
 
 import * as commands from "./commands.ts";
 import {redraw} from "./redraw.ts";
-import {type SectionId, show_section} from "./settings/state.ts";
+import {type SectionId, show_section} from "./settings/settings_state.ts";
 
 // The app logs why a command failed, and the shell shows it in the state.
 export function run_in_background(command: Promise<unknown>): void {

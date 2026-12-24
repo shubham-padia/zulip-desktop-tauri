@@ -11,7 +11,7 @@ import type {Snapshot} from "../../generated/Snapshot.ts";
 import {run_in_background} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
-import {get_active_organization, get_display_name} from "../organization.ts";
+import {get_active_organization, get_display_name} from "../organization_ui.ts";
 import {redraw} from "../redraw.ts";
 
 import {build_advanced_section} from "./advanced.ts";
@@ -21,9 +21,9 @@ import {render_settings_icon} from "./icons.ts";
 import {build_network_section} from "./network.ts";
 import {build_notifications_section} from "./notifications.ts";
 import {build_organizations_section} from "./organizations.ts";
-import type {Group, Section} from "./rows.ts";
+import type {Group, Section} from "./setting_rows.ts";
+import {settings_state, show_section} from "./settings_state.ts";
 import {build_shortcuts_section} from "./shortcuts.ts";
-import {settings_state, show_section} from "./state.ts";
 import {build_updates_section} from "./updates.ts";
 
 function get_all_sections(snapshot: Snapshot): Section[] {

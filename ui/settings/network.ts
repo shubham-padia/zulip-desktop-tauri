@@ -23,8 +23,8 @@ import {
     build_setting_row,
     get_description_ids,
     render_picker,
-} from "./rows.ts";
-import {settings_state} from "./state.ts";
+} from "./setting_rows.ts";
+import {settings_state} from "./settings_state.ts";
 
 type FieldName = "proxy_pac_url" | "proxy_rules" | "proxy_bypass";
 type Field = {name: FieldName; label: string; placeholder: string};

@@ -7,12 +7,12 @@ import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import {run_in_background} from "../actions.ts";
 import * as commands from "../commands.ts";
-import {get_connection_mark} from "../connection.ts";
+import {get_connection_mark} from "../connection_mark.ts";
 import {$t} from "../i18n.ts";
-import {get_display_name, get_display_url, render_organization_icon} from "../organization.ts";
+import {get_display_name, get_display_url, render_organization_icon} from "../organization_ui.ts";
 
 import {render_settings_icon} from "./icons.ts";
-import type {Section} from "./rows.ts";
+import type {Section} from "./setting_rows.ts";
 
 export function build_organizations_section({organizations}: Snapshot): Section {
     const title = $t({defaultMessage: "Connected organizations"});

@@ -19,8 +19,8 @@ import {
     get_description_ids,
     render_locked_line,
     render_picker,
-} from "./rows.ts";
-import {settings_state} from "./state.ts";
+} from "./setting_rows.ts";
+import {settings_state} from "./settings_state.ts";
 
 // Each language needs memory for its dictionary.
 const MAX_SPELLING_LANGUAGES = 3;

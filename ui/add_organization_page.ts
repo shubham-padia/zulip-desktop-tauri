@@ -18,7 +18,7 @@ import {
 } from "./errors.ts";
 import {$t, $t_html} from "./i18n.ts";
 import {render_icon} from "./icons.ts";
-import {get_display_name, get_display_url, render_organization_icon} from "./organization.ts";
+import {get_display_name, get_display_url, render_organization_icon} from "./organization_ui.ts";
 import {redraw} from "./redraw.ts";
 
 const ZULIP_CLOUD_URL = "https://zulipchat.com";

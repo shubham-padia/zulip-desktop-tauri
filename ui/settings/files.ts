@@ -13,8 +13,8 @@ import {
     build_checkbox_row,
     build_setting_row,
     get_description_ids,
-} from "./rows.ts";
-import {settings_state} from "./state.ts";
+} from "./setting_rows.ts";
+import {settings_state} from "./settings_state.ts";
 
 const downloads_folder = new Answer(async () => commands.find_downloads_folder());
 

@@ -5,7 +5,7 @@ import {type TemplateResult, html} from "lit-html";
 import {$t} from "../i18n.ts";
 import {get_platform} from "../platform.ts";
 
-import type {Group, Section} from "./rows.ts";
+import type {Group, Section} from "./setting_rows.ts";
 
 type Shortcut = {name: string; macos: string[]; other: string[]};
 

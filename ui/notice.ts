@@ -10,7 +10,7 @@ import * as commands from "./commands.ts";
 import {describe_save_failure} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {render_icon} from "./icons.ts";
-import {get_active_organization, get_display_url} from "./organization.ts";
+import {get_active_organization, get_display_url} from "./organization_ui.ts";
 import {get_platform} from "./platform.ts";
 import {redraw} from "./redraw.ts";
 

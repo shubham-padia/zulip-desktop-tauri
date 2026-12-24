@@ -2,7 +2,7 @@ import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import {$t} from "../i18n.ts";
 import {type Platform, get_platform} from "../platform.ts";
 
-import {type Section, build_checkbox_row} from "./rows.ts";
+import {type Section, build_checkbox_row} from "./setting_rows.ts";
 
 export function build_notifications_section(settings: EffectiveSettings): Section {
     const do_not_disturb = $t({defaultMessage: "Do not disturb"});

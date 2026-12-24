@@ -14,11 +14,11 @@ import type {Snapshot} from "../generated/Snapshot.ts";
 
 import {open_settings, run_in_background} from "./actions.ts";
 import * as commands from "./commands.ts";
-import {get_certificate_reason, get_connection_mark} from "./connection.ts";
+import {get_certificate_reason, get_connection_mark} from "./connection_mark.ts";
 import {get_unusable_enterprise_config_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
 import {render_icon} from "./icons.ts";
-import {get_display_name, get_display_url, render_organization_icon} from "./organization.ts";
+import {get_display_name, get_display_url, render_organization_icon} from "./organization_ui.ts";
 import {redraw} from "./redraw.ts";
 
 type PageProblem = Exclude<
