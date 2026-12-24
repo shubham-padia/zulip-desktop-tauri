@@ -108,6 +108,17 @@ Wait-Until "the app opens its window" {
 # An installer ends an open app in the same way before it replaces it.
 & "$PSScriptRoot/../src-tauri/tests/end_windows_session.ps1" -ProcessId $app.Id
 
+# For some seconds after an install, Windows itself can have the new file open.
+# The uninstaller of a setup program then stops without an error.
+Wait-Until "nothing has the app's file open" {
+    try {
+        [IO.File]::Open($executable, "Open", "ReadWrite", "None").Close()
+        $true
+    } catch [IO.IOException], [UnauthorizedAccessException] {
+        $false
+    }
+}
+
 if ($is_msi) {
     # Without the last option, Windows Installer closes every program that has a
     # file of the app open. On GitHub's computers, that can be the program that
