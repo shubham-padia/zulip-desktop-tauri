@@ -99,11 +99,16 @@ fn folders(identifier: &str) -> Vec<PathBuf> {
         &[
             ("HOME", "Library/Application Support"),
             ("HOME", "Library/Logs"),
+            ("HOME", "Library/Caches"),
         ]
     } else if cfg!(windows) {
         &[("APPDATA", ""), ("LOCALAPPDATA", "")]
     } else {
-        &[("HOME", ".config"), ("HOME", ".local/share")]
+        &[
+            ("HOME", ".config"),
+            ("HOME", ".local/share"),
+            ("HOME", ".cache"),
+        ]
     };
     parents
         .iter()

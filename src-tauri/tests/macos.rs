@@ -268,11 +268,8 @@ fn package(data: &mut Data) -> Result<PathBuf, Box<dyn Error>> {
     );
     fs::write(app.join("Contents/Info.plist"), information)?;
     let home = PathBuf::from(env::var("HOME")?);
-    data.folders.extend([
-        app,
-        home.join("Library/WebKit").join(&identifier),
-        home.join("Library/Caches").join(&identifier),
-    ]);
+    data.folders
+        .extend([app, home.join("Library/WebKit").join(&identifier)]);
     Ok(program)
 }
 
