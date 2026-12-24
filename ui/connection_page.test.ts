@@ -36,6 +36,8 @@ test("a page that loads has the name of the organization", () => {
     shell.show(example_snapshot({...a, connection: {type: "loading"}}));
 
     expect(text("main")).toBe("Loading a");
+    const label_id = document.querySelector("main")!.getAttribute("aria-labelledby");
+    expect(text(`#${label_id}`)).toBe("Loading a");
     // Some screen readers would hide the page, with its button to reload.
     expect(document.querySelector("main")!.ariaBusy).toBeNull();
 });
