@@ -7,7 +7,8 @@ argument-hint: "[url or search terms]"
 # Reading chat.zulip.org
 
 Design and technical decisions for Zulip are discussed on
-chat.zulip.org ("CZO"). WebFetch can't read it. Use the script:
+chat.zulip.org ("CZO"). Its pages are empty without a browser. Use the
+script:
 
 ```bash
 python3 .claude/skills/read-czo/czo search 'tray icon' --channel 16
