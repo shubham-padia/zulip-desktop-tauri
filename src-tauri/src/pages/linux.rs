@@ -152,7 +152,7 @@ fn watch_for_bad_certificate(
 }
 
 /// If a server hangs up too early, WebKitGTK reports that the download is
-/// complete.
+/// complete. It also goes on with a download after its page has closed.
 fn watch_for_downloads(webview: &Webview) -> tauri::Result<()> {
     let app = webview.app_handle().clone();
     webview.with_webview(move |webview| {
@@ -160,11 +160,20 @@ fn watch_for_downloads(webview: &Webview) -> tauri::Result<()> {
             return;
         };
         context.connect_download_started(move |_, download| {
+            download.connect_created_destination({
+                let app = app.clone();
+                move |download, _| {
+                    let size = download.response().as_ref().and_then(file_size);
+                    if let (Some(file), Some(size)) = (download.destination(), size) {
+                        downloads::expect_size(&app, Path::new(&file), size);
+                    }
+                }
+            });
             let app = app.clone();
-            download.connect_created_destination(move |download, _| {
-                let size = download.response().as_ref().and_then(file_size);
-                if let (Some(file), Some(size)) = (download.destination(), size) {
-                    downloads::expect_size(&app, Path::new(&file), size);
+            download.connect_received_data(move |download, _| {
+                let file = download.destination();
+                if file.is_some_and(|file| !downloads::is_wanted(&app, Path::new(&file))) {
+                    download.cancel();
                 }
             });
         });

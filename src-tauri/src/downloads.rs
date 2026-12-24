@@ -171,6 +171,12 @@ pub(crate) fn handle(
     }
 }
 
+/// Whether the web view should go on with a file.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_wanted(app: &AppHandle, file: &Path) -> bool {
+    lock(&app.state::<DownloadsState>().downloads).is_wanted(file)
+}
+
 fn find_upload_behind_login(
     app: &AppHandle,
     source: &DownloadSource,

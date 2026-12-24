@@ -154,6 +154,15 @@ impl Downloads {
             .any(|download| download.source == *source)
     }
 
+    /// Whether the user can still get `file`. That is no longer so after they
+    /// refused it, or disconnected its organization.
+    #[must_use]
+    pub fn is_wanted(&self, file: &Path) -> bool {
+        self.unfinished
+            .iter()
+            .any(|download| download.file == file && download.destination != Destination::Nowhere)
+    }
+
     /// Records the user's answer. Returns the download if it was waiting for
     /// that.
     pub fn choose(&mut self, file: &Path, destination: Destination) -> Option<EndedDownload> {
@@ -729,6 +738,21 @@ mod tests {
         // The user can still answer, but that does nothing.
         let answer = Destination::Path("/home/a.pdf".into());
         assert_eq!(downloads.choose(Path::new(FILE), answer), None);
+    }
+
+    #[test]
+    fn a_file_is_wanted_until_the_user_refuses_it_or_its_page_closes() {
+        let file = Path::new(FILE);
+        let (mut downloads, _) = start(Destination::Unknown);
+        assert!(downloads.is_wanted(file));
+        assert!(!downloads.is_wanted(Path::new(OTHER_FILE)));
+        downloads.choose(file, Destination::Nowhere);
+        assert!(!downloads.is_wanted(file));
+
+        let (mut downloads, source) = start(Destination::Path(FILE.into()));
+        assert!(downloads.is_wanted(file));
+        downloads.cancel(source.organization_id);
+        assert!(!downloads.is_wanted(file));
     }
 
     #[test]
