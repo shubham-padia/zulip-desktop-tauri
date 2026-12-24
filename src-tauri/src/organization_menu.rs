@@ -173,11 +173,11 @@ fn place_in_window(
 }
 
 fn build(app: &AppHandle, organization_id: OrganizationId) -> tauri::Result<Menu<tauri::Wry>> {
+    let commands = app.state::<AppState>().read(|state| {
+        Command::ALL.map(|command| (command, command.is_enabled(state, organization_id)))
+    });
     let mut menu = MenuBuilder::new(app);
-    for command in Command::ALL {
-        let is_enabled = app
-            .state::<AppState>()
-            .read(|state| command.is_enabled(state, organization_id));
+    for (command, is_enabled) in commands {
         if command == Command::MoveUp {
             menu = menu.separator();
         }
