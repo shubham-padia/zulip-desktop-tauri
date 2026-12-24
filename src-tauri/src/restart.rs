@@ -12,9 +12,12 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, async_runtime};
-#[cfg(unix)]
-use tokio::signal::unix::{SignalKind, signal};
 use tokio::time;
+#[cfg(unix)]
+use tokio::{
+    runtime,
+    signal::unix::{SignalKind, signal},
+};
 #[cfg(windows)]
 use winsafe::{
     co,
@@ -141,21 +144,20 @@ pub(crate) fn finish_pages(app: &AppHandle) {
 
 /// Quits when the system asks the app to end, as systemd does when the user logs
 /// out or the computer shuts down. Without this, the app would stop at once.
+///
+/// This has a thread and a runtime of its own. While a menu is open, a task can
+/// wait for the main thread, and then the shared runtime may notice no signals.
 #[cfg(unix)]
 pub(crate) fn watch_for_termination(app: &AppHandle) {
     let app = app.clone();
-    async_runtime::spawn(async move {
-        let mut requests = match signal(SignalKind::terminate()) {
-            Ok(requests) => requests,
-            Err(error) => {
-                log::error!("Could not watch for a request to end the app: {error}");
-                return;
-            }
-        };
-        requests.recv().await;
+    thread::spawn(move || {
+        if let Err(error) = wait_for_termination() {
+            log::error!("Could not watch for a request to end the app: {error}");
+            return;
+        }
         log::info!("The system ends the app");
-        // An app that doesn't respond still has to end. This needs its own thread,
-        // because `quit` waits for the main thread, and then a task may not run.
+        // An app that doesn't respond still has to end. This needs another thread,
+        // because `quit` waits for the main thread.
         thread::spawn(|| {
             thread::sleep(MOST_QUIT_TIME);
             std::process::exit(1);
@@ -164,6 +166,17 @@ pub(crate) fn watch_for_termination(app: &AppHandle) {
         updates::skip_install(&app);
         quit(&app);
     });
+}
+
+#[cfg(unix)]
+fn wait_for_termination() -> io::Result<()> {
+    runtime::Builder::new_current_thread()
+        .enable_io()
+        .build()?
+        .block_on(async {
+            signal(SignalKind::terminate())?.recv().await;
+            Ok(())
+        })
 }
 
 /// Lets the pages save when Windows asks whether the session can end, because the

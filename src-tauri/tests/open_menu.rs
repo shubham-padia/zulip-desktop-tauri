@@ -8,7 +8,6 @@
 #![cfg(target_os = "linux")]
 
 mod app;
-mod empty_pages;
 mod xdotool;
 
 use std::{
@@ -18,24 +17,30 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::app::{App, Data};
+use zulip_desktop_core::ServerUrl;
+
+use crate::app::{App, Data, Page};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// The app gives itself ten seconds.
 const MOST_QUIT_TIME: Duration = Duration::from_secs(15);
+/// How long the menu is open before the app has to quit. The app tries to reach
+/// the server again in this time.
+const OPEN_TIME: Duration = Duration::from_secs(15);
 /// Where the first organization is in the window, at a scale of 100 %.
 const ORGANIZATION: [&str; 2] = ["30", "53"];
 
 #[test]
 #[ignore = "it opens the app, and takes the mouse"]
 fn the_app_quits_while_the_menu_of_an_organization_is_open() {
-    let (url, pages) = empty_pages::serve().unwrap();
-    let data = Data::new(&url).unwrap();
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, |_| Some(hang_up()));
+    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
     let mut app = App::start(data.command(&["--unfocused"])).unwrap();
-    for _ in 0..2 {
-        pages.recv_timeout(TIMEOUT).unwrap();
-    }
+    let has_window = wait_until(TIMEOUT, || Ok(windows(&app)?.len() == 1)).unwrap();
+    assert!(has_window, "the app shows no window");
     open_menu(&app).unwrap();
+    thread::sleep(OPEN_TIME);
 
     let process_id = app.process.id().to_string();
     let asked_to_end = Command::new("kill").arg(process_id).status();
@@ -49,6 +54,16 @@ fn the_app_quits_while_the_menu_of_an_organization_is_open() {
     .unwrap();
     // It fails if it ends because it didn't respond.
     assert!(status.is_some_and(|status| status.success()));
+}
+
+/// What a server sends that has a problem.
+const fn hang_up() -> Page {
+    Page {
+        body: Vec::new(),
+        length: 1,
+        encoding: None,
+        redirect: None,
+    }
 }
 
 /// Clicks until the menu is there, because the shell may still start.
