@@ -33,9 +33,10 @@ view of the system, and most limits come from there.
   the web view keeps the keys. Use the menu.
 - **Logging in through another site**: If that site has a bad certificate, the app
   says that it doesn't answer.
-- **Downloads**: A program, such as an .exe or .msi file, may never finish
-  downloading on the first day with an organization. The app doesn't say so. Open
-  the organization in a browser to download it.
+- **Downloads**: A program that a page offers, and that isn't an upload of the
+  organization, may never finish downloading on the first day with the
+  organization. The app doesn't say so. Links in messages open in the browser, so
+  they work.
 
 ## Linux
 
