@@ -26,8 +26,8 @@ Electron and Tauri apps.
 - Reuse an existing component before adding one. When you change shared
   CSS, `git grep` for everything that uses it.
 - No inline styles, except for values computed at run time.
-- Build HTML with an escaping template or DOM APIs. Never put a string
-  from a server into `innerHTML`.
+- Build HTML with the `html` template of lit-html, which escapes text.
+  Never use `innerHTML`, or a directive of lit-html that does.
 - Buttons are `<button>`, links are `<a>`. An icon-only button needs an
   `aria-label` and a tooltip with the same text. A decorative icon needs
   `aria-hidden="true"`.
