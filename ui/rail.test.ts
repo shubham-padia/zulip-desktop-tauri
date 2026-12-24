@@ -186,6 +186,8 @@ test("the menu that a key opens is at the organization", () => {
         1,
         [30, 90],
     );
+    // The user goes on there after the menu.
+    expect(document.activeElement).toBe(button("b"));
 });
 
 test("a right-click on Windows is not a key", () => {

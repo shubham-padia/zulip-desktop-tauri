@@ -322,6 +322,11 @@ function organization_button(
             if (is_dragging()) {
                 return;
             }
+            // VoiceOver opens the menu with a simulated click, which takes the focus
+            // from the button.
+            if (!is_from_mouse(event) && event.currentTarget instanceof HTMLElement) {
+                event.currentTarget.focus();
+            }
             run(open_menu(organization_id, event));
         }}
     >
