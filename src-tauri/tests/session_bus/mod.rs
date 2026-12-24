@@ -32,11 +32,12 @@ impl SessionBus {
         })
     }
 
-    /// Lets `desktop` show the notifications, until the connection is dropped.
-    pub(crate) fn show_notifications(&self, desktop: impl Interface) -> zbus::Result<Connection> {
+    /// Lets `desktop` answer the app at `path`, until the connection is dropped.
+    /// Its name on the bus is that of its interface, as for most desktops.
+    pub(crate) fn serve<I: Interface>(&self, path: &str, desktop: I) -> zbus::Result<Connection> {
         connection::Builder::address(self.address.as_str())?
-            .name("org.freedesktop.Notifications")?
-            .serve_at("/org/freedesktop/Notifications", desktop)?
+            .name(I::name().as_str())?
+            .serve_at(path, desktop)?
             .build()
     }
 

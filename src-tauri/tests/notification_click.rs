@@ -105,7 +105,9 @@ impl Desktop {
 #[ignore = "it opens the app, so it needs a display"]
 fn the_window_comes_to_the_front() {
     let bus = SessionBus::start().unwrap();
-    let _desktop = bus.show_notifications(Desktop::default()).unwrap();
+    let _desktop = bus
+        .serve("/org/freedesktop/Notifications", Desktop::default())
+        .unwrap();
     let (listener, address) = app::listen().unwrap();
     app::serve(listener, |path| (path == "/").then(|| PAGE.to_owned()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();

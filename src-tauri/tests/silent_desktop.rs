@@ -80,9 +80,12 @@ fn notifications_end_without_an_answer() {
     let (sender, connections) = mpsc::channel();
     let bus = SessionBus::start().unwrap();
     let _desktop = bus
-        .show_notifications(Desktop {
-            connections: sender,
-        })
+        .serve(
+            "/org/freedesktop/Notifications",
+            Desktop {
+                connections: sender,
+            },
+        )
         .unwrap();
     let (sender, requests) = mpsc::channel();
     let (listener, address) = app::listen().unwrap();

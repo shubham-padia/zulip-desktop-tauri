@@ -72,10 +72,13 @@ fn check_notification(
     let (text_sender, texts) = mpsc::channel();
     let (id_sender, closed_ids) = mpsc::channel();
     let bus = SessionBus::start()?;
-    let _desktop = bus.show_notifications(Desktop {
-        texts: text_sender,
-        closed_ids: id_sender,
-    })?;
+    let _desktop = bus.serve(
+        "/org/freedesktop/Notifications",
+        Desktop {
+            texts: text_sender,
+            closed_ids: id_sender,
+        },
+    )?;
     let (listener, address) = app::listen()?;
     let page = format!("<!DOCTYPE html><script>{script}</script>");
     app::serve(listener, move |path| (path == "/").then(|| page.clone()));
