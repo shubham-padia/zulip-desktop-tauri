@@ -111,13 +111,15 @@ function follow_size(): void {
 // A button that moves in the list loses the focus.
 function keep_focus(change: () => void): void {
     const focused = document.hasFocus() ? document.activeElement : null;
+    // WebKit wouldn't show the focus that a script gives back.
+    const is_focus_visible = focused?.matches(":focus-visible") === true;
     change();
     if (
         focused instanceof HTMLElement &&
         focused !== document.activeElement &&
         element.contains(focused)
     ) {
-        focused.focus();
+        focused.focus({focusVisible: is_focus_visible});
     }
 }
 
