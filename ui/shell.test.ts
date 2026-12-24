@@ -27,12 +27,29 @@ test("the page of an organization covers its place in the window", () => {
 
     shell.resize();
 
-    expect(commands.place_page).toHaveBeenCalledExactlyOnceWith({
-        top: 30,
-        right: 0,
-        bottom: 0,
-        left: 60,
-    });
+    expect(commands.place_page).toHaveBeenCalledExactlyOnceWith(
+        {
+            top: 30,
+            right: 0,
+            bottom: 0,
+            left: 60,
+        },
+        1,
+    );
+});
+
+test("the page of an organization keeps its place with other pixels", () => {
+    shell.show(example_snapshot(a));
+
+    for (const ratio of [2, 1]) {
+        shell.change_pixel_ratio(ratio);
+        expect(commands.place_page).toHaveBeenLastCalledWith(expect.anything(), ratio);
+    }
+
+    shell.show({...example_snapshot(a), view: "settings"});
+    vi.clearAllMocks();
+    shell.change_pixel_ratio(1);
+    expect(commands.place_page).not.toHaveBeenCalled();
 });
 
 test("the page of an organization is hidden while the shell shows something else", () => {
@@ -44,7 +61,7 @@ test("the page of an organization is hidden while the shell shows something else
     );
 
     expect(document.querySelector(".web-area")).toBeNull();
-    expect(commands.place_page).toHaveBeenCalledExactlyOnceWith(null);
+    expect(commands.place_page).toHaveBeenCalledExactlyOnceWith(null, 1);
 });
 
 test("the title says what the app shows", () => {

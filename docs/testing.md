@@ -61,6 +61,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `go_back`            | Linux          | going back from an invitation opens the login page               |
 | `hidden_print`       | Linux          | only the open page can print                                     |
 | `hung_page`          | Linux          | a page can load again if it hangs; add `--test-threads=1`        |
+| `larger_text`        | Linux          | the list has its room if the text of the system is larger        |
 | `links`              | Linux          | links open in the browser                                        |
 | `list_menu`          | Linux          | the list keeps the keyboard after its menu                       |
 | `login`              | Linux          | a login comes back from the browser                              |

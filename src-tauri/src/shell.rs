@@ -281,6 +281,17 @@ pub(crate) fn update_title(app: &AppHandle) {
     }
 }
 
+/// How many logical pixels a CSS pixel of the shell has. This is more than one if
+/// the user makes the text of the system larger, except on macOS.
+pub(crate) fn text_scale(app: &AppHandle, device_pixel_ratio: f64) -> f64 {
+    if cfg!(target_os = "macos") {
+        return 1.0;
+    }
+    window(app)
+        .and_then(|window| window.scale_factor().ok())
+        .map_or(1.0, |scale_factor| device_pixel_ratio / scale_factor)
+}
+
 /// Changes the colors behind the pages to those of the theme, or of a page that
 /// has loaded.
 pub(crate) fn show_colors(app: &AppHandle) {

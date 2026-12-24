@@ -358,7 +358,12 @@ async function open_menu(organization_id: OrganizationId, event: MouseEvent): Pr
     is_menu_from_key = !is_mouse_used;
     try {
         // This takes until the menu has closed.
-        await commands.open_organization_menu(organization_id, is_mouse_used, menu_position(event));
+        await commands.open_organization_menu(
+            organization_id,
+            is_mouse_used,
+            devicePixelRatio,
+            menu_position(event),
+        );
     } finally {
         is_menu_from_key = false;
     }

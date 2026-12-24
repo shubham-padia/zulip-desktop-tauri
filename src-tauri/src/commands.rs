@@ -157,9 +157,13 @@ pub(crate) fn open_organization_menu(
     app: AppHandle,
     organization_id: OrganizationId,
     is_from_mouse: bool,
+    device_pixel_ratio: f64,
     position: Option<(f64, f64)>,
 ) {
-    let position = position.map(LogicalPosition::from);
+    let position = position.map(|(x, y)| {
+        let text_scale = shell::text_scale(&app, device_pixel_ratio);
+        LogicalPosition::new(x * text_scale, y * text_scale)
+    });
     if let Err(error) = organization_menu::open(&app, organization_id, is_from_mouse, position) {
         log::error!("Could not open the menu of an organization: {error}");
     }
@@ -292,8 +296,10 @@ pub(crate) fn place_page(
     app: AppHandle,
     layout: State<'_, PageLayout>,
     insets: Option<PageInsets>,
+    device_pixel_ratio: f64,
 ) {
-    layout.set(insets);
+    let text_scale = shell::text_scale(&app, device_pixel_ratio);
+    layout.set(insets.map(|insets| insets.scaled(text_scale)));
     pages::lay_out(&app);
 }
 

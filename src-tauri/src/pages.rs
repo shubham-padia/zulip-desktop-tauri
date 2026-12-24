@@ -64,7 +64,8 @@ const OPENING_INTERVAL: Duration = Duration::from_mins(1);
 const EXIT_FULL_SCREEN: &str =
     "if (document.fullscreenElement !== null) void document.exitFullscreen();";
 
-/// The space that the shell needs on each side of the page, in CSS pixels.
+/// The space that the shell needs on each side of the page. The shell gives it
+/// in CSS pixels, which are larger than logical ones if the text is.
 ///
 /// With this, a page can follow the size of the window without waiting for the
 /// shell.
@@ -84,6 +85,15 @@ impl PageInsets {
         bottom: 0.0,
         left: 0.0,
     };
+
+    pub(crate) fn scaled(self, scale: f64) -> Self {
+        Self {
+            top: self.top * scale,
+            right: self.right * scale,
+            bottom: self.bottom * scale,
+            left: self.left * scale,
+        }
+    }
 
     fn bounds(self, window: LogicalSize<f64>) -> Rect {
         let width = (window.width - self.left - self.right).max(0.0);

@@ -75,11 +75,13 @@ export async function disconnect_organization(organization_id: OrganizationId): 
 export async function open_organization_menu(
     organization_id: OrganizationId,
     is_from_mouse: boolean,
+    device_pixel_ratio: number,
     position: [number, number] | null,
 ): Promise<void> {
     await invoke("open_organization_menu", {
         organizationId: organization_id,
         isFromMouse: is_from_mouse,
+        devicePixelRatio: device_pixel_ratio,
         position,
     });
 }
@@ -185,8 +187,11 @@ export async function restart(): Promise<void> {
     await invoke("restart");
 }
 
-export async function place_page(insets: PageInsets | null): Promise<void> {
-    await invoke("place_page", {insets});
+export async function place_page(
+    insets: PageInsets | null,
+    device_pixel_ratio: number,
+): Promise<void> {
+    await invoke("place_page", {insets, devicePixelRatio: device_pixel_ratio});
 }
 
 // The snapshot's `update` says how the check goes.

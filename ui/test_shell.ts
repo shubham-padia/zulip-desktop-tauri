@@ -11,6 +11,8 @@ type TestShell = {
     show: (snapshot: Snapshot) => void;
     // What happens when the size of something changes.
     resize: () => void;
+    // What happens when the window moves to a monitor with other pixels.
+    change_pixel_ratio: (ratio: number) => void;
 };
 
 export async function start_shell(): Promise<TestShell> {
@@ -34,6 +36,11 @@ export async function start_shell(): Promise<TestShell> {
             }
         },
     );
+    let resolution = new EventTarget();
+    vi.stubGlobal("matchMedia", () => {
+        resolution = new EventTarget();
+        return resolution;
+    });
     Element.prototype.scrollIntoView = vi.fn();
     vi.mocked(commands.get_translation).mockResolvedValue({locale: "en", messages: {}});
     await initialize();
@@ -44,6 +51,10 @@ export async function start_shell(): Promise<TestShell> {
             for (const callback of resize_callbacks) {
                 callback();
             }
+        },
+        change_pixel_ratio(ratio) {
+            vi.stubGlobal("devicePixelRatio", ratio);
+            resolution.dispatchEvent(new Event("change"));
         },
     };
 }

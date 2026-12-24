@@ -69,6 +69,7 @@ export async function initialize(): Promise<void> {
         announce_live_regions(document.body);
     }
     web_area_observer = new ResizeObserver(place_page);
+    follow_pixel_ratio();
     set_draw(draw);
     window.addEventListener("online", () => {
         run(commands.retry_connection(null));
@@ -332,22 +333,40 @@ function follow_web_area(): void {
     web_area_observer.disconnect();
     web_area = new_web_area;
     if (web_area === null) {
-        run(commands.place_page(null));
+        run(commands.place_page(null, devicePixelRatio));
     } else {
         web_area_observer.observe(web_area);
     }
+}
+
+// The size in CSS pixels can stay the same, for example if the user moves the
+// window to another monitor.
+function follow_pixel_ratio(): void {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+        "change",
+        () => {
+            follow_pixel_ratio();
+            if (web_area !== null) {
+                place_page();
+            }
+        },
+        {once: true},
+    );
 }
 
 function place_page(): void {
     assert(web_area !== null);
     const {top, right, bottom, left} = web_area.getBoundingClientRect();
     run(
-        commands.place_page({
-            top,
-            right: window.innerWidth - right,
-            bottom: window.innerHeight - bottom,
-            left,
-        }),
+        commands.place_page(
+            {
+                top,
+                right: window.innerWidth - right,
+                bottom: window.innerHeight - bottom,
+                left,
+            },
+            devicePixelRatio,
+        ),
     );
 }
 
