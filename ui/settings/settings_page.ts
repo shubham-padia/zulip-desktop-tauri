@@ -86,7 +86,7 @@ function get_no_results_text(query: string): string {
     return $t({defaultMessage: "No settings match “{query}”."}, {query});
 }
 
-export function close_settings(): void {
+function close_settings(): void {
     settings_state.query = "";
     actions.run_in_background(commands.show_view(settings_state.view_before));
 }
