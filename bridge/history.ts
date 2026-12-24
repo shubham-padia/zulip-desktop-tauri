@@ -13,7 +13,9 @@ export function watch_history(): void {
     if ("navigation" in globalThis) {
         const {navigation} = globalThis;
         const report_navigation = (): void => {
-            report(navigation.canGoBack);
+            // If the server was down during a reload, WebKitGTK has the page twice in
+            // `navigation`. The first page then seems to have one before it.
+            report(navigation.canGoBack && window.history.length > 1);
         };
         report_navigation();
         navigation.addEventListener("currententrychange", report_navigation);
