@@ -81,6 +81,14 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 On Linux, some of them need xdotool, a window manager or Wayland.
 [ci.yml](../.github/workflows/ci.yml) shows how to start each one.
 
+On a server or in a container, give these tests a screen that nobody sees, and a
+session bus. On Ubuntu, that needs the packages `dbus` and `xvfb`:
+
+```bash
+xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" \
+  dbus-run-session cargo test --test isolation -- --ignored
+```
+
 ## Run only a part
 
 ```bash
