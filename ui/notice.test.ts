@@ -176,11 +176,11 @@ test("closing a notice gives the keyboard to what is below it", () => {
     shell.show({...example_snapshot(a), save_error: "failed"});
     button("Close").focus();
     shell.show(example_snapshot(a));
-    expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    expect(commands.focus_page).toHaveBeenCalledOnce();
 
     shell.show({...example_snapshot(a), view: "settings", save_error: "failed"});
     button("Close").focus();
     shell.show({...example_snapshot(a), view: "settings"});
     expect(document.activeElement).toBe(document.querySelector("main"));
-    expect(commands.activate_organization).toHaveBeenCalledOnce();
+    expect(commands.focus_page).toHaveBeenCalledOnce();
 });

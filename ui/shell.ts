@@ -225,9 +225,7 @@ function keep_focus(change: () => void): void {
     if (pane.querySelector(".web-area") !== null) {
         // A page that just appeared already has the keyboard.
         if (web_area !== null) {
-            const organization_id = last_snapshot?.active_organization_id;
-            assert(organization_id !== undefined && organization_id !== null);
-            actions.run_in_background(commands.activate_organization(organization_id));
+            actions.run_in_background(commands.focus_page());
         }
         return;
     }
