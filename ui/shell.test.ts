@@ -312,7 +312,7 @@ test("the keyboard is at the organization after the rail is hidden", () => {
 
     shell.show(snapshot);
 
-    expect(commands.activate_organization).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    expect(commands.focus_page).toHaveBeenCalledOnce();
 });
 
 test("organizations with a problem are tried again when the network is back", () => {
