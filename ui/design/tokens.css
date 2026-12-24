@@ -75,3 +75,14 @@
 :root[data-theme="dark"] {
     color-scheme: dark;
 }
+
+/* The user asks the system for more contrast: soft text and thin lines become clear. */
+@media (prefers-contrast: more) {
+    :root {
+        --c-icon: var(--c-ink);
+        --p-soft: var(--p-ink);
+        --p-line: light-dark(hsl(246deg 30% 25% / 60%), hsl(246deg 60% 90% / 60%));
+        --p-key-line: var(--p-ink);
+        --p-field-line: var(--p-ink);
+    }
+}
