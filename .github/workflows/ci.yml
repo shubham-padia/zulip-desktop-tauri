@@ -107,12 +107,12 @@ jobs:
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
             cargo test --locked -p zulip-desktop --test first_frame -- --ignored
       # Openbox gives the window the keyboard, and lets a video cover the screen.
-      - name: Check pictures, printing, links, logins, shortcuts, the keyboard after a menu, and the full screen
+      - name: Check closing, pictures, printing, links, logins, shortcuts, the keyboard after a menu, and the full screen
         if: runner.os == 'Linux'
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session sh -c '
             openbox &
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test copied_picture --test hidden_print --test links --test list_menu --test login --test shortcuts --test video_place -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test closing --test copied_picture --test hidden_print --test links --test list_menu --test login --test shortcuts --test video_place -- --ignored
           '
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'

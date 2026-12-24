@@ -53,6 +53,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | -------------------- | -------------- | ---------------------------------------------------------------- |
 | `downloads`          | all            | only the open page saves files                                   |
 | `background_page`    | Linux, Windows | a hidden page leaves the keyboard alone                          |
+| `closing`            | Linux          | the app goes on without its window                               |
 | `copied_picture`     | Linux          | other programs get a picture that the user copies                |
 | `first_frame`        | Linux          | the window starts with the color of the list                     |
 | `go_back`            | Linux          | going back from an invitation opens the login page               |
