@@ -99,6 +99,19 @@ The logs and the profiles are where each system keeps such data. Administrators
 have their own file. See [managed installations](managed-installations.md).
 Other users of the computer can't open the app's folders.
 
+## People who come from zulip-desktop
+
+This app is installed next to zulip-desktop, and both can be open.
+
+- The first start copies the organizations, the settings and the position of the
+  window. Later starts don't, whatever people do in zulip-desktop.
+- People log in again, because WebKit and WebView2 can't use the session of
+  Electron. Drafts and the size of the text stay behind too.
+- The app doesn't copy the choice to start at login. zulip-desktop may still do
+  that, and two apps would open.
+- If the app can't read an old file, it tells the user once. It still tries to
+  read a damaged list of organizations at each start.
+
 ## Isolation of pages on Linux
 
 WebKitGTK 4.1 only keeps the processes of pages away from the user's files if the
