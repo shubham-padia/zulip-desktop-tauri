@@ -40,6 +40,8 @@ impl From<reqwest::Error> for ServerError {
         let error = error.without_url();
         match certificate_problem(&error) {
             Some(problem) => Self::InvalidCertificate(problem, error),
+            // The server answers, but always with another address.
+            None if error.is_redirect() => Self::RefusedRedirect,
             None => Self::Unreachable(error),
         }
     }
@@ -466,6 +468,29 @@ mod tests {
         let (url, _) = serve("302 Found\r\nLocation: http://b.test", String::new());
 
         let error = wait_for(client(&Proxy::Direct).fetch_info(&url, Redirects::None)).unwrap_err();
+
+        assert!(matches!(error, ServerError::RefusedRedirect), "{error}");
+        assert_eq!(error.connection_problem(), None);
+    }
+
+    #[test]
+    fn an_organization_still_opens_after_redirects_in_a_circle() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url: ServerUrl = format!("http://{}", listener.local_addr().unwrap())
+            .parse()
+            .unwrap();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                // A login that needs cookies does this. The page has them.
+                let _ = stream.read(&mut [0; 4096]);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: /\r\nContent-Length: 0\r\n\
+                      Connection: close\r\n\r\n",
+                );
+            }
+        });
+
+        let error = fetch(&url).unwrap_err();
 
         assert!(matches!(error, ServerError::RefusedRedirect), "{error}");
         assert_eq!(error.connection_problem(), None);
