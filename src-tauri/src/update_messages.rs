@@ -216,6 +216,11 @@ async fn show_result(app: &AppHandle) {
 
 async fn show_ready(app: &AppHandle, version: String, origin: Origin) {
     set_download_awaited(app, false);
+    *lock(&app.state::<Announcements>().ready) = Some(version.clone());
+    if !installation::has_enough_space() {
+        explain_full_disk(app);
+        return;
+    }
     let (text, refuse) = if installation::find(app) == Installation::WithPermission {
         let text = tr_with(
             "To install version {version}, your computer asks for permission.",
@@ -229,7 +234,6 @@ async fn show_ready(app: &AppHandle, version: String, origin: Origin) {
         );
         (text, tr("Install later"))
     };
-    *lock(&app.state::<Announcements>().ready) = Some(version);
     let question = question(
         tr("A new version of Zulip is ready."),
         text,
@@ -264,6 +268,17 @@ async fn offer_version(app: &AppHandle, version: &str, origin: Origin) {
 async fn explain_failed_install(app: &AppHandle, version: &str, origin: Origin) {
     let title = tr_with("Couldn't install Zulip {version}.", &[("version", version)]);
     offer_website(app, title, get_latest(), origin).await;
+}
+
+/// Tells the user why the update that was downloaded can't be installed.
+pub(crate) fn explain_full_disk(app: &AppHandle) {
+    let status = updates::status(app);
+    let version = status.version().unwrap_or_default();
+    show_message(
+        app,
+        tr_with("Couldn't install Zulip {version}.", &[("version", version)]),
+        tr("There isn't enough space on your disk. Make room, then try again."),
+    );
 }
 
 async fn explain_failed_download(app: &AppHandle, version: &str, is_offline: bool, origin: Origin) {

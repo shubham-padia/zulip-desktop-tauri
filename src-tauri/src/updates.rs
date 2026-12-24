@@ -400,6 +400,10 @@ fn follow_settings(app: &AppHandle) {
 
 /// Quits, installs the update that was downloaded, and starts the app again.
 pub(crate) fn restart(app: &AppHandle) {
+    if !installation::has_enough_space() {
+        update_messages::explain_full_disk(app);
+        return;
+    }
     app.state::<Updates>()
         .has_agreed
         .store(true, Ordering::Relaxed);
@@ -436,6 +440,10 @@ pub(crate) fn install(app: &AppHandle) {
         return;
     }
     if !installation::find(app).installs_at_exit(updates.has_agreed.load(Ordering::Relaxed)) {
+        return;
+    }
+    if !installation::has_enough_space() {
+        log::error!("Could not install the update: the disk is full");
         return;
     }
     let package = match download_folder(app).and_then(|folder| Ok(fs::read(folder.join(PACKAGE))?))

@@ -256,6 +256,7 @@
     "The server may be down for a short time, it may have moved, or your network may need a proxy.": "The server may be down for a short time, it may have moved, or your network may need a proxy.",
     "The server may be down for a short time, it may have moved, or your proxy settings may be wrong.": "The server may be down for a short time, it may have moved, or your proxy settings may be wrong.",
     "Theme": "Theme",
+    "There isn't enough space on your disk. Make room, then try again.": "There isn't enough space on your disk. Make room, then try again.",
     "These rules have no proxy server for http addresses. Zulip connects to those without a proxy.": "These rules have no proxy server for http addresses. Zulip connects to those without a proxy.",
     "These rules have no proxy server for https addresses. Zulip can't connect to those.": "These rules have no proxy server for https addresses. Zulip can't connect to those.",
     "These rules have no proxy server for https addresses. Zulip connects to those without a proxy.": "These rules have no proxy server for https addresses. Zulip connects to those without a proxy.",

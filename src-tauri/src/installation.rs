@@ -1,6 +1,7 @@
 //! Finds out how this copy of the app can be replaced.
 
-#[cfg(unix)]
+#[cfg(windows)]
+use std::env;
 use std::path::Path;
 
 #[cfg(unix)]
@@ -14,9 +15,15 @@ use tauri::{
     AppHandle, Config,
     utils::{config::BundleType, platform},
 };
+#[cfg(windows)]
+use winsafe::GetDiskFreeSpaceEx;
 use zulip_desktop_core::Installation;
 
 use crate::updates;
+
+/// Several times what the app and the temporary files of the installer need.
+#[cfg(windows)]
+const LEAST_FREE_SPACE: u64 = 200 * 1024 * 1024;
 
 /// Whether the system's package manager installs new versions of the app.
 ///
@@ -78,6 +85,33 @@ fn find_own(_app: &AppHandle) -> Installation {
     }
 }
 
+/// Whether an update can be installed without a risk for the app.
+///
+/// The installer for Windows writes over the old program. If the disk is full by
+/// then, the app doesn't start anymore.
+#[cfg(windows)]
+pub(crate) fn has_enough_space() -> bool {
+    let program = env::current_exe().unwrap_or_default();
+    [program.parent(), Some(&env::temp_dir())]
+        .into_iter()
+        .flatten()
+        // The installer can still find out what this can't.
+        .all(|folder| free_space(folder).is_none_or(|space| space >= LEAST_FREE_SPACE))
+}
+
+/// The updater only replaces the app when the new one is complete.
+#[cfg(unix)]
+pub(crate) const fn has_enough_space() -> bool {
+    true
+}
+
+#[cfg(windows)]
+fn free_space(folder: &Path) -> Option<u64> {
+    let mut space = 0;
+    GetDiskFreeSpaceEx(Some(folder.to_str()?), Some(&mut space), None, None).ok()?;
+    Some(space)
+}
+
 #[cfg(unix)]
 fn check_folders(folders: &[&Path]) -> Installation {
     let errors = folders
@@ -124,5 +158,17 @@ mod tests {
         ] {
             assert_eq!(check_folders(&folders.map(Path::new)), Installation::Manual);
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_folder_that_exists_has_free_space() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(free_space(folder.path()).unwrap() > 0);
+        assert_eq!(free_space(&folder.path().join("missing")), None);
     }
 }

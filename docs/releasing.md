@@ -64,6 +64,9 @@ installed. The app only offers the new version to these users.
 If an update could not be installed, the app tries once more. After that, it
 says so and doesn't try the same version again by itself.
 
+On Windows, the installer writes over the old program, so the app doesn't start
+it with less than 200 MB of free space. It tells the user why.
+
 The `updates` release on GitHub holds `stable.json` and `beta.json`, which
 name the newest version and its files. The app installs a file only if it
 was signed with the updater's key for exactly that version.
