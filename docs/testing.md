@@ -56,7 +56,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `background_page`    | Linux, Windows | a hidden page leaves the keyboard alone                          |
 | `closing`            | Linux          | the app goes on without its window                               |
 | `copied_picture`     | Linux          | other programs get a picture that the user copies                |
-| `first_frame`        | Linux          | the window starts with the color of the list                     |
+| `first_frame`        | Linux          | the window starts in the theme that the user chose               |
 | `go_back`            | Linux          | going back from an invitation opens the login page               |
 | `hidden_print`       | Linux          | only the open page can print                                     |
 | `hung_page`          | Linux          | a page can load again if it hangs; add `--test-threads=1`        |

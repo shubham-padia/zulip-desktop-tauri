@@ -101,11 +101,11 @@ jobs:
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
             cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test open_menu --test go_back --test hung_page -- --ignored --test-threads=1
-      - name: Check the color of the window before it shows anything
+      - name: Check the colors of the window while the app starts
         if: runner.os == 'Linux'
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
-            cargo test --locked -p zulip-desktop --test first_frame -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test first_frame -- --ignored
       # Openbox gives the window the keyboard, and lets a video cover the screen.
       - name: Check closing, pictures, printing, links, logins, shortcuts, the keyboard after a menu, and the full screen
         if: runner.os == 'Linux'

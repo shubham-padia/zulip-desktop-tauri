@@ -135,6 +135,7 @@ function draw(): void {
     const {settings, locked} = last_snapshot.settings;
     const snapshot = {...last_snapshot, settings: {settings: with_unsaved(settings), locked}};
     show_theme(snapshot);
+    document.body.hidden = false;
     follow_connections(snapshot.organizations);
     clearTimeout(countdown);
     const is_first_start = snapshot.view !== "settings" && snapshot.organizations.length === 0;

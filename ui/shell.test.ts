@@ -92,6 +92,15 @@ test("settings that the menu opens have the focus", () => {
     expect(document.activeElement).toBe(settings_button);
 });
 
+test("the shell appears once it knows the theme", () => {
+    // As in index.html.
+    document.body.hidden = true;
+
+    shell.show(example_snapshot(a));
+
+    expect(document.body.hidden).toBe(false);
+});
+
 test("F6 moves the keyboard between the rail and the page", () => {
     // Rust sends this if the page of an organization had the keyboard.
     window.dispatchEvent(new Event("focus-rail"));

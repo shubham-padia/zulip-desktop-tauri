@@ -4,6 +4,16 @@ html {
     height: 100%;
 }
 
+/* Until the shell knows which theme the user chose, the window has the color of the
+   frame. With a dark color scheme, the web view would draw its own color over that. */
+.app[hidden] {
+    display: none;
+}
+
+:root:has(> .app[hidden]) {
+    color-scheme: light;
+}
+
 /* These keep the keyboard focus while they do nothing, unlike a button with the
    attribute `disabled`. */
 .tool[aria-disabled="true"] {
