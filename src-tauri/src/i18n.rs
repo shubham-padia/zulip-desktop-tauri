@@ -35,7 +35,7 @@ pub(crate) fn tr_with(english: &'static str, values: &[(&str, &str)]) -> String 
 }
 
 /// The name of an organization, with the user if they have another account there.
-/// `display_name` in `ui/organization.ts` does the same.
+/// `get_display_name` in `ui/organization.ts` does the same.
 pub(crate) fn display_name(state: &State, organization: &Organization) -> String {
     let name = isolate(&organization.name);
     match state.account(organization) {

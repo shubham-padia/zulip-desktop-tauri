@@ -5,13 +5,13 @@ import {type TemplateResult, html, nothing} from "lit-html";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {run} from "./actions.ts";
+import {run_in_background} from "./actions.ts";
 import * as commands from "./commands.ts";
-import {save_error_text} from "./errors.ts";
+import {describe_save_failure} from "./errors.ts";
 import {$t} from "./i18n.ts";
-import {icon} from "./icons.ts";
-import {active_organization, display_url} from "./organization.ts";
-import {platform} from "./platform.ts";
+import {render_icon} from "./icons.ts";
+import {get_active_organization, get_display_url} from "./organization.ts";
+import {get_platform} from "./platform.ts";
 import {redraw} from "./redraw.ts";
 
 const FULL_SCREEN_NOTICE_MS = 3000;
@@ -28,49 +28,49 @@ let full_screen_timer: ReturnType<typeof setTimeout> | undefined;
 const dismissed_organization_ids = new Set<OrganizationId>();
 let is_new_login_notice_dismissed = false;
 
-export function notice(snapshot: Snapshot): TemplateResult | typeof nothing {
+export function render_notice(snapshot: Snapshot): TemplateResult | typeof nothing {
     follow_full_screen(snapshot);
     if (snapshot.save_error !== null) {
         return html`<div class="notice is-error" role="alert">
-            ${icon("exclamation-circle")}
-            <p>${save_error_text(snapshot.save_error)}</p>
+            ${render_icon("exclamation-circle")}
+            <p>${describe_save_failure(snapshot.save_error)}</p>
             <button
                 type="button"
                 class="button"
                 @click=${() => {
-                    run(commands.retry_unsaved_change());
+                    run_in_background(commands.retry_unsaved_change());
                 }}
             >
                 ${$t({defaultMessage: "Try again"})}
             </button>
-            ${close_button(() => {
-                run(commands.dismiss_unsaved_change());
+            ${render_close_button(() => {
+                run_in_background(commands.dismiss_unsaved_change());
             })}
         </div>`;
     }
-    const status = status_notice(snapshot);
-    return status === null ? nothing : status_template(status);
+    const status = get_status_notice(snapshot);
+    return status === null ? nothing : render_status_notice(status);
 }
 
 // What a screen reader says about a notice that is no alert.
-export function notice_announcement(snapshot: Snapshot): string {
-    return snapshot.save_error === null ? (status_notice(snapshot)?.text ?? "") : "";
+export function get_notice_announcement(snapshot: Snapshot): string {
+    return snapshot.save_error === null ? (get_status_notice(snapshot)?.text ?? "") : "";
 }
 
-function status_notice(snapshot: Snapshot): StatusNotice | null {
+function get_status_notice(snapshot: Snapshot): StatusNotice | null {
     if (is_full_screen_notice_shown) {
-        return full_screen_notice();
+        return get_full_screen_notice();
     }
     // These are about one organization, so they belong only above its page.
     return snapshot.view === "organization"
-        ? (new_login_notice(snapshot) ?? outdated_server_notice(snapshot))
+        ? (get_new_login_notice(snapshot) ?? get_outdated_server_notice(snapshot))
         : null;
 }
 
-function status_template({text, close}: StatusNotice): TemplateResult {
+function render_status_notice({text, close}: StatusNotice): TemplateResult {
     return html`<div class="notice">
         <p>${text}</p>
-        ${close_button(close)}
+        ${render_close_button(close)}
     </div>`;
 }
 
@@ -98,19 +98,19 @@ function hide_full_screen_notice(): void {
     redraw();
 }
 
-function full_screen_notice(): StatusNotice {
+function get_full_screen_notice(): StatusNotice {
     return {
         text: $t(
             {defaultMessage: "Press {shortcut} to exit full screen."},
-            {shortcut: platform() === "macos" ? "⌃⌘F" : "F11"},
+            {shortcut: get_platform() === "macos" ? "⌃⌘F" : "F11"},
         ),
         close: hide_full_screen_notice,
     };
 }
 
 // The web view of the system can't use the logins of zulip-desktop.
-function new_login_notice(snapshot: Snapshot): StatusNotice | null {
-    const active = active_organization(snapshot);
+function get_new_login_notice(snapshot: Snapshot): StatusNotice | null {
+    const active = get_active_organization(snapshot);
     if (
         is_new_login_notice_dismissed ||
         active?.connection.type !== "logged_out" ||
@@ -130,8 +130,8 @@ function new_login_notice(snapshot: Snapshot): StatusNotice | null {
     };
 }
 
-function outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
-    const active = active_organization(snapshot);
+function get_outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
+    const active = get_active_organization(snapshot);
     if (
         active === undefined ||
         active.outdated_version === null ||
@@ -147,7 +147,7 @@ function outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
                 defaultMessage:
                     "{address} runs an outdated Zulip Server version {version}. It may not fully work in this app.",
             },
-            {address: display_url(active.url), version: active.outdated_version},
+            {address: get_display_url(active.url), version: active.outdated_version},
         ),
         close() {
             dismissed_organization_ids.add(active.organization_id);
@@ -156,7 +156,7 @@ function outdated_server_notice(snapshot: Snapshot): StatusNotice | null {
     };
 }
 
-function close_button(on_click: () => void): TemplateResult {
+function render_close_button(on_click: () => void): TemplateResult {
     const label = $t({defaultMessage: "Close"});
     return html`<button
         type="button"
@@ -165,6 +165,6 @@ function close_button(on_click: () => void): TemplateResult {
         aria-label=${label}
         @click=${on_click}
     >
-        ${icon("close")}
+        ${render_icon("close")}
     </button>`;
 }

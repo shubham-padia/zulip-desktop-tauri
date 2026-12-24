@@ -41,7 +41,7 @@ export function set_translation({locale, messages}: Translation): void {
 }
 
 // People look for the name of a language in that language.
-export function name_of_language(locale: string): string {
+export function get_language_display_name(locale: string): string {
     switch (locale) {
         // Chromium only has English names for these, as in WebView2.
         case "be":
@@ -88,7 +88,7 @@ export function name_of_language(locale: string): string {
 // Tag every string that a user can see with this. A tool collects the tagged
 // strings for the translators, so defaultMessage has to be a literal.
 export function $t(descriptor: Message, values: Values = {}): string {
-    return intl.formatMessage(with_id(descriptor), isolate(values));
+    return intl.formatMessage(add_message_id(descriptor), isolate(values));
 }
 
 // For a sentence with elements in it. Each tag in the message, such as
@@ -97,10 +97,10 @@ export function $t_html(
     descriptor: Message,
     elements: Record<string, (content: (string | TemplateResult)[]) => TemplateResult>,
 ): unknown {
-    return intl_with_elements.formatMessage(with_id(descriptor), elements);
+    return intl_with_elements.formatMessage(add_message_id(descriptor), elements);
 }
 
-function with_id(descriptor: Message): Message & {id: string} {
+function add_message_id(descriptor: Message): Message & {id: string} {
     return {...descriptor, id: descriptor.defaultMessage};
 }
 

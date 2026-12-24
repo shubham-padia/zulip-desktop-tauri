@@ -3,15 +3,15 @@ import {ifDefined} from "lit-html/directives/if-defined.js";
 
 import type {EffectiveSettings} from "../../generated/EffectiveSettings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {change_setting, change_settings, run} from "../actions.ts";
+import {change_setting, change_settings, run_in_background} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
 
-import {type Row, type Section, checkbox_row, result_text} from "./rows.ts";
+import {type Row, type Section, build_checkbox_row, render_result_text} from "./rows.ts";
 
 const DOWNLOAD_URL = "https://zulip.com/apps/";
 
-export function updates_section(snapshot: Snapshot): Section {
+export function build_updates_section(snapshot: Snapshot): Section {
     const {settings, update, updated_by_package_manager} = snapshot;
     const title = $t({defaultMessage: "Updates"});
     // A copy that a developer built never looks for updates.
@@ -25,18 +25,18 @@ export function updates_section(snapshot: Snapshot): Section {
                 title,
                 is_title_hidden: true,
                 rows: [
-                    version_row(snapshot),
+                    build_version_row(snapshot),
                     ...(can_update
                         ? [
-                              checkbox_row(settings, "update_automatically", {
+                              build_checkbox_row(settings, "update_automatically", {
                                   label: updated_by_package_manager
                                       ? $t({defaultMessage: "Tell me about new versions"})
                                       : $t({defaultMessage: "Install updates automatically"}),
                                   on_change(is_on) {
-                                      turn_updates(settings, is_on);
+                                      set_auto_update(settings, is_on);
                                   },
                               }),
-                              checkbox_row(settings, "install_beta_updates", {
+                              build_checkbox_row(settings, "install_beta_updates", {
                                   label: $t({defaultMessage: "Get beta versions"}),
                                   hint: $t({
                                       defaultMessage: "New features sooner, with more bugs.",
@@ -51,7 +51,7 @@ export function updates_section(snapshot: Snapshot): Section {
     };
 }
 
-function version_row({update, app_version, updated_by_package_manager}: Snapshot): Row {
+function build_version_row({update, app_version, updated_by_package_manager}: Snapshot): Row {
     const label = $t({defaultMessage: "Zulip {version}"}, {version: app_version});
     const has_failed = update.kind === "failed" || update.kind === "download_failed";
     return {
@@ -62,8 +62,8 @@ function version_row({update, app_version, updated_by_package_manager}: Snapshot
                 update.kind === "unavailable"
                     ? nothing
                     : html`<div class="control">
-                          ${action_button(update, updated_by_package_manager)}${result_text(
-                              status_text(update, updated_by_package_manager),
+                          ${render_update_button(update, updated_by_package_manager)}${render_result_text(
+                              describe_update(update, updated_by_package_manager),
                               {is_failed: has_failed},
                           )}
                       </div>`
@@ -81,20 +81,20 @@ function version_row({update, app_version, updated_by_package_manager}: Snapshot
 }
 
 // One button for all of the steps, so that it keeps the focus.
-function action_button(
+function render_update_button(
     update: Snapshot["update"],
     updated_by_package_manager: boolean,
 ): TemplateResult {
     const is_ready = update.kind === "ready";
     const is_busy = update.kind === "checking" || update.kind === "downloading";
-    const {name, start} = next_step(update, updated_by_package_manager);
+    const {name, start} = get_next_step(update, updated_by_package_manager);
     return html`<button
         type="button"
         class="button ${is_ready ? "is-primary" : ""}"
         aria-disabled=${ifDefined(is_busy ? "true" : undefined)}
         @click=${() => {
             if (!is_busy) {
-                run(start());
+                run_in_background(start());
             }
         }}
     >
@@ -102,7 +102,7 @@ function action_button(
     </button>`;
 }
 
-function next_step(
+function get_next_step(
     update: Snapshot["update"],
     updated_by_package_manager: boolean,
 ): {name: string; start: () => Promise<void>} {
@@ -121,7 +121,7 @@ function next_step(
     return {name: $t({defaultMessage: "Check for updates"}), start: commands.check_for_updates};
 }
 
-function turn_updates({locked}: EffectiveSettings, is_on: boolean): void {
+function set_auto_update({locked}: EffectiveSettings, is_on: boolean): void {
     // Beta versions show as off without the updates. They stay off when the
     // user turns the updates on again.
     if (is_on || locked.includes("install_beta_updates")) {
@@ -131,7 +131,7 @@ function turn_updates({locked}: EffectiveSettings, is_on: boolean): void {
     }
 }
 
-function status_text(update: Snapshot["update"], updated_by_package_manager: boolean): string {
+function describe_update(update: Snapshot["update"], updated_by_package_manager: boolean): string {
     switch (update.kind) {
         case "idle":
             return updated_by_package_manager

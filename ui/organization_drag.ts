@@ -9,7 +9,7 @@ import assert from "minimalistic-assert";
 import type {OrganizationId} from "../generated/OrganizationId.ts";
 import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 
-import {run} from "./actions.ts";
+import {run_in_background} from "./actions.ts";
 import * as commands from "./commands.ts";
 import {redraw} from "./redraw.ts";
 
@@ -66,7 +66,7 @@ export function start_press(
     const row = rows[index]!;
     const listeners = new AbortController();
     drag = {
-        organization_ids: ids(organizations),
+        organization_ids: get_organization_ids(organizations),
         index,
         list,
         rows,
@@ -82,7 +82,7 @@ export function start_press(
     row.setPointerCapture(event.pointerId);
     const options = {signal: listeners.signal, capture: true};
     window.addEventListener("pointermove", follow_pointer, options);
-    window.addEventListener("pointerup", drop, options);
+    window.addEventListener("pointerup", drop_organization, options);
     window.addEventListener("pointercancel", end_drag, options);
     window.addEventListener("keydown", handle_key, options);
     list.addEventListener("scroll", place_rows, options);
@@ -103,8 +103,8 @@ export function is_end_of_drag(click: MouseEvent): boolean {
 
 // Call this before the rail draws a list. If it isn't the one that the drag
 // started with, the drag is over.
-export function check_drag(organizations: OrganizationSnapshot[]): void {
-    if (drag?.organization_ids.join(",") === ids(organizations).join(",")) {
+export function end_drag_if_list_changed(organizations: OrganizationSnapshot[]): void {
+    if (drag?.organization_ids.join(",") === get_organization_ids(organizations).join(",")) {
         return;
     }
     if (drag?.step === "dragging") {
@@ -113,7 +113,7 @@ export function check_drag(organizations: OrganizationSnapshot[]): void {
     forget_drag();
 }
 
-function ids(organizations: OrganizationSnapshot[]): OrganizationId[] {
+function get_organization_ids(organizations: OrganizationSnapshot[]): OrganizationId[] {
     return organizations.map(({organization_id}) => organization_id);
 }
 
@@ -123,7 +123,7 @@ function follow_pointer(event: PointerEvent): void {
     const is_main_button_pressed = event.buttons % 2 === 1;
     if (!is_main_button_pressed) {
         // The system didn't tell when the user released the button.
-        drop();
+        drop_organization();
         return;
     }
     if (step === "pressed") {
@@ -156,7 +156,7 @@ function take_focus(started: Drag): void {
     started.has_focus_of_page = !has_focus || focused_at > started.pressed_at - FOCUS_TIME;
     started.rows[started.index]!.focus({preventScroll: true});
     if (!has_focus) {
-        run(commands.focus_shell());
+        run_in_background(commands.focus_shell());
     }
 }
 
@@ -188,10 +188,10 @@ function handle_key(event: KeyboardEvent): void {
     }
 }
 
-function drop(): void {
+function drop_organization(): void {
     assert(drag !== undefined);
     const dropped = drag;
-    const step_count = moved_steps(dropped);
+    const step_count = get_moved_steps(dropped);
     if (dropped.step === "pressed" || step_count === 0) {
         end_drag();
         return;
@@ -200,12 +200,12 @@ function drop(): void {
     dropped.step = "dropped";
     give_focus_back(dropped);
     place_rows();
-    run(save(dropped, step_count));
+    run_in_background(save_order(dropped, step_count));
 }
 
 // The rows stay where they are until the new list arrives. That can be after
 // the answer.
-async function save(dropped: Drag, step_count: number): Promise<void> {
+async function save_order(dropped: Drag, step_count: number): Promise<void> {
     try {
         await commands.move_organization(dropped.organization_ids[dropped.index]!, step_count);
     } catch (error) {
@@ -229,7 +229,7 @@ function end_drag(): void {
 
 function give_focus_back({has_focus_of_page}: Drag): void {
     if (has_focus_of_page) {
-        run(commands.focus_page());
+        run_in_background(commands.focus_page());
     }
 }
 
@@ -247,11 +247,11 @@ function place_rows(): void {
         return;
     }
     const {index, rows, row_height, step} = drag;
-    const step_count = moved_steps(drag);
+    const step_count = get_moved_steps(drag);
     for (const [other_index, row] of rows.entries()) {
         let offset = 0;
         if (other_index === index) {
-            offset = step === "dropped" ? step_count * row_height : moved_distance(drag);
+            offset = step === "dropped" ? step_count * row_height : get_moved_distance(drag);
         } else if (other_index > index && other_index <= index + step_count) {
             offset = -row_height;
         } else if (other_index < index && other_index >= index + step_count) {
@@ -261,12 +261,12 @@ function place_rows(): void {
     }
 }
 
-function moved_steps(moved: Drag): number {
-    return Math.round(moved_distance(moved) / moved.row_height);
+function get_moved_steps(moved: Drag): number {
+    return Math.round(get_moved_distance(moved) / moved.row_height);
 }
 
 // The dragged row stops at the ends of the list.
-function moved_distance({
+function get_moved_distance({
     organization_ids,
     index,
     list,

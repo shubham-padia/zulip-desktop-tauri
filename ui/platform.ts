@@ -1,6 +1,6 @@
 export type Platform = "macos" | "windows" | "linux";
 
-export function platform(): Platform {
+export function get_platform(): Platform {
     const {userAgent} = navigator;
     if (userAgent.includes("Macintosh")) {
         return "macos";

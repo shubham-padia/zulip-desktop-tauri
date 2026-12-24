@@ -10,16 +10,16 @@ import {$t} from "./i18n.ts";
 import default_icon_url from "./images/zulip-icon-square.svg";
 import {redraw} from "./redraw.ts";
 
-export function active_organization({
+export function get_active_organization({
     organizations,
     active_organization_id,
 }: Snapshot): OrganizationSnapshot | undefined {
     return organizations.find((each) => each.organization_id === active_organization_id);
 }
 
-// The name, with the user if they have another account there. `display_name` in
+// The name, with the user if they have another account there. `get_display_name` in
 // `src-tauri/src/i18n.rs` does the same.
-export function display_name({name, account}: OrganizationSnapshot): string {
+export function get_display_name({name, account}: OrganizationSnapshot): string {
     if (account?.type === "user") {
         return $t({defaultMessage: "{name} ({user})"}, {name, user: account.name});
     }
@@ -30,7 +30,7 @@ export function display_name({name, account}: OrganizationSnapshot): string {
 }
 
 // Nearly every address starts with https://, so only the others show it.
-export function display_url(url: ServerUrl): string {
+export function get_display_url(url: ServerUrl): string {
     return url.replace(/^https:\/\//, "");
 }
 
@@ -54,7 +54,7 @@ export function forget_icons_of_changed(
     }
 }
 
-export function organization_icon({
+export function render_organization_icon({
     icon_url,
 }: Pick<OrganizationSnapshot, "icon_url">): TemplateResult {
     const is_usable = icon_url !== null && !broken_icon_urls.has(icon_url);

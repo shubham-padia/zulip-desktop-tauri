@@ -7,11 +7,11 @@ import {redraw} from "./redraw.ts";
 import {type SectionId, show_section} from "./settings/state.ts";
 
 // The app logs why a command failed, and the shell shows it in the state.
-export function run(command: Promise<unknown>): void {
-    void ignore_failure(command);
+export function run_in_background(command: Promise<unknown>): void {
+    void log_failure(command);
 }
 
-async function ignore_failure(command: Promise<unknown>): Promise<void> {
+async function log_failure(command: Promise<unknown>): Promise<void> {
     try {
         await command;
     } catch (error) {
@@ -25,7 +25,7 @@ async function ignore_failure(command: Promise<unknown>): Promise<void> {
 // another reason in the meantime.
 let unsaved: {[Name in keyof Settings]?: Settings[Name]} = {};
 
-export function with_unsaved(settings: Settings): Settings {
+export function apply_unsaved_settings(settings: Settings): Settings {
     return {...settings, ...unsaved};
 }
 
@@ -33,12 +33,12 @@ export function change_setting<Name extends keyof Settings>(
     name: Name,
     value: Settings[Name],
 ): void {
-    run(save_settings({[name]: value}, commands.change_setting(name, value)));
+    run_in_background(save_settings({[name]: value}, commands.change_setting(name, value)));
 }
 
 // Changes all of these settings, or none of them.
 export function change_settings(values: Partial<Settings>): void {
-    run(save_settings(values, commands.change_settings(values)));
+    run_in_background(save_settings(values, commands.change_settings(values)));
 }
 
 async function save_settings(values: Partial<Settings>, saving: Promise<void>): Promise<void> {
@@ -63,5 +63,5 @@ export function open_settings(section?: SectionId): void {
     if (section !== undefined) {
         show_section(section);
     }
-    run(commands.show_view("settings"));
+    run_in_background(commands.show_view("settings"));
 }

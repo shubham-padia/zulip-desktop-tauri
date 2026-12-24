@@ -5,7 +5,7 @@ import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
 import * as commands from "../commands.ts";
 import {example_snapshot} from "../example_state.ts";
-import {platform} from "../platform.ts";
+import {get_platform} from "../platform.ts";
 import {button, is_turned_off, press, start_shell, text, type_into} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
@@ -32,7 +32,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(platform).mockReturnValue("windows");
+    vi.mocked(get_platform).mockReturnValue("windows");
     show_section("network");
     show({});
 });
@@ -89,19 +89,19 @@ test("the system decides which settings there are", () => {
     expect(modes()).toEqual(["direct", "system", "manual"]);
     expect(field_ids()).toEqual([PAC_URL, RULES, BYPASS]);
 
-    vi.mocked(platform).mockReturnValue("linux");
+    vi.mocked(get_platform).mockReturnValue("linux");
     show({proxy_mode: "manual"});
     expect(modes()).toEqual(["direct", "system", "manual"]);
     expect(field_ids()).toEqual([RULES, BYPASS]);
 
-    vi.mocked(platform).mockReturnValue("macos");
+    vi.mocked(get_platform).mockReturnValue("macos");
     show({proxy_mode: "manual"});
     expect(modes()).toEqual(["system", "manual"]);
     expect(field_ids()).toEqual([RULES]);
 });
 
 test("a setting that does not work on this system is shown until the user changes it", () => {
-    vi.mocked(platform).mockReturnValue("macos");
+    vi.mocked(get_platform).mockReturnValue("macos");
     show({proxy_mode: "direct"}, {proxy_problem: "direct_unsupported"});
 
     expect(mode_select().value).toBe("direct");
@@ -226,7 +226,7 @@ test.each([
     ["macos", "Enter a proxy server."],
     ["linux", "Enter proxy rules."],
 ] as const)("on %s, nobody is asked for a PAC script", (system, error) => {
-    vi.mocked(platform).mockReturnValue(system);
+    vi.mocked(get_platform).mockReturnValue(system);
     show({proxy_mode: "manual", proxy_rules: "proxy.test:8080"});
     type_into(RULES, "");
     save();
@@ -291,7 +291,7 @@ test("a PAC script turns the other fields off", () => {
 });
 
 test("saving a server removes a PAC script that the system can't use", () => {
-    vi.mocked(platform).mockReturnValue("macos");
+    vi.mocked(get_platform).mockReturnValue("macos");
     show(
         {
             proxy_mode: "manual",
@@ -358,7 +358,7 @@ test("an administrator can leave the address to the user", async () => {
 });
 
 test("on macOS, no address means the proxy of the computer", () => {
-    vi.mocked(platform).mockReturnValue("macos");
+    vi.mocked(get_platform).mockReturnValue("macos");
     show({proxy_mode: "manual"}, {}, ["proxy_mode"]);
 
     expect(field_ids()).toEqual([RULES]);

@@ -6,7 +6,7 @@ import {log_failure} from "./background.ts";
 import * as commands from "./commands.ts";
 import {is_in_text} from "./text_field.ts";
 
-function shortcut_for_key(event: KeyboardEvent): PageShortcut | undefined {
+function get_shortcut_from_key(event: KeyboardEvent): PageShortcut | undefined {
     if (event.key === "F5") {
         return "reload_all";
     }
@@ -31,7 +31,7 @@ function shortcut_for_key(event: KeyboardEvent): PageShortcut | undefined {
 }
 
 // In a text, these keys move the cursor to the start or the end of the line.
-function macos_history_shortcut(event: KeyboardEvent): PageShortcut | undefined {
+function get_macos_history_shortcut(event: KeyboardEvent): PageShortcut | undefined {
     if (
         !event.metaKey ||
         event.altKey ||
@@ -57,8 +57,8 @@ function is_macos_plus(event: KeyboardEvent): boolean {
     return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.key === "=";
 }
 
-function macos_shortcut(event: KeyboardEvent): PageShortcut | undefined {
-    return is_macos_plus(event) ? "zoom_in" : macos_history_shortcut(event);
+function get_macos_shortcut(event: KeyboardEvent): PageShortcut | undefined {
+    return is_macos_plus(event) ? "zoom_in" : get_macos_history_shortcut(event);
 }
 
 // Two fingers on a trackpad send many small steps, and a mouse sends large
@@ -73,7 +73,8 @@ export function listen_for_shortcuts(is_macos: boolean): void {
     }
 
     window.addEventListener("keydown", (event) => {
-        const shortcut = shortcut_for_key(event) ?? (is_macos ? macos_shortcut(event) : undefined);
+        const shortcut =
+            get_shortcut_from_key(event) ?? (is_macos ? get_macos_shortcut(event) : undefined);
         if (shortcut !== undefined) {
             report(event, shortcut);
         }

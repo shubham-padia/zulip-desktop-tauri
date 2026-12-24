@@ -2,7 +2,7 @@
 import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import {example_snapshot} from "../example_state.ts";
-import {platform} from "../platform.ts";
+import {get_platform} from "../platform.ts";
 import {start_shell} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
@@ -32,7 +32,7 @@ test.each([
     {system: "windows", settings: ["Ctrl", ","], back: ["Alt", "←"], full_screen: ["F11"]},
     {system: "linux", settings: ["Ctrl", ","], back: ["Alt", "←"], full_screen: ["F11"]},
 ] as const)("the shortcuts are those of $system", ({system, settings, back, full_screen}) => {
-    vi.mocked(platform).mockReturnValue(system);
+    vi.mocked(get_platform).mockReturnValue(system);
     shell.show({...example_snapshot(), view: "settings"});
 
     expect(keys("App settings")).toEqual(settings);

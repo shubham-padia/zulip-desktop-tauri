@@ -1,4 +1,4 @@
-import {run} from "./actions.ts";
+import {run_in_background} from "./actions.ts";
 import * as commands from "./commands.ts";
 
 const LIVE_REGIONS = '[aria-live], [role="alert"], [role="status"]';
@@ -11,7 +11,7 @@ export function announce_live_regions(root: HTMLElement): void {
         for (const region of changed_regions) {
             const text = region.textContent.replaceAll(/\s+/gu, " ").trim();
             if (region.isConnected && text !== "") {
-                run(commands.announce(text));
+                run_in_background(commands.announce(text));
             }
         }
     });

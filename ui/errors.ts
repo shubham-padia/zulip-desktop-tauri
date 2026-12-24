@@ -33,7 +33,7 @@ export function is_command_error(error: unknown): error is CommandError {
     );
 }
 
-export function save_error_text(error: SaveError): string {
+export function describe_save_failure(error: SaveError): string {
     return error === "failed"
         ? $t({
               defaultMessage:
@@ -48,7 +48,7 @@ export function save_error_text(error: SaveError): string {
           );
 }
 
-export function unusable_enterprise_config_text(): string {
+export function get_unusable_enterprise_config_text(): string {
     return $t({
         defaultMessage:
             "The file global_config.json is damaged, so Zulip didn't connect. Ask your administrator to repair it, and then restart Zulip.",

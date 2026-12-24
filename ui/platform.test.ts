@@ -1,6 +1,6 @@
 import {afterEach, expect, test, vi} from "vitest";
 
-import {platform} from "./platform.ts";
+import {get_platform} from "./platform.ts";
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -22,5 +22,5 @@ test.each([
 ])("the web view on %s says which system it is", (system, userAgent) => {
     vi.stubGlobal("navigator", {userAgent});
 
-    expect(platform()).toBe(system);
+    expect(get_platform()).toBe(system);
 });

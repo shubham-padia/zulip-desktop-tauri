@@ -10,14 +10,20 @@ import type {ProxyMode} from "../../generated/ProxyMode.ts";
 import type {ProxyProblem} from "../../generated/ProxyProblem.ts";
 import type {Settings} from "../../generated/Settings.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {change_setting, run} from "../actions.ts";
+import {change_setting, run_in_background} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {is_command_error} from "../errors.ts";
 import {$t} from "../i18n.ts";
-import {platform} from "../platform.ts";
+import {get_platform} from "../platform.ts";
 import {redraw} from "../redraw.ts";
 
-import {type Row, type Section, description_ids, picker, setting_row} from "./rows.ts";
+import {
+    type Row,
+    type Section,
+    build_setting_row,
+    get_description_ids,
+    render_picker,
+} from "./rows.ts";
 import {settings_state} from "./state.ts";
 
 type FieldName = "proxy_pac_url" | "proxy_rules" | "proxy_bypass";
@@ -33,11 +39,11 @@ let section_visit: number | undefined;
 let draft: Partial<Values> = {};
 let error: {name: FieldName; text: string} | undefined;
 
-export function network_section(snapshot: Snapshot): Section {
+export function build_network_section(snapshot: Snapshot): Section {
     // What the user didn't save is gone when they come back.
     if (section_visit !== settings_state.section_visit) {
         section_visit = settings_state.section_visit;
-        discard();
+        discard_changes();
     }
     const title = $t({defaultMessage: "Proxy"});
     const {settings, locked} = snapshot.settings;
@@ -48,17 +54,20 @@ export function network_section(snapshot: Snapshot): Section {
         [...FIELD_NAMES, "proxy_mode" as const].some((name) => locked.includes(name));
     const locked_names = is_fixed ? FIELD_NAMES : locked;
     const is_manual = settings.proxy_mode === "manual" || is_choosing_manual;
-    const values = {...saved_values(settings), ...draft};
+    const values = {...get_saved_values(settings), ...draft};
     const rows = [
-        mode_row(snapshot, {is_fixed}),
+        build_proxy_mode_row(snapshot, {is_fixed}),
         ...(is_manual
-            ? fields().map((field) => field_row(field, values, {settings, locked: locked_names}))
+            ? get_fields().map((field) =>
+                  build_field_row(field, values, {settings, locked: locked_names}),
+              )
             : []),
     ];
     // The buttons belong to all of the fields, so a search finds all or none.
-    const search_text = [...Object.values(mode_names()), ...fields().map(({label}) => label)].join(
-        " ",
-    );
+    const search_text = [
+        ...Object.values(get_proxy_mode_names()),
+        ...get_fields().map(({label}) => label),
+    ].join(" ");
     return {
         section_id: "network",
         name: $t({defaultMessage: "Network"}),
@@ -69,14 +78,16 @@ export function network_section(snapshot: Snapshot): Section {
                 is_title_hidden: true,
                 rows: rows.map((row) => ({...row, search_text})),
                 footer: html`${
-                    is_manual && !is_fixed ? buttons(snapshot.settings, values) : nothing
-                }${snapshot.needs_restart ? restart_line() : nothing}`,
+                    is_manual && !is_fixed
+                        ? render_save_buttons(snapshot.settings, values)
+                        : nothing
+                }${snapshot.needs_restart ? render_restart_line() : nothing}`,
             },
         ],
     };
 }
 
-function saved_values({proxy_pac_url, proxy_rules, proxy_bypass}: Settings): Values {
+function get_saved_values({proxy_pac_url, proxy_rules, proxy_bypass}: Settings): Values {
     return {
         proxy_pac_url: proxy_pac_url ?? "",
         proxy_rules: proxy_rules ?? "",
@@ -85,8 +96,8 @@ function saved_values({proxy_pac_url, proxy_rules, proxy_bypass}: Settings): Val
 }
 
 // Only what the web view of this system can do.
-function fields(): Field[] {
-    if (platform() === "macos") {
+function get_fields(): Field[] {
+    if (get_platform() === "macos") {
         return [
             {
                 name: "proxy_rules",
@@ -101,7 +112,7 @@ function fields(): Field[] {
         placeholder: "https://proxy.example.com/proxy.pac",
     };
     return [
-        ...(platform() === "windows" ? [pac_url] : []),
+        ...(get_platform() === "windows" ? [pac_url] : []),
         {
             name: "proxy_rules",
             label: $t({defaultMessage: "Proxy rules"}),
@@ -116,11 +127,11 @@ function fields(): Field[] {
 }
 
 function is_offered(name: FieldName): boolean {
-    return fields().some((field) => field.name === name);
+    return get_fields().some((field) => field.name === name);
 }
 
 // A setting that this system can't use would keep the others from working.
-function values_to_save(values: Values): Values {
+function get_values_to_save(values: Values): Values {
     const usable = (name: FieldName): string => (is_offered(name) ? values[name].trim() : "");
     return {
         proxy_pac_url: usable("proxy_pac_url"),
@@ -129,7 +140,7 @@ function values_to_save(values: Values): Values {
     };
 }
 
-function mode_names(): Record<ProxyMode, string> {
+function get_proxy_mode_names(): Record<ProxyMode, string> {
     return {
         direct: $t({defaultMessage: "No proxy"}),
         system: $t({defaultMessage: "Use system settings"}),
@@ -137,38 +148,38 @@ function mode_names(): Record<ProxyMode, string> {
     };
 }
 
-function mode_row(
+function build_proxy_mode_row(
     {settings: {settings, locked}, proxy_problem}: Snapshot,
     {is_fixed}: {is_fixed: boolean},
 ): Row {
     const is_locked = is_fixed || locked.includes("proxy_mode");
     const label = $t({defaultMessage: "Proxy"});
     const mode = is_choosing_manual ? "manual" : settings.proxy_mode;
-    const names = mode_names();
+    const names = get_proxy_mode_names();
     const modes: ProxyMode[] =
-        platform() === "macos" && mode !== "direct"
+        get_platform() === "macos" && mode !== "direct"
             ? ["system", "manual"]
             : ["direct", "system", "manual"];
     const has_address = settings.proxy_pac_url !== null || settings.proxy_rules !== null;
     let problem: string | undefined;
     if (is_proxy_left_to_user({settings, locked}) && !has_address) {
-        problem = no_address_text();
+        problem = get_no_address_text();
     } else if (!is_choosing_manual && proxy_problem !== null) {
-        problem = problem_text(proxy_problem, {is_fixed});
+        problem = describe_proxy_problem(proxy_problem, {is_fixed});
     }
     const id = "setting-proxy_mode";
-    return setting_row({
+    return build_setting_row({
         id,
         label,
         error: problem,
         is_locked,
         is_field: true,
-        control: picker({
+        control: render_picker({
             id,
             options: modes.map((value) => ({value, name: names[value]})),
             value: mode,
             is_disabled: is_locked,
-            described_by: description_ids(id, {error: problem, is_locked}),
+            described_by: get_description_ids(id, {error: problem, is_locked}),
             on_choose(chosen) {
                 choose_mode(chosen, settings.proxy_mode);
             },
@@ -186,8 +197,8 @@ function is_proxy_left_to_user({settings, locked}: EffectiveSettings): boolean {
     );
 }
 
-function no_address_text(): string {
-    return platform() === "macos"
+function get_no_address_text(): string {
+    return get_platform() === "macos"
         ? $t({
               defaultMessage:
                   "Zulip uses this computer's proxy settings until you enter an address.",
@@ -195,7 +206,7 @@ function no_address_text(): string {
         : $t({defaultMessage: "Zulip connects without a proxy until you enter an address."});
 }
 
-function problem_text(problem: ProxyProblem, {is_fixed}: {is_fixed: boolean}): string {
+function describe_proxy_problem(problem: ProxyProblem, {is_fixed}: {is_fixed: boolean}): string {
     const texts: Record<ProxyProblem, string> = {
         direct_unsupported: is_fixed
             ? $t({
@@ -247,7 +258,7 @@ function problem_text(problem: ProxyProblem, {is_fixed}: {is_fixed: boolean}): s
 // The manual settings count only once they are saved, because without a server
 // nothing would load.
 function choose_mode(mode: ProxyMode, saved_mode: ProxyMode): void {
-    discard();
+    discard_changes();
     if (mode === "manual" || mode === saved_mode) {
         is_choosing_manual = mode !== saved_mode;
         redraw();
@@ -256,7 +267,7 @@ function choose_mode(mode: ProxyMode, saved_mode: ProxyMode): void {
     }
 }
 
-function field_row(
+function build_field_row(
     {name, label, placeholder}: Field,
     values: Values,
     settings: EffectiveSettings,
@@ -271,12 +282,12 @@ function field_row(
     const hint = is_unused ? $t({defaultMessage: "Not used with a PAC script."}) : undefined;
     // The mode says that an administrator set the proxy.
     const described_by = [
-        description_ids(id, {hint, error: error_text, is_locked: false}),
+        get_description_ids(id, {hint, error: error_text, is_locked: false}),
         is_locked ? "setting-proxy_mode-lock" : undefined,
     ]
         .filter((ids) => ids !== undefined)
         .join(" ");
-    return setting_row({
+    return build_setting_row({
         id,
         label,
         hint,
@@ -305,7 +316,7 @@ function field_row(
             }}
             @keydown=${({key}: KeyboardEvent) => {
                 if (key === "Enter" && can_save(settings.settings, values)) {
-                    void save(values, settings.locked);
+                    void save_proxy(values, settings.locked);
                 }
             }}
         />`,
@@ -313,8 +324,8 @@ function field_row(
 }
 
 function can_save(settings: Settings, values: Values): boolean {
-    const saved = saved_values(settings);
-    const new_values = values_to_save(values);
+    const saved = get_saved_values(settings);
+    const new_values = get_values_to_save(values);
     const has_server = new_values.proxy_pac_url !== "" || new_values.proxy_rules !== "";
     return (
         (is_choosing_manual && has_server) ||
@@ -323,14 +334,17 @@ function can_save(settings: Settings, values: Values): boolean {
 }
 
 function has_draft(settings: Settings): boolean {
-    const saved = saved_values(settings);
+    const saved = get_saved_values(settings);
     return (
         is_choosing_manual ||
         FIELD_NAMES.some((name) => draft[name] !== undefined && draft[name] !== saved[name])
     );
 }
 
-function buttons({settings, locked}: EffectiveSettings, values: Values): TemplateResult {
+function render_save_buttons(
+    {settings, locked}: EffectiveSettings,
+    values: Values,
+): TemplateResult {
     return html`<div class="actions">
         <button
             type="button"
@@ -338,7 +352,7 @@ function buttons({settings, locked}: EffectiveSettings, values: Values): Templat
             aria-disabled=${ifDefined(can_save(settings, values) ? undefined : "true")}
             @click=${() => {
                 if (can_save(settings, values)) {
-                    void save(values, locked);
+                    void save_proxy(values, locked);
                 }
             }}
         >
@@ -349,7 +363,7 @@ function buttons({settings, locked}: EffectiveSettings, values: Values): Templat
                       type="button"
                       class="button"
                       @click=${() => {
-                          discard();
+                          discard_changes();
                           redraw();
                           document
                               .querySelector<HTMLElement>('main [id^="setting-proxy_"]:enabled')
@@ -363,13 +377,13 @@ function buttons({settings, locked}: EffectiveSettings, values: Values): Templat
     </div>`;
 }
 
-function restart_line(): TemplateResult {
+function render_restart_line(): TemplateResult {
     return html`<div class="actions">
         <button
             type="button"
             class="button"
             @click=${() => {
-                run(commands.restart());
+                run_in_background(commands.restart());
             }}
         >
             ${$t({defaultMessage: "Restart Zulip"})}</button
@@ -379,7 +393,7 @@ function restart_line(): TemplateResult {
     </div>`;
 }
 
-function discard(): void {
+function discard_changes(): void {
     is_choosing_manual = false;
     draft = {};
     error = undefined;
@@ -391,14 +405,14 @@ function show_error(name: FieldName, text: string): void {
     document.querySelector<HTMLElement>(`#setting-${name}`)?.focus();
 }
 
-async function save(values: Values, locked: (keyof Settings)[]): Promise<void> {
+async function save_proxy(values: Values, locked: (keyof Settings)[]): Promise<void> {
     if (is_saving) {
         return;
     }
-    const {proxy_pac_url, proxy_rules, proxy_bypass} = values_to_save(values);
+    const {proxy_pac_url, proxy_rules, proxy_bypass} = get_values_to_save(values);
     // If an administrator chose the mode, there is no proxy without an address.
     if (proxy_pac_url === "" && proxy_rules === "" && !locked.includes("proxy_mode")) {
-        show_error("proxy_rules", missing_text());
+        show_error("proxy_rules", get_missing_text());
         return;
     }
     const saved_draft = draft;
@@ -416,9 +430,9 @@ async function save(values: Values, locked: (keyof Settings)[]): Promise<void> {
             ),
         );
     } catch (save_error) {
-        const name = FIELD_NAMES.find((each) => each === invalid_setting(save_error));
+        const name = FIELD_NAMES.find((each) => each === get_invalid_setting(save_error));
         if (name !== undefined) {
-            show_error(name, invalid_text(name));
+            show_error(name, get_invalid_text(name));
         }
         // The app shows any other error itself. What the user typed stays, so
         // that they can save it again.
@@ -435,22 +449,22 @@ async function save(values: Values, locked: (keyof Settings)[]): Promise<void> {
     redraw();
 }
 
-function invalid_setting(error: unknown): string | undefined {
+function get_invalid_setting(error: unknown): string | undefined {
     return is_command_error(error) && typeof error === "object" && "invalid_setting" in error
         ? error.invalid_setting
         : undefined;
 }
 
-function missing_text(): string {
-    if (platform() === "macos") {
+function get_missing_text(): string {
+    if (get_platform() === "macos") {
         return $t({defaultMessage: "Enter a proxy server."});
     }
-    return platform() === "linux"
+    return get_platform() === "linux"
         ? $t({defaultMessage: "Enter proxy rules."})
         : $t({defaultMessage: "Enter a PAC script or proxy rules."});
 }
 
-function invalid_text(name: FieldName): string {
+function get_invalid_text(name: FieldName): string {
     const texts: Record<FieldName, string> = {
         proxy_pac_url: $t({
             defaultMessage: "Enter a web address, starting with http:// or https://.",

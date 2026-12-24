@@ -6,16 +6,16 @@ export function replace_dialogs(): void {
     Object.defineProperties(window, {
         alert: {
             value(text: unknown = "") {
-                ask("alert", text);
+                ask_user("alert", text);
             },
         },
         confirm: {
-            value: (text: unknown = "") => ask("confirm", text),
+            value: (text: unknown = "") => ask_user("confirm", text),
         },
     });
 }
 
-function ask(type: DialogType, text: unknown): boolean {
+function ask_user(type: DialogType, text: unknown): boolean {
     const request = new XMLHttpRequest();
     try {
         request.open("POST", "zulip-dialog://localhost/", false);

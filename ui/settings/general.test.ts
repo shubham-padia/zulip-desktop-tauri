@@ -4,7 +4,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 import type {Settings} from "../../generated/Settings.ts";
 import * as commands from "../commands.ts";
 import {example_snapshot} from "../example_state.ts";
-import {platform} from "../platform.ts";
+import {get_platform} from "../platform.ts";
 import {button, start_shell} from "../test_shell.ts";
 
 import {show_section} from "./state.ts";
@@ -20,7 +20,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-    vi.mocked(platform).mockReturnValue("linux");
+    vi.mocked(get_platform).mockReturnValue("linux");
     show_section("general");
 });
 
@@ -108,7 +108,7 @@ test.each([
     ["macos", "Uses the languages chosen in System Settings."],
     ["windows", "Uses the languages chosen in Windows Settings."],
 ] as const)("%s has the languages for spelling in its own settings", async (system, hint) => {
-    vi.mocked(platform).mockReturnValue(system);
+    vi.mocked(get_platform).mockReturnValue(system);
     vi.mocked(commands.list_spelling_languages).mockResolvedValue({available: [], chosen: []});
     shell.show(example_snapshot());
     show({});

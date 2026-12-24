@@ -12,13 +12,13 @@ import type {ProxyProblem} from "../generated/ProxyProblem.ts";
 import type {Settings} from "../generated/Settings.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 
-import {open_settings, run} from "./actions.ts";
+import {open_settings, run_in_background} from "./actions.ts";
 import * as commands from "./commands.ts";
-import {certificate_reason, connection_mark} from "./connection.ts";
-import {unusable_enterprise_config_text} from "./errors.ts";
+import {get_certificate_reason, get_connection_mark} from "./connection.ts";
+import {get_unusable_enterprise_config_text} from "./errors.ts";
 import {$t} from "./i18n.ts";
-import {icon} from "./icons.ts";
-import {display_name, display_url, organization_icon} from "./organization.ts";
+import {render_icon} from "./icons.ts";
+import {get_display_name, get_display_url, render_organization_icon} from "./organization.ts";
 import {redraw} from "./redraw.ts";
 
 type PageProblem = Exclude<
@@ -91,18 +91,18 @@ function follow_loading(organizations: OrganizationSnapshot[]): void {
 }
 
 // How long until the page says that the organization is slow.
-export function usual_loading_time_left({organization_id}: OrganizationSnapshot): number {
+export function get_usual_loading_time_left({organization_id}: OrganizationSnapshot): number {
     const since = loading_since.get(organization_id) ?? performance.now();
     return Math.max(0, since + LONGEST_USUAL_LOADING_MS - performance.now());
 }
 
-export function loading_page(organization: OrganizationSnapshot): TemplateResult {
+export function render_loading_page(organization: OrganizationSnapshot): TemplateResult {
     const {organization_id} = organization;
-    const name = display_name(organization);
-    const is_slow = usual_loading_time_left(organization) === 0;
+    const name = get_display_name(organization);
+    const is_slow = get_usual_loading_time_left(organization) === 0;
     const slow_text = is_slow ? $t({defaultMessage: "This is taking longer than usual."}) : nothing;
     return html`<main tabindex="-1" class="page is-loading" aria-labelledby="loading-title">
-        ${icon("loader-circle", {is_spinning: true})}
+        ${render_icon("loader-circle", {is_spinning: true})}
         <p id="loading-title">${$t({defaultMessage: "Loading {name}"}, {name})}</p>
         <div class="slow-loading">
             <p role="status">${slow_text}</p>
@@ -113,7 +113,7 @@ export function loading_page(organization: OrganizationSnapshot): TemplateResult
                           class="button"
                           @click=${() => {
                               loading_since.delete(organization_id);
-                              run(commands.reload_page(organization_id));
+                              run_in_background(commands.reload_page(organization_id));
                               redraw();
                           }}
                       >
@@ -125,7 +125,7 @@ export function loading_page(organization: OrganizationSnapshot): TemplateResult
     </main>`;
 }
 
-export function connection_problem_title(organization: OrganizationSnapshot): string {
+export function get_connection_problem_title(organization: OrganizationSnapshot): string {
     const {connection} = organization;
     if (connection.type !== "failed") {
         return "";
@@ -134,22 +134,22 @@ export function connection_problem_title(organization: OrganizationSnapshot): st
         case "no_certificates":
         case "proxy_unsupported":
         case "unusable_enterprise_config": {
-            const mark = connection_mark(connection);
+            const mark = get_connection_mark(connection);
             assert(mark !== null);
             return mark.title;
         }
         default:
-            return explain(organization, connection.problem).title;
+            return get_explanation(organization, connection.problem).title;
     }
 }
 
-export function connection_problem_page(
+export function render_connection_problem_page(
     organization: OrganizationSnapshot,
     problem: PageProblem,
     next_attempt: number | null,
     {settings: {settings}}: Snapshot,
 ): TemplateResult {
-    const {title, text, reason, offers_network_settings} = explain(
+    const {title, text, reason, offers_network_settings} = get_explanation(
         organization,
         problem,
         settings.proxy_mode,
@@ -168,12 +168,12 @@ export function connection_problem_page(
     const only_user_retries = can_reload && !is_login_site_retried;
     // The button keeps the focus while it is turned off.
     const is_trying = next_attempt === null && !can_reload;
-    return problem_page(
+    return render_problem_page(
         organization,
         {title, text},
         html`${reason ? html`<p class="soft links">${reason}</p>` : nothing}
             <p class="retry soft">
-                ${only_user_retries ? nothing : next_attempt_text(organization.organization_id)}
+                ${only_user_retries ? nothing : get_next_try_text(organization.organization_id)}
             </p>
             <div class="buttons">
                 <button
@@ -182,19 +182,21 @@ export function connection_problem_page(
                     aria-disabled=${ifDefined(is_trying ? "true" : undefined)}
                     @click=${() => {
                         if (!is_trying) {
-                            run(commands.retry_connection(organization.organization_id));
+                            run_in_background(
+                                commands.retry_connection(organization.organization_id),
+                            );
                         }
                     }}
                 >
                     ${can_reload ? $t({defaultMessage: "Reload"}) : $t({defaultMessage: "Try now"})}</button
-                >${offers_network_settings ? network_settings_button({is_primary: false}) : nothing}
+                >${offers_network_settings ? render_network_settings_button({is_primary: false}) : nothing}
             </div>`,
     );
 }
 
 // The text belongs to the page, so that a screen reader says it as soon as the user
 // opens the organization.
-function problem_page(
+function render_problem_page(
     organization: OrganizationSnapshot,
     {title, text}: {title: string; text: string},
     content: TemplateResult,
@@ -205,7 +207,7 @@ function problem_page(
         aria-labelledby="organization-name problem-title"
         aria-describedby="problem-text"
     >
-        ${page_header(organization)}
+        ${render_page_header(organization)}
         <div class="card">
             <h1 id="problem-title">${title}</h1>
             <p id="problem-text">${text}</p>
@@ -232,23 +234,23 @@ function prevents_connections(problem: ProxyProblem): boolean {
 
 // Only the administrator can repair the file, and the app reads it only when it
 // starts.
-export function unusable_enterprise_config_page(
+export function render_unusable_enterprise_config_page(
     organization: OrganizationSnapshot,
 ): TemplateResult {
-    return problem_page(
+    return render_problem_page(
         organization,
         {
             title: $t({defaultMessage: "Can't use your administrator's settings"}),
-            text: unusable_enterprise_config_text(),
+            text: get_unusable_enterprise_config_text(),
         },
-        html`<div class="buttons">${restart_button()}</div>`,
+        html`<div class="buttons">${render_restart_button()}</div>`,
     );
 }
 
 // Trying again doesn't help, because the app looks for certificates only when it
 // starts.
-export function no_certificates_page(organization: OrganizationSnapshot): TemplateResult {
-    return problem_page(
+export function render_no_certificates_page(organization: OrganizationSnapshot): TemplateResult {
+    return render_problem_page(
         organization,
         {
             title: $t({defaultMessage: "This computer has no certificates"}),
@@ -257,12 +259,12 @@ export function no_certificates_page(organization: OrganizationSnapshot): Templa
                     "Install the package ca-certificates to connect securely, and then restart Zulip.",
             }),
         },
-        html`<div class="buttons">${restart_button()}</div>`,
+        html`<div class="buttons">${render_restart_button()}</div>`,
     );
 }
 
 // The app connects to nothing until it starts with a proxy that it can use.
-export function proxy_problem_page(
+export function render_proxy_problem_page(
     organization: OrganizationSnapshot,
     {needs_restart, proxy_problem, settings}: Snapshot,
 ): TemplateResult {
@@ -284,38 +286,38 @@ export function proxy_problem_page(
         title: $t({defaultMessage: "Restart to connect"}),
         text: $t({defaultMessage: "Zulip uses your new proxy settings after it restarts."}),
     };
-    return problem_page(
+    return render_problem_page(
         organization,
         is_solved ? solution : problem,
         html`<div class="buttons">
-            ${is_solved ? restart_button() : nothing}${network_settings_button({is_primary: !is_solved})}
+            ${is_solved ? render_restart_button() : nothing}${render_network_settings_button({is_primary: !is_solved})}
         </div>`,
     );
 }
 
 // A text that is too long loses its end, also in a language with another
 // direction.
-function page_header(organization: OrganizationSnapshot): TemplateResult {
+function render_page_header(organization: OrganizationSnapshot): TemplateResult {
     return html`<header class="page-header">
-        ${organization_icon(organization)}<b id="organization-name" dir="auto"
-            >${display_name(organization)}</b
-        ><span class="address" dir="ltr">${display_url(organization.url)}</span>
+        ${render_organization_icon(organization)}<b id="organization-name" dir="auto"
+            >${get_display_name(organization)}</b
+        ><span class="address" dir="ltr">${get_display_url(organization.url)}</span>
     </header>`;
 }
 
-function restart_button(): TemplateResult {
+function render_restart_button(): TemplateResult {
     return html`<button
         type="button"
         class="button is-primary"
         @click=${() => {
-            run(commands.restart());
+            run_in_background(commands.restart());
         }}
     >
         ${$t({defaultMessage: "Restart Zulip"})}
     </button>`;
 }
 
-function network_settings_button({is_primary}: {is_primary: boolean}): TemplateResult {
+function render_network_settings_button({is_primary}: {is_primary: boolean}): TemplateResult {
     return html`<button
         type="button"
         class="button ${is_primary ? "is-primary" : ""}"
@@ -327,13 +329,13 @@ function network_settings_button({is_primary}: {is_primary: boolean}): TemplateR
     </button>`;
 }
 
-function explain(
+function get_explanation(
     organization: OrganizationSnapshot,
     problem: PageProblem,
     proxy_mode?: Settings["proxy_mode"],
 ): Explanation {
     const {url} = organization;
-    const name = display_name(organization);
+    const name = get_display_name(organization);
     if (problem === "crashed") {
         return {
             title: $t({defaultMessage: "Stopped working"}),
@@ -396,9 +398,9 @@ function explain(
                         defaultMessage:
                             "The certificate for {address} isn't valid, so Zulip didn't open it. Ask the server's administrator to fix this.",
                     },
-                    {address: display_url(url)},
+                    {address: get_display_url(url)},
                 ),
-                reason: certificate_reason(problem.invalid_certificate),
+                reason: get_certificate_reason(problem.invalid_certificate),
                 offers_network_settings: false,
             };
     }
@@ -417,7 +419,7 @@ function explain_login_site(name: string, problem: LoginSiteProblem): Explanatio
                 },
                 {name},
             ),
-            reason: certificate_reason(problem.invalid_certificate),
+            reason: get_certificate_reason(problem.invalid_certificate),
             offers_network_settings: false,
         };
     }
@@ -434,7 +436,7 @@ function explain_login_site(name: string, problem: LoginSiteProblem): Explanatio
     };
 }
 
-function next_attempt_text(organization_id: OrganizationId): string {
+function get_next_try_text(organization_id: OrganizationId): string {
     const attempt = attempts.get(organization_id);
     if (attempt === undefined) {
         return $t({defaultMessage: "Connecting…"});

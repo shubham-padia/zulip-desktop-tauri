@@ -3,7 +3,7 @@ import {beforeAll, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
-import {$t, name_of_language} from "./i18n.ts";
+import {$t, get_language_display_name} from "./i18n.ts";
 import {button, plain, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
@@ -123,12 +123,12 @@ test.each([
     ["nn", "Norsk nynorsk"],
     ["si", "සිංහල"],
 ])("the app knows the name of %s, which some web views lack", (locale, name) => {
-    expect(name_of_language(locale)).toBe(name);
+    expect(get_language_display_name(locale)).toBe(name);
 });
 
 test.each([
     ["en", "English (United States)"],
     ["pt", "Português (Brasil)"],
 ])("%s has the name of its country, because other countries have one too", (locale, name) => {
-    expect(name_of_language(locale)).toBe(name);
+    expect(get_language_display_name(locale)).toBe(name);
 });

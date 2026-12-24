@@ -6,19 +6,19 @@ import type {SpellingLanguages} from "../../generated/SpellingLanguages.ts";
 import type {Theme} from "../../generated/Theme.ts";
 import {change_setting} from "../actions.ts";
 import * as commands from "../commands.ts";
-import {$t, name_of_language} from "../i18n.ts";
-import {platform} from "../platform.ts";
+import {$t, get_language_display_name} from "../i18n.ts";
+import {get_platform} from "../platform.ts";
 
 import {Answer} from "./answer.ts";
-import {type SettingsIconName, settings_icon} from "./icons.ts";
+import {type SettingsIconName, render_settings_icon} from "./icons.ts";
 import {
     type Row,
     type Section,
-    checkbox_row,
-    description_ids,
-    locked_line,
-    picker,
-    setting_row,
+    build_checkbox_row,
+    build_setting_row,
+    get_description_ids,
+    render_locked_line,
+    render_picker,
 } from "./rows.ts";
 import {settings_state} from "./state.ts";
 
@@ -29,8 +29,8 @@ const languages = new Answer(async () => commands.list_languages());
 
 const spelling_languages = new Answer(async () => commands.list_spelling_languages());
 
-export function general_section(settings: EffectiveSettings): Section {
-    const is_macos = platform() === "macos";
+export function build_general_section(settings: EffectiveSettings): Section {
+    const is_macos = get_platform() === "macos";
     return {
         section_id: "general",
         name: $t({defaultMessage: "General"}),
@@ -38,15 +38,15 @@ export function general_section(settings: EffectiveSettings): Section {
         groups: [
             {
                 title: $t({defaultMessage: "Appearance"}),
-                rows: [language_row(settings), theme_row(settings)],
+                rows: [build_language_row(settings), build_theme_row(settings)],
             },
             {
                 title: $t({defaultMessage: "Startup"}),
                 rows: [
-                    checkbox_row(settings, "start_at_login", {
+                    build_checkbox_row(settings, "start_at_login", {
                         label: $t({defaultMessage: "Start Zulip when you log in to your computer"}),
                     }),
-                    checkbox_row(settings, "start_minimized", {
+                    build_checkbox_row(settings, "start_minimized", {
                         label: $t({defaultMessage: "Start with the window hidden"}),
                     }),
                 ],
@@ -54,10 +54,10 @@ export function general_section(settings: EffectiveSettings): Section {
             {
                 title: $t({defaultMessage: "Window"}),
                 rows: [
-                    checkbox_row(settings, "show_sidebar", {
+                    build_checkbox_row(settings, "show_sidebar", {
                         label: $t({defaultMessage: "Show the organization list"}),
                     }),
-                    checkbox_row(settings, "show_tray_icon", {
+                    build_checkbox_row(settings, "show_tray_icon", {
                         label: is_macos
                             ? $t({defaultMessage: "Show Zulip in the menu bar"})
                             : $t({defaultMessage: "Show Zulip in the system tray"}),
@@ -65,13 +65,13 @@ export function general_section(settings: EffectiveSettings): Section {
                     ...(is_macos
                         ? []
                         : [
-                              checkbox_row(settings, "hide_menu_bar", {
+                              build_checkbox_row(settings, "hide_menu_bar", {
                                   label: $t({
                                       defaultMessage: "Hide the menu bar until you press Alt",
                                   }),
                               }),
                           ]),
-                    checkbox_row(settings, "quit_on_close", {
+                    build_checkbox_row(settings, "quit_on_close", {
                         label: $t({defaultMessage: "Quit when you close the window"}),
                         ...(settings.settings.quit_on_close && {
                             hint: $t({
@@ -82,12 +82,12 @@ export function general_section(settings: EffectiveSettings): Section {
                     }),
                 ],
             },
-            {title: $t({defaultMessage: "Spelling"}), rows: spelling_rows(settings)},
+            {title: $t({defaultMessage: "Spelling"}), rows: build_spelling_rows(settings)},
         ],
     };
 }
 
-function language_row({settings, locked}: EffectiveSettings): Row {
+function build_language_row({settings, locked}: EffectiveSettings): Row {
     const id = "setting-language";
     const is_locked = locked.includes("language");
     // An administrator or an older version can have set another language.
@@ -95,20 +95,20 @@ function language_row({settings, locked}: EffectiveSettings): Row {
     if (settings.language !== null) {
         locales.add(settings.language);
     }
-    return setting_row({
+    return build_setting_row({
         id,
         label: $t({defaultMessage: "Language"}),
         is_locked,
         is_field: true,
-        control: picker({
+        control: render_picker({
             id,
             options: [
                 {value: "", name: $t({defaultMessage: "System default"})},
-                ...language_options([...locales]),
+                ...get_language_options([...locales]),
             ],
             value: settings.language ?? "",
             is_disabled: is_locked,
-            described_by: description_ids(id, {is_locked}),
+            described_by: get_description_ids(id, {is_locked}),
             on_choose(locale) {
                 change_setting("language", locale === "" ? null : locale);
             },
@@ -116,13 +116,16 @@ function language_row({settings, locked}: EffectiveSettings): Row {
     });
 }
 
-function language_options(locales: string[]): {value: string; name: string}[] {
-    const options = locales.map((locale) => ({value: locale, name: name_of_language(locale)}));
+function get_language_options(locales: string[]): {value: string; name: string}[] {
+    const options = locales.map((locale) => ({
+        value: locale,
+        name: get_language_display_name(locale),
+    }));
     // eslint-disable-next-line unicorn/no-array-sort -- Old web views don't have toSorted.
     return options.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function theme_row({settings, locked}: EffectiveSettings): Row {
+function build_theme_row({settings, locked}: EffectiveSettings): Row {
     const label = $t({defaultMessage: "Theme"});
     const hint = $t({
         defaultMessage: "For the app's own screens. Each organization has its own theme setting.",
@@ -142,7 +145,7 @@ function theme_row({settings, locked}: EffectiveSettings): Row {
                 @change=${() => {
                     change_setting("theme", theme);
                 }}
-            /><span>${settings_icon(icon_name)}${name}</span></label
+            /><span>${render_settings_icon(icon_name)}${name}</span></label
         >`;
     return {
         label,
@@ -168,28 +171,28 @@ function theme_row({settings, locked}: EffectiveSettings): Row {
                     )}
                 </div>
             </div>
-            ${is_locked ? locked_line("setting-theme-lock") : nothing}
+            ${is_locked ? render_locked_line("setting-theme-lock") : nothing}
         </div>`,
     };
 }
 
-function spelling_rows(settings: EffectiveSettings): Row[] {
-    const checkbox = checkbox_row(settings, "check_spelling", {
+function build_spelling_rows(settings: EffectiveSettings): Row[] {
+    const checkbox = build_checkbox_row(settings, "check_spelling", {
         label: $t({defaultMessage: "Check spelling while you type"}),
-        ...(platform() === "macos" && {
+        ...(get_platform() === "macos" && {
             hint: $t({defaultMessage: "Uses the languages chosen in System Settings."}),
         }),
-        ...(platform() === "windows" && {
+        ...(get_platform() === "windows" && {
             hint: $t({defaultMessage: "Uses the languages chosen in Windows Settings."}),
         }),
     });
     const languages = spelling_languages.get(String(settings_state.visit));
     return languages === undefined || languages.available.length === 0
         ? [checkbox]
-        : [checkbox, spelling_languages_row(settings, languages)];
+        : [checkbox, build_spelling_languages_row(settings, languages)];
 }
 
-function spelling_languages_row(
+function build_spelling_languages_row(
     {settings, locked}: EffectiveSettings,
     {available, chosen: used_by_default}: SpellingLanguages,
 ): Row {
@@ -201,7 +204,7 @@ function spelling_languages_row(
     const is_full = chosen.length >= MAX_SPELLING_LANGUAGES;
 
     const chips = chosen.map((locale) => {
-        const name = name_of_language(locale);
+        const name = get_language_display_name(locale);
         return html`<span class="chip"
             >${name}<button
                 type="button"
@@ -216,27 +219,27 @@ function spelling_languages_row(
                     document.querySelector<HTMLElement>(`#${id}`)?.focus();
                 }}
             >
-                ${settings_icon("x")}
+                ${render_settings_icon("x")}
             </button></span
         >`;
     });
-    const menu = picker({
+    const menu = render_picker({
         id,
         options: [
             {value: "", name: $t({defaultMessage: "Add a language"})},
-            ...language_options(available.filter((locale) => !chosen.includes(locale))),
+            ...get_language_options(available.filter((locale) => !chosen.includes(locale))),
         ],
         value: "",
         is_short: true,
         is_disabled: is_off,
-        described_by: description_ids(id, {hint, is_locked}),
+        described_by: get_description_ids(id, {hint, is_locked}),
         on_choose(locale) {
             change_setting("spelling_languages", [...chosen, locale]);
             // The menu is gone after the last one.
             [...document.querySelectorAll<HTMLElement>(`#${id}, .chip button`)].at(-1)?.focus();
         },
     });
-    return setting_row({
+    return build_setting_row({
         id,
         label: $t({defaultMessage: "Spelling languages"}),
         hint,

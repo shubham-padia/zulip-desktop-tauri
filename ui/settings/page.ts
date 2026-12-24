@@ -8,40 +8,40 @@ import assert from "minimalistic-assert";
 
 import type {OrganizationSnapshot} from "../../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../../generated/Snapshot.ts";
-import {run} from "../actions.ts";
+import {run_in_background} from "../actions.ts";
 import * as commands from "../commands.ts";
 import {$t} from "../i18n.ts";
-import {active_organization, display_name} from "../organization.ts";
+import {get_active_organization, get_display_name} from "../organization.ts";
 import {redraw} from "../redraw.ts";
 
-import {advanced_section} from "./advanced.ts";
-import {files_section} from "./files.ts";
-import {general_section} from "./general.ts";
-import {settings_icon} from "./icons.ts";
-import {network_section} from "./network.ts";
-import {notifications_section} from "./notifications.ts";
-import {organizations_section} from "./organizations.ts";
+import {build_advanced_section} from "./advanced.ts";
+import {build_files_section} from "./files.ts";
+import {build_general_section} from "./general.ts";
+import {render_settings_icon} from "./icons.ts";
+import {build_network_section} from "./network.ts";
+import {build_notifications_section} from "./notifications.ts";
+import {build_organizations_section} from "./organizations.ts";
 import type {Group, Section} from "./rows.ts";
-import {shortcuts_section} from "./shortcuts.ts";
+import {build_shortcuts_section} from "./shortcuts.ts";
 import {settings_state, show_section} from "./state.ts";
-import {updates_section} from "./updates.ts";
+import {build_updates_section} from "./updates.ts";
 
-function all_sections(snapshot: Snapshot): Section[] {
+function get_all_sections(snapshot: Snapshot): Section[] {
     const {settings} = snapshot;
     return [
-        general_section(settings),
-        notifications_section(settings),
-        organizations_section(snapshot),
-        files_section(settings),
-        network_section(snapshot),
-        shortcuts_section(),
-        updates_section(snapshot),
-        advanced_section(settings),
+        build_general_section(settings),
+        build_notifications_section(settings),
+        build_organizations_section(snapshot),
+        build_files_section(settings),
+        build_network_section(snapshot),
+        build_shortcuts_section(),
+        build_updates_section(snapshot),
+        build_advanced_section(settings),
     ];
 }
 
-export function settings_page(snapshot: Snapshot): TemplateResult {
-    const sections = all_sections(snapshot);
+export function render_settings_page(snapshot: Snapshot): TemplateResult {
+    const sections = get_all_sections(snapshot);
     const query = settings_state.query.trim();
     const current = sections.find(({section_id}) => section_id === settings_state.section_id);
     assert(current !== undefined);
@@ -50,7 +50,7 @@ export function settings_page(snapshot: Snapshot): TemplateResult {
     // could not scroll it.
     const has_tab_stop = is_searching || current.section_id === "shortcuts";
     return html`<div class="settings">
-        ${navigation(sections, is_searching ? undefined : current, active_organization(snapshot))}
+        ${render_navigation(sections, is_searching ? undefined : current, get_active_organization(snapshot))}
         <header>
             <h2 id="settings-heading">
                 ${is_searching ? $t({defaultMessage: "Search results"}) : current.name}
@@ -60,36 +60,36 @@ export function settings_page(snapshot: Snapshot): TemplateResult {
             // A new element starts at the top.
             is_searching ? "search" : current.section_id,
             html`<main tabindex=${has_tab_stop ? "0" : "-1"} aria-labelledby="settings-heading">
-                ${is_searching ? search_results(sections, query) : section_content(current)}
+                ${is_searching ? render_search_results(sections, query) : render_section_content(current)}
             </main>`,
         )}
     </div>`;
 }
 
 // How many settings a search has found, for screen readers.
-export function search_announcement(snapshot: Snapshot): string {
+export function get_search_announcement(snapshot: Snapshot): string {
     const query = settings_state.query.trim();
     if (query === "") {
         return "";
     }
-    const count = matching_sections(all_sections(snapshot), query)
+    const count = get_matching_sections(get_all_sections(snapshot), query)
         .flatMap(({groups}) => groups)
         .flatMap(({rows}) => rows).length;
     return count === 0
-        ? no_results_text(query)
+        ? get_no_results_text(query)
         : $t(
               {defaultMessage: "{count, plural, one {# setting found} other {# settings found}}"},
               {count},
           );
 }
 
-function no_results_text(query: string): string {
+function get_no_results_text(query: string): string {
     return $t({defaultMessage: "No settings match “{query}”."}, {query});
 }
 
 export function close_settings(): void {
     settings_state.query = "";
-    run(commands.show_view(settings_state.view_before));
+    run_in_background(commands.show_view(settings_state.view_before));
 }
 
 // The first Escape ends a search.
@@ -102,7 +102,7 @@ export function handle_escape(): void {
     }
 }
 
-function navigation(
+function render_navigation(
     sections: Section[],
     current: Section | undefined,
     active: OrganizationSnapshot | undefined,
@@ -116,12 +116,12 @@ function navigation(
                 title=${$t({defaultMessage: "Close settings (Esc)"})}
                 @click=${close_settings}
             >
-                ${settings_icon("arrow-left")}
+                ${render_settings_icon("arrow-left")}
             </button>
             <h1>${$t({defaultMessage: "App settings"})}</h1>
         </header>
         <label class="settings-search"
-            >${settings_icon("search")}<span class="visually-hidden"
+            >${render_settings_icon("search")}<span class="visually-hidden"
                 >${$t({defaultMessage: "Search settings"})}</span
             ><input
                 type="text"
@@ -151,27 +151,27 @@ function navigation(
                                 redraw();
                             }}
                         >
-                            ${settings_icon(icon_name)}<span>${name}</span>
+                            ${render_settings_icon(icon_name)}<span>${name}</span>
                         </button>
                     </li>`,
             )}
         </ul>
-        ${active === undefined ? nothing : organization_settings_link(active)}
+        ${active === undefined ? nothing : render_organization_settings_link(active)}
     </nav>`;
 }
 
-function organization_settings_link(organization: OrganizationSnapshot): TemplateResult {
+function render_organization_settings_link(organization: OrganizationSnapshot): TemplateResult {
     const {organization_id} = organization;
-    const label = $t({defaultMessage: "{name} settings"}, {name: display_name(organization)});
+    const label = $t({defaultMessage: "{name} settings"}, {name: get_display_name(organization)});
     return html`<footer>
         <button
             type="button"
             title=${label}
             @click=${() => {
-                run(commands.open_organization_settings(organization_id));
+                run_in_background(commands.open_organization_settings(organization_id));
             }}
         >
-            ${settings_icon("external-link")}<span>${label}</span>
+            ${render_settings_icon("external-link")}<span>${label}</span>
         </button>
     </footer>`;
 }
@@ -187,23 +187,23 @@ function move_between_sections(event: KeyboardEvent): void {
     next?.querySelector("button")?.focus();
 }
 
-function search_results(sections: Section[], query: string): TemplateResult {
-    const results = matching_sections(sections, query);
+function render_search_results(sections: Section[], query: string): TemplateResult {
+    const results = get_matching_sections(sections, query);
     if (results.length === 0) {
         return html`<section>
-            <p>${no_results_text(query)}</p>
+            <p>${get_no_results_text(query)}</p>
         </section>`;
     }
     return html`${results.map(
         (section) =>
             html`<section aria-label=${section.name}>
                 <h2>${section.name}</h2>
-                ${section.groups.map((group) => group_content(group))}
+                ${section.groups.map((group) => render_group_content(group))}
             </section>`,
     )}`;
 }
 
-function matching_sections(sections: Section[], query: string): Section[] {
+function get_matching_sections(sections: Section[], query: string): Section[] {
     const wanted_words = query.toLowerCase().split(/\s+/);
     return sections
         .map((section) => ({
@@ -226,11 +226,11 @@ function matching_sections(sections: Section[], query: string): Section[] {
         .filter(({groups}) => groups.length > 0);
 }
 
-function section_content({groups}: Section): TemplateResult {
-    return html`<section>${groups.map((group) => group_content(group))}</section>`;
+function render_section_content({groups}: Section): TemplateResult {
+    return html`<section>${groups.map((group) => render_group_content(group))}</section>`;
 }
 
-function group_content({
+function render_group_content({
     title,
     is_title_hidden = false,
     rows,

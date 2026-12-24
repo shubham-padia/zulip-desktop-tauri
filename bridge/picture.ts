@@ -19,7 +19,7 @@ export async function load_picture(icon: string): Promise<PagePicture | null> {
         if (!response.ok) {
             return null;
         }
-        const pixels = pixels_of(await createImageBitmap(await response.blob()));
+        const pixels = get_pixels(await createImageBitmap(await response.blob()));
         return pixels === null ? null : {pixels};
     } catch (error) {
         console.warn("Could not load the picture of a notification", error);
@@ -41,7 +41,7 @@ async function try_to_fetch(url: URL): Promise<Response | undefined> {
     }
 }
 
-function pixels_of(image: ImageBitmap): number[] | null {
+function get_pixels(image: ImageBitmap): number[] | null {
     const canvas = document.createElement("canvas");
     canvas.width = SIZE_IN_PIXELS;
     canvas.height = SIZE_IN_PIXELS;

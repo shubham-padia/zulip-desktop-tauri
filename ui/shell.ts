@@ -10,38 +10,38 @@ import type {OrganizationSnapshot} from "../generated/OrganizationSnapshot.ts";
 import type {Snapshot} from "../generated/Snapshot.ts";
 import type {View} from "../generated/View.ts";
 
-import {run, with_unsaved} from "./actions.ts";
+import {apply_unsaved_settings, run_in_background} from "./actions.ts";
 import {
-    add_organization_announcement,
-    add_organization_page,
     close_add_organization_page,
     focus_address,
+    get_add_organization_announcement,
+    render_add_organization_page,
     reset_add_organization_page,
 } from "./add_organization_page.ts";
 import {announce_live_regions} from "./announcer.ts";
 import * as commands from "./commands.ts";
 import {
-    connection_problem_page,
-    connection_problem_title,
     follow_connections,
-    loading_page,
-    no_certificates_page,
-    proxy_problem_page,
-    unusable_enterprise_config_page,
-    usual_loading_time_left,
+    get_connection_problem_title,
+    get_usual_loading_time_left,
+    render_connection_problem_page,
+    render_loading_page,
+    render_no_certificates_page,
+    render_proxy_problem_page,
+    render_unusable_enterprise_config_page,
 } from "./connection_page.ts";
 import {$t, set_translation} from "./i18n.ts";
-import {notice, notice_announcement} from "./notice.ts";
+import {get_notice_announcement, render_notice} from "./notice.ts";
 import {
-    active_organization,
-    display_name,
     forget_broken_icons,
     forget_icons_of_changed,
+    get_active_organization,
+    get_display_name,
 } from "./organization.ts";
-import {platform} from "./platform.ts";
-import {initialize_rail, is_menu_open_from_key, render_rail} from "./rail.ts";
+import {get_platform} from "./platform.ts";
+import {initialize_rail, is_menu_open_from_key, update_rail} from "./rail.ts";
 import {set_draw} from "./redraw.ts";
-import {handle_escape, search_announcement, settings_page} from "./settings/page.ts";
+import {get_search_announcement, handle_escape, render_settings_page} from "./settings/page.ts";
 import {settings_state} from "./settings/state.ts";
 
 // Without any organization, the form to add one welcomes the user.
@@ -65,24 +65,24 @@ let web_area_observer: ResizeObserver;
 
 export async function initialize(): Promise<void> {
     document.body.replaceChildren(initialize_rail(), pane);
-    if (platform() === "linux") {
+    if (get_platform() === "linux") {
         announce_live_regions(document.body);
     }
     web_area_observer = new ResizeObserver(place_page);
     follow_pixel_ratio();
     set_draw(draw);
     window.addEventListener("online", () => {
-        run(commands.retry_connection(null));
+        run_in_background(commands.retry_connection(null));
         forget_broken_icons();
         draw();
     });
     window.addEventListener("offline", draw);
-    document.addEventListener("keydown", on_keydown);
+    document.addEventListener("keydown", handle_keydown);
     keep_clipboard();
     // On macOS, this does nothing.
     listen_for_alt((event) => {
         event.preventDefault();
-        run(commands.show_menu_bar());
+        run_in_background(commands.show_menu_bar());
     });
     window.addEventListener("blur", leave_controls);
     window.addEventListener("focus", () => {
@@ -91,11 +91,11 @@ export async function initialize(): Promise<void> {
     });
     // The user pressed F6 in the page of an organization.
     window.addEventListener("focus-rail", () => {
-        if (!focus_area(rail_or_notice())) {
-            run(commands.focus_page());
+        if (!focus_area(get_rail_or_notice())) {
+            run_in_background(commands.focus_page());
         }
     });
-    document.addEventListener("contextmenu", on_contextmenu);
+    document.addEventListener("contextmenu", handle_contextmenu);
     await load_translation();
     await commands.subscribe((new_snapshot) => {
         forget_icons_of_changed(last_snapshot?.organizations ?? [], new_snapshot.organizations);
@@ -134,7 +134,10 @@ function draw(): void {
         return;
     }
     const {settings, locked} = last_snapshot.settings;
-    const snapshot = {...last_snapshot, settings: {settings: with_unsaved(settings), locked}};
+    const snapshot = {
+        ...last_snapshot,
+        settings: {settings: apply_unsaved_settings(settings), locked},
+    };
     show_theme(snapshot);
     document.body.hidden = false;
     follow_connections(snapshot.organizations);
@@ -147,14 +150,18 @@ function draw(): void {
         shown_view = view;
     }
     // This also starts and ends the notice about the full screen.
-    const shown_notice = notice(snapshot);
-    document.title = document_title(snapshot);
+    const shown_notice = render_notice(snapshot);
+    document.title = get_window_title(snapshot);
     keep_focus(() => {
-        render_rail(snapshot);
+        update_rail(snapshot);
         render(
-            html`<p class="visually-hidden" aria-live="polite">${page_announcement(snapshot)}</p>
-                <p class="visually-hidden" aria-live="polite">${notice_announcement(snapshot)}</p>
-                ${shown_notice}${page(snapshot)}`,
+            html`<p class="visually-hidden" aria-live="polite">
+                    ${get_page_announcement(snapshot)}
+                </p>
+                <p class="visually-hidden" aria-live="polite">
+                    ${get_notice_announcement(snapshot)}
+                </p>
+                ${shown_notice}${render_page(snapshot)}`,
             pane,
         );
     });
@@ -200,9 +207,9 @@ function focus_problem(): void {
 // The page about a new problem gets the focus, and a screen reader then says what is
 // wrong. It would begin twice if this also returned the title. But the focus stays
 // on a control outside of that page, and if the page only changes.
-function problem_announcement(organization: OrganizationSnapshot): string {
+function get_problem_announcement(organization: OrganizationSnapshot): string {
     const {organization_id} = organization;
-    const title = connection_problem_title(organization);
+    const title = get_connection_problem_title(organization);
     if (title === "") {
         shown_problem = undefined;
         return "";
@@ -237,7 +244,7 @@ function keep_focus(change: () => void): void {
         if (web_area !== null) {
             const organization_id = last_snapshot?.active_organization_id;
             assert(organization_id !== undefined && organization_id !== null);
-            run(commands.activate_organization(organization_id));
+            run_in_background(commands.activate_organization(organization_id));
         }
         return;
     }
@@ -248,14 +255,14 @@ function keep_focus(change: () => void): void {
 }
 
 // Screen readers say this when the user gets to this web view.
-function document_title(snapshot: Snapshot): string {
-    const active = active_organization(snapshot);
+function get_window_title(snapshot: Snapshot): string {
+    const active = get_active_organization(snapshot);
     if (snapshot.view === "settings") {
         return `Zulip - ${$t({defaultMessage: "Settings"})}`;
     }
     return snapshot.view === "add_organization" || active === undefined
         ? `Zulip - ${$t({defaultMessage: "Add organization"})}`
-        : `Zulip - ${display_name(active)}`;
+        : `Zulip - ${get_display_name(active)}`;
 }
 
 // Without the attribute, the system decides.
@@ -268,59 +275,64 @@ function show_theme({settings}: Snapshot): void {
     }
 }
 
-function page(snapshot: Snapshot): unknown {
+function render_page(snapshot: Snapshot): unknown {
     const {view} = snapshot;
-    const active = active_organization(snapshot);
+    const active = get_active_organization(snapshot);
     if (view === "settings") {
-        return settings_page(snapshot);
+        return render_settings_page(snapshot);
     }
     if (view === "add_organization" || active === undefined) {
-        return add_organization_page(snapshot);
+        return render_add_organization_page(snapshot);
     }
     // Another organization gets new elements, so that its loading page also
     // appears only after a moment.
-    return keyed(active.organization_id, organization_page(active, snapshot));
+    return keyed(active.organization_id, render_organization_page(active, snapshot));
 }
 
 // What a screen reader says when it changes. It only notices a change inside an
 // element that was already there, so all pages share this one.
-function page_announcement(snapshot: Snapshot): string {
+function get_page_announcement(snapshot: Snapshot): string {
     const {view} = snapshot;
-    const active = active_organization(snapshot);
+    const active = get_active_organization(snapshot);
     if (view === "organization" && active !== undefined) {
-        return problem_announcement(active);
+        return get_problem_announcement(active);
     }
     shown_problem = undefined;
-    return view === "settings" ? search_announcement(snapshot) : add_organization_announcement();
+    return view === "settings"
+        ? get_search_announcement(snapshot)
+        : get_add_organization_announcement();
 }
 
-function organization_page(organization: OrganizationSnapshot, snapshot: Snapshot): TemplateResult {
+function render_organization_page(
+    organization: OrganizationSnapshot,
+    snapshot: Snapshot,
+): TemplateResult {
     const {connection} = organization;
     if (connection.type === "loading") {
-        const time_left = usual_loading_time_left(organization);
+        const time_left = get_usual_loading_time_left(organization);
         if (time_left > 0) {
             countdown = setTimeout(draw, time_left);
         }
-        return loading_page(organization);
+        return render_loading_page(organization);
     }
     if (connection.type === "failed") {
         const {problem, next_attempt} = connection;
         if (problem === "unusable_enterprise_config") {
-            return unusable_enterprise_config_page(organization);
+            return render_unusable_enterprise_config_page(organization);
         }
         if (problem === "no_certificates") {
-            return no_certificates_page(organization);
+            return render_no_certificates_page(organization);
         }
         // The app goes on with the old proxy, so another try can't help.
         const waits_for_restart =
             problem === "unreachable" && snapshot.needs_restart && navigator.onLine;
         if (problem === "proxy_unsupported" || waits_for_restart) {
-            return proxy_problem_page(organization, snapshot);
+            return render_proxy_problem_page(organization, snapshot);
         }
         if (next_attempt !== null) {
             countdown = setTimeout(draw, 1000);
         }
-        return connection_problem_page(organization, problem, next_attempt, snapshot);
+        return render_connection_problem_page(organization, problem, next_attempt, snapshot);
     }
     return html`<div class="web-area"></div>`;
 }
@@ -333,7 +345,7 @@ function follow_web_area(): void {
     web_area_observer.disconnect();
     web_area = new_web_area;
     if (web_area === null) {
-        run(commands.place_page(null, devicePixelRatio));
+        run_in_background(commands.place_page(null, devicePixelRatio));
     } else {
         web_area_observer.observe(web_area);
     }
@@ -357,7 +369,7 @@ function follow_pixel_ratio(): void {
 function place_page(): void {
     assert(web_area !== null);
     const {top, right, bottom, left} = web_area.getBoundingClientRect();
-    run(
+    run_in_background(
         commands.place_page(
             {
                 top,
@@ -370,7 +382,7 @@ function place_page(): void {
     );
 }
 
-function on_keydown(event: KeyboardEvent): void {
+function handle_keydown(event: KeyboardEvent): void {
     // A key that ends the input of a Chinese character, for example, isn't
     // for the app. WebKit says that only with this code.
     // eslint-disable-next-line @typescript-eslint/no-deprecated, unicorn/prefer-keyboard-event-key
@@ -413,21 +425,21 @@ function return_from_menu(): void {
 
 // Moves the keyboard between the rail and what is beside it.
 function switch_area(): void {
-    const area = rail_or_notice();
+    const area = get_rail_or_notice();
     if (!area?.contains(document.activeElement)) {
         focus_area(area);
         return;
     }
     const main = pane.querySelector<HTMLElement>("main");
     if (main === null) {
-        run(commands.focus_page());
+        run_in_background(commands.focus_page());
     } else {
         main.focus();
     }
 }
 
 // Without the rail, a notice can still have something to do.
-function rail_or_notice(): Element | null {
+function get_rail_or_notice(): Element | null {
     return document.querySelector(".rail:not([hidden])") ?? pane.querySelector(".notice");
 }
 
@@ -440,7 +452,7 @@ function focus_area(area: Element | null): boolean {
 }
 
 // The menu of the web view has items that make no sense here, such as Reload.
-function on_contextmenu(event: MouseEvent): void {
+function handle_contextmenu(event: MouseEvent): void {
     if (!(event.target instanceof HTMLInputElement)) {
         event.preventDefault();
     }

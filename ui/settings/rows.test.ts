@@ -4,7 +4,7 @@ import {beforeAll, beforeEach, describe, expect, test, vi} from "vitest";
 import type {Settings} from "../../generated/Settings.ts";
 import * as commands from "../commands.ts";
 import {example_snapshot} from "../example_state.ts";
-import {type Platform, platform} from "../platform.ts";
+import {type Platform, get_platform} from "../platform.ts";
 import {start_shell, text} from "../test_shell.ts";
 
 import {type SectionId, show_section} from "./state.ts";
@@ -22,7 +22,7 @@ type Labels = Partial<Record<Platform, string>>;
 let shell: Awaited<ReturnType<typeof start_shell>>;
 
 beforeAll(async () => {
-    vi.mocked(platform).mockReturnValue("linux");
+    vi.mocked(get_platform).mockReturnValue("linux");
     shell = await start_shell();
 });
 
@@ -80,7 +80,7 @@ const checkboxes: [SectionId, keyof Settings, Labels][] = [
 
 describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
     test.each(checkboxes)("in %s, a checkbox changes %s", (section_id, name, labels) => {
-        vi.mocked(platform).mockReturnValue(system);
+        vi.mocked(get_platform).mockReturnValue(system);
         const snapshot = example_snapshot();
         const value = snapshot.settings.settings[name];
         show_section(section_id);
@@ -104,7 +104,7 @@ describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
 });
 
 test("the taskbar doesn't flash while the user doesn't want to be disturbed", () => {
-    vi.mocked(platform).mockReturnValue("windows");
+    vi.mocked(get_platform).mockReturnValue("windows");
     const snapshot = example_snapshot();
     snapshot.settings.settings.do_not_disturb = true;
     show_section("notifications");
@@ -133,7 +133,7 @@ describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
         "updates",
         "advanced",
     ] as const)("in %s, the user can't change what an administrator set", async (section_id) => {
-        vi.mocked(platform).mockReturnValue(system);
+        vi.mocked(get_platform).mockReturnValue(system);
         vi.mocked(commands.list_spelling_languages).mockResolvedValue({
             available: ["de", "fr"],
             chosen: ["de"],

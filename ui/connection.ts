@@ -10,9 +10,9 @@ import {$t} from "./i18n.ts";
 export type ConnectionMark = {description: string; title: string};
 
 // The mark beside an organization, or null if there is nothing to say.
-export function connection_mark(connection: Connection): ConnectionMark | null {
+export function get_connection_mark(connection: Connection): ConnectionMark | null {
     if (connection.type === "failed") {
-        return problem_mark(connection.problem);
+        return get_problem_mark(connection.problem);
     }
     if (connection.type === "logged_out") {
         return {
@@ -23,10 +23,10 @@ export function connection_mark(connection: Connection): ConnectionMark | null {
     return null;
 }
 
-function problem_mark(problem: ConnectionProblem): ConnectionMark {
+function get_problem_mark(problem: ConnectionProblem): ConnectionMark {
     switch (problem) {
         case "unreachable":
-            return cannot_connect_mark();
+            return get_cannot_connect_mark();
         case "server_error":
             return {
                 description: $t({defaultMessage: "server error"}),
@@ -48,10 +48,10 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
                 title: $t({defaultMessage: "Proxy problem"}),
             };
         case "unusable_enterprise_config":
-            return cannot_connect_mark();
+            return get_cannot_connect_mark();
         default:
             if (typeof problem === "object" && "login_site" in problem) {
-                return cannot_connect_mark();
+                return get_cannot_connect_mark();
             }
             return {
                 description: $t({defaultMessage: "certificate problem"}),
@@ -60,14 +60,14 @@ function problem_mark(problem: ConnectionProblem): ConnectionMark {
     }
 }
 
-function cannot_connect_mark(): ConnectionMark {
+function get_cannot_connect_mark(): ConnectionMark {
     return {
         description: $t({defaultMessage: "can't connect"}),
         title: $t({defaultMessage: "Can't connect"}),
     };
 }
 
-export function certificate_reason(problem: CertificateProblem): string | null {
+export function get_certificate_reason(problem: CertificateProblem): string | null {
     const reasons: Record<CertificateProblem, string | null> = {
         expired: $t({defaultMessage: "The certificate has expired."}),
         not_yet_valid: $t({defaultMessage: "The certificate isn't valid yet."}),

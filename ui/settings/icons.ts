@@ -27,6 +27,6 @@ const drawings = {
 
 export type SettingsIconName = keyof typeof drawings;
 
-export function settings_icon(name: SettingsIconName): SVGTemplateResult {
+export function render_settings_icon(name: SettingsIconName): SVGTemplateResult {
     return svg`<svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true">${drawings[name]}</svg>`;
 }
