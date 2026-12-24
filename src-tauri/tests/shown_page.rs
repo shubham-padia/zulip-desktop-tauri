@@ -6,6 +6,7 @@ mod app;
 
 use std::{
     collections::HashMap,
+    fs,
     io::{self, Write},
     net::{TcpListener, TcpStream},
     sync::{
@@ -16,6 +17,7 @@ use std::{
     time::Duration,
 };
 
+use serde_json::json;
 use zulip_desktop_core::ServerUrl;
 
 use crate::app::{App, Data};
@@ -41,19 +43,34 @@ struct Report {
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn a_second_start_shows_only_the_open_page() {
-    for option in ["--unfocused", "--hidden"] {
+    let was_visible = |reports: &Vec<bool>| reports.contains(&true);
+    let starts: [(&[&str], bool); 3] = [
+        (&["--unfocused"], false),
+        (&["--hidden"], false),
+        // The user chose this in the settings.
+        (&[], true),
+    ];
+    for (options, start_minimized) in starts {
         let (address, reports) = serve().unwrap();
         let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-        let _app = App::start(data.command(&[option])).unwrap();
-        collect(&reports, |_| true).unwrap();
+        let settings = json!({"start_minimized": start_minimized}).to_string();
+        fs::write(data.folders[0].join("settings.json"), settings).unwrap();
+        let _app = App::start(data.command(options)).unwrap();
+        let pages = collect(&reports, |_| true).unwrap();
+        if options != ["--unfocused"] {
+            assert!(!pages.values().any(was_visible), "{options:?}: {pages:?}");
+        }
 
         let mut second = App::start(data.command(&[])).unwrap();
         assert!(second.process.wait().unwrap().success());
 
-        let was_visible = |reports: &Vec<bool>| reports.contains(&true);
         let pages = collect(&reports, |pages| pages.values().any(was_visible)).unwrap();
         let shown = pages.values().filter(|reports| was_visible(reports));
-        assert_eq!(shown.count(), 1, "after a start with {option}: {pages:?}");
+        assert_eq!(
+            shown.count(),
+            1,
+            "after a start with {options:?}: {pages:?}"
+        );
     }
 }
 
