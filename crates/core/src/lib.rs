@@ -47,7 +47,7 @@ pub use count_icon::{CountColors, count_icon};
 pub use dictionaries::{default_spelling_languages, find_dictionaries, languages_to_check};
 pub use downloads::{
     Destination, DownloadSource, Downloads, EndedDownload, asks_where_to_save, reserve_path,
-    safe_file_name,
+    safe_file_name, upload_behind_login,
 };
 pub use electron_import::{ElectronImport, ImportRecord, last_used_folder};
 pub use enterprise::{EffectiveSettings, EnterpriseConfig};

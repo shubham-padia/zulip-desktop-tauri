@@ -5,6 +5,7 @@ use std::{
 };
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
+use percent_encoding::percent_decode_str;
 use url::Url;
 
 use crate::{OrganizationId, ServerUrl, Settings, links::is_uploaded_file};
@@ -300,6 +301,38 @@ pub fn reserve_path(folder: &Path, suggested_name: &str) -> io::Result<PathBuf> 
 #[must_use]
 pub fn asks_where_to_save(settings: &Settings, organization_url: &ServerUrl, url: &Url) -> bool {
     settings.ask_where_to_save || !is_uploaded_file(organization_url, url)
+}
+
+/// Returns the name of the upload that the user wants, if the server sent a page
+/// to log in instead. It does that when the user is no longer logged in.
+///
+/// That page can be on another site, where the organization logs people in. Not
+/// every web view says where a redirect led. But each names a page without a
+/// name after its address, or "download".
+#[must_use]
+pub fn upload_behind_login(
+    organization_url: &ServerUrl,
+    url: &Url,
+    suggested_name: &str,
+) -> Option<String> {
+    if !is_uploaded_file(organization_url, url) {
+        return None;
+    }
+    let is_page =
+        |extension: &str| matches!(extension, ".html" | ".htm" | ".aspx" | ".jsp" | ".php");
+    let name = percent_decode_str(url.path_segments()?.next_back()?).decode_utf8_lossy();
+    let (stem, extension) = split_name(suggested_name);
+    // wry adds a number if there is such a file already.
+    let stem = stem.split(" (").next()?;
+    // Zulip changes some characters of a name in its address, but keeps the
+    // extension. A file with the name "login (1).html" is at "login-1.html".
+    let is_login_page = if is_page(split_name(&name).1) {
+        matches!(stem, "login" | "download") && !name.starts_with(stem)
+    } else {
+        // WebKitGTK gives the first page of a site no name.
+        is_page(extension) || (stem.is_empty() && extension.is_empty())
+    };
+    is_login_page.then(|| name.into_owned())
 }
 
 /// Whether a system could take two paths for the same file. Most ignore the
@@ -848,6 +881,45 @@ mod tests {
         ] {
             assert_eq!(safe_file_name(name), expected, "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_login_page_is_not_the_upload() {
+        let organization_url = ServerUrl::from_user_input("https://chat.example.com").unwrap();
+        let find_upload = |path: &str, suggested_name: &str| {
+            let url = Url::parse(&format!("https://chat.example.com{path}")).unwrap();
+            upload_behind_login(&organization_url, &url, suggested_name)
+        };
+        // Only the first three can be pages of Zulip.
+        for name in [
+            "login.html",
+            "login (1).html",
+            "download.htm",
+            "saml2.html",
+            "signon.aspx",
+            " (1)",
+            "",
+        ] {
+            let upload = find_upload("/user_uploads/2/a%20b.pdf", name);
+            assert_eq!(upload.as_deref(), Some("a b.pdf"), "{name}");
+        }
+        let upload = find_upload("/user_uploads/2/login.pdf", "login.html");
+        assert_eq!(upload.as_deref(), Some("login.pdf"));
+
+        assert_eq!(find_upload("/user_uploads/2/a.pdf", "a.pdf"), None);
+        assert_eq!(find_upload("/user_uploads/2/a.html", "a.html"), None);
+        assert_eq!(find_upload("/user_uploads/2/a-b.html", "a & b.html"), None);
+        // This is what the server calls the file.
+        assert_eq!(find_upload("/user_uploads/2/a.pdf", "login.pdf"), None);
+        for (path, name) in [
+            ("/user_uploads/2/login.html", "login.html"),
+            ("/user_uploads/2/login.html", "login (1).html"),
+            ("/user_uploads/2/login-1.html", "login (1).html"),
+            ("/user_uploads/2/download-3.html", "download (3).html"),
+        ] {
+            assert_eq!(find_upload(path, name), None, "{path}");
+        }
+        assert_eq!(find_upload("/login/", "login.html"), None);
     }
 
     #[test]

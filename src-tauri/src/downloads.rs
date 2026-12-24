@@ -20,6 +20,7 @@ use ts_rs::TS;
 use zulip_desktop_core::{
     Destination, DownloadSource, Downloads, EndedDownload, OrganizationId, RateLimit, Settings,
     StateError, asks_where_to_save, is_uploaded_file, rename_file, reserve_path, safe_file_name,
+    upload_behind_login,
 };
 
 use crate::{
@@ -141,8 +142,15 @@ pub(crate) fn handle(
     match event {
         DownloadEvent::Requested { url, destination } => {
             let source = source(url);
-            let name = file_name(destination);
-            let result = start(app, source.clone(), destination);
+            let mut name = file_name(destination);
+            let upload = find_upload_behind_login(app, &source, &name);
+            let result = if let Some(upload) = upload {
+                log::warn!("Ignored a login page that came instead of a file");
+                name = upload;
+                Ok(false)
+            } else {
+                start(app, source.clone(), destination)
+            };
             if let Err(error) = &result {
                 log::error!("Could not start a download: {error}");
                 report_failure(app, organization_id, &name);
@@ -161,6 +169,17 @@ pub(crate) fn handle(
         }
         _ => true,
     }
+}
+
+fn find_upload_behind_login(
+    app: &AppHandle,
+    source: &DownloadSource,
+    suggested_name: &str,
+) -> Option<String> {
+    app.state::<AppState>().read(|state| {
+        let organization = state.organizations().get(source.organization_id)?;
+        upload_behind_login(&organization.url, &source.url, suggested_name)
+    })
 }
 
 /// Takes note of how long a file is that a web view started to write.

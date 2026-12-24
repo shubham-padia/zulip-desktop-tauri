@@ -140,6 +140,8 @@ pub(crate) struct Page {
     pub(crate) length: usize,
     /// How the server compressed the body.
     pub(crate) encoding: Option<&'static str>,
+    /// Where the server sends the web view instead.
+    pub(crate) redirect: Option<&'static str>,
 }
 
 impl From<String> for Page {
@@ -150,6 +152,7 @@ impl From<String> for Page {
             body,
             length,
             encoding: None,
+            redirect: None,
         }
     }
 }
@@ -200,16 +203,19 @@ pub(crate) fn respond(mut stream: &TcpStream, page: Option<impl Into<Page>>) -> 
         Some(page) => ("200 OK", page.into()),
         None => ("404 Not Found", String::new().into()),
     };
+    let status = page.redirect.map_or(status, |_| "302 Found");
     let Page {
         body,
         length,
         encoding,
+        redirect,
     } = page;
     let encoding = encoding.map_or_default(|encoding| format!("Content-Encoding: {encoding}\r\n"));
+    let location = redirect.map_or_default(|path| format!("Location: {path}\r\n"));
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {length}\r\n\
-         {encoding}Connection: close\r\n\r\n"
+         {encoding}{location}Connection: close\r\n\r\n"
     )?;
     stream.write_all(&body)
 }

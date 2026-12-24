@@ -6324,6 +6324,7 @@ dependencies = [
  "icu_normalizer",
  "icu_plurals",
  "log",
+ "percent-encoding",
  "reqwest",
  "rustls",
  "semver",

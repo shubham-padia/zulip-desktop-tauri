@@ -49,6 +49,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 /// of that.
 const HIDDEN_FILE: &str = "/user_uploads/hidden/other.html";
 const CUT_FILE: &str = "/user_uploads/visible/cut.html";
+const LOGGED_OUT_FILE: &str = "/user_uploads/visible/private.html";
 const VISIBLE_FILE: &str = "/user_uploads/visible/report.html";
 
 struct Server {
@@ -72,7 +73,9 @@ impl Server {
             let text = match path {
                 "/" => PAGE.to_owned(),
                 "/api/v1/server_settings" => settings.clone(),
-                HIDDEN_FILE | CUT_FILE | VISIBLE_FILE => path.to_owned(),
+                "/login/" | HIDDEN_FILE | CUT_FILE | LOGGED_OUT_FILE | VISIBLE_FILE => {
+                    path.to_owned()
+                }
                 _ => {
                     let state = path.strip_prefix("/wanted/")?;
                     let file = next_file
@@ -85,6 +88,7 @@ impl Server {
             let mut page = Page::from(text);
             match path {
                 CUT_FILE => page.length = 1000,
+                LOGGED_OUT_FILE => page.redirect = Some("/login/"),
                 VISIBLE_FILE => page = compress(&page.body)?,
                 _ => {}
             }
@@ -128,6 +132,7 @@ fn compress(file: &[u8]) -> Option<Page> {
         length: body.len(),
         body,
         encoding: Some("deflate"),
+        redirect: None,
     })
 }
 
@@ -164,6 +169,8 @@ fn only_complete_files_of_the_page_on_the_screen_are_saved() {
     // itself when one is cut off.
     if !cfg!(windows) {
         server.download(CUT_FILE).unwrap();
+        server.download(LOGGED_OUT_FILE).unwrap();
+        server.wait_for("/login/").unwrap();
     }
     server.download(VISIBLE_FILE).unwrap();
 
