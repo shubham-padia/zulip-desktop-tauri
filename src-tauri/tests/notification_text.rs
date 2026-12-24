@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-use zbus::{interface, zvariant::OwnedValue};
+use zbus::{blocking::Connection, interface, zvariant::OwnedValue};
 use zulip_desktop_core::ServerUrl;
 
 use crate::{
@@ -63,55 +63,107 @@ impl Desktop {
     }
 }
 
-/// Starts the app with a page that runs `script`, and passes what the desktop
-/// gets to `check`.
-fn check_notification(
-    script: &str,
-    check: impl FnOnce(&Receiver<(String, String)>, &Receiver<u32>),
-) -> Result<(), Box<dyn Error>> {
+/// The app and its desktop. They end in this order.
+struct Session {
+    _app: App,
+    _data: Data,
+    desktop: Connection,
+    bus: SessionBus,
+    texts: Receiver<(String, String)>,
+    closed_ids: Receiver<u32>,
+}
+
+impl Session {
+    /// Starts the app with a page that runs `script`.
+    fn start(script: &str) -> Result<Self, Box<dyn Error>> {
+        let bus = SessionBus::start()?;
+        let (desktop, texts, closed_ids) = start_desktop(&bus)?;
+        let (listener, address) = app::listen()?;
+        let page = format!("<!DOCTYPE html><script>{script}</script>");
+        app::serve(listener, move |path| (path == "/").then(|| page.clone()));
+        let data = Data::new(&ServerUrl::from_user_input(&address)?)?;
+        let mut command = data.command(&["--hidden"]);
+        bus.connect(&mut command);
+        Ok(Self {
+            _app: App::start(command)?,
+            _data: data,
+            desktop,
+            bus,
+            texts,
+            closed_ids,
+        })
+    }
+
+    fn restart_desktop(&mut self) -> zbus::Result<()> {
+        self.desktop.clone().close()?;
+        (self.desktop, self.texts, self.closed_ids) = start_desktop(&self.bus)?;
+        Ok(())
+    }
+}
+
+type RunningDesktop = (Connection, Receiver<(String, String)>, Receiver<u32>);
+
+fn start_desktop(bus: &SessionBus) -> zbus::Result<RunningDesktop> {
     let (text_sender, texts) = mpsc::channel();
     let (id_sender, closed_ids) = mpsc::channel();
-    let bus = SessionBus::start()?;
-    let _desktop = bus.serve(
+    let connection = bus.serve(
         "/org/freedesktop/Notifications",
         Desktop {
             texts: text_sender,
             closed_ids: id_sender,
         },
     )?;
-    let (listener, address) = app::listen()?;
-    let page = format!("<!DOCTYPE html><script>{script}</script>");
-    app::serve(listener, move |path| (path == "/").then(|| page.clone()));
-    let data = Data::new(&ServerUrl::from_user_input(&address)?)?;
-    let mut command = data.command(&["--hidden"]);
-    bus.connect(&mut command);
-    let _app = App::start(command)?;
-    check(&texts, &closed_ids);
-    Ok(())
+    Ok((connection, texts, closed_ids))
 }
 
 /// D-Bus closes the connection of an app that sends a zero character.
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn a_page_cannot_send_a_zero_character_or_markup() {
-    check_notification(
+    let session = Session::start(
         r#"electron_bridge.new_notification("Ti\0tle", {body: "<b>Te\0xt"}, () => true);"#,
-        |texts, _| {
-            let expected = ("Title".to_owned(), "&lt;b&gt;Text".to_owned());
-            assert_eq!(texts.recv_timeout(TIMEOUT).unwrap(), expected);
-        },
     )
     .unwrap();
+
+    let expected = ("Title".to_owned(), "&lt;b&gt;Text".to_owned());
+    assert_eq!(session.texts.recv_timeout(TIMEOUT).unwrap(), expected);
 }
 
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn a_page_can_close_its_notification() {
-    check_notification(
+    let session = Session::start(
         r#"electron_bridge.new_notification("Title", {body: "Text"}, () => true).close();"#,
-        |_, closed_ids| {
-            assert_eq!(closed_ids.recv_timeout(TIMEOUT).unwrap(), NOTIFICATION_ID);
-        },
     )
     .unwrap();
+
+    let closed_id = session.closed_ids.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(closed_id, NOTIFICATION_ID);
+}
+
+/// The desktop gives the same numbers again after that.
+#[test]
+#[ignore = "it opens the app, so it needs a display"]
+fn a_notification_ends_with_the_desktop_that_showed_it() {
+    let mut session = Session::start(
+        r#"
+        electron_bridge.new_notification("First", {}, (type) => {
+            // The next desktop may not be there yet.
+            setInterval(() => {
+                electron_bridge.new_notification(type, {}, () => true);
+            }, 200);
+            return true;
+        });
+        "#,
+    )
+    .unwrap();
+    session.texts.recv_timeout(TIMEOUT).unwrap();
+
+    session.restart_desktop().unwrap();
+
+    // Both accounts of the app have a page.
+    let mut title = String::new();
+    while title != "close" {
+        (title, _) = session.texts.recv_timeout(TIMEOUT).unwrap();
+    }
 }

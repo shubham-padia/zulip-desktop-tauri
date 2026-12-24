@@ -82,6 +82,7 @@ pub(super) async fn show(
     let click_name = tr("Open");
     let actions = [CLICK, &click_name];
     let mut signals = desktop.inner().receive_all_signals().await?;
+    let mut owners = desktop.inner().receive_owner_changed().await?;
     let mut id = pin!(desktop.notify(app_name, 0, "", &title, &body, &actions, hints, -1));
     // Some can come before the answer. The connection waits until each stream
     // took a signal, so the answer would never come after many.
@@ -107,6 +108,10 @@ pub(super) async fn show(
         Outcome::Closed
     };
     tokio::select! {
+        biased;
+        // The program that showed the notification has ended. The next one can
+        // use the same number for another notification.
+        _ = owners.next() => Ok(Outcome::Closed),
         outcome = outcome => Ok(outcome),
         () = closed => {
             desktop.close_notification(id).await?;
