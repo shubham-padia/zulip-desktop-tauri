@@ -81,6 +81,10 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
     gtk::prelude::WidgetExt::show_all(&window.default_vbox()?);
     let size = window.inner_size()?;
     let frame_color = choose(FRAME_COLORS, is_dark(app, &window));
+    // The window is white until it has a web view, which takes a while.
+    if cfg!(windows) {
+        window.set_background_color(Some(frame_color))?;
+    }
     proxy::open_webview(
         &window,
         None,
