@@ -1,8 +1,14 @@
-use std::{cell::Cell, time::Duration};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gtk::{
-    ButtonsType, DialogFlags, MessageDialog, MessageType, PolicyType, ResponseType, ScrolledWindow,
-    TextView, WrapMode, glib, prelude::*,
+    ButtonsType, DialogFlags, GestureMultiPress, MessageDialog, MessageType, PolicyType,
+    PropagationPhase, ResponseType, ScrolledWindow, TextView, WrapMode,
+    glib::{self, ControlFlow},
+    prelude::*,
 };
 use tauri::AppHandle;
 
@@ -10,7 +16,12 @@ use super::Question;
 use crate::shell;
 
 /// How long the user has to see a question of a page before they can agree.
+///
+/// A click before that starts the time again. Somebody who clicks without a pause
+/// hasn't seen the question.
 const TIME_TO_READ: Duration = Duration::from_secs(1);
+/// How often to look whether that time is over.
+const INTERVAL: Duration = Duration::from_millis(50);
 /// In pixels, so that the buttons are on every screen.
 const LONGEST_TEXT: i32 = 240;
 const TEXT_WIDTH: i32 = 480;
@@ -30,11 +41,33 @@ pub(super) fn ask_for_page(app: &AppHandle, question: Question, on_agree: impl F
     if let Some(button) = dialog.widget_for_response(ResponseType::Cancel) {
         button.grab_focus();
     }
+    allow_after_pause(&dialog);
+}
+
+/// Lets the user agree once they haven't clicked for a while.
+fn allow_after_pause(dialog: &MessageDialog) {
+    let last_click = Rc::new(Cell::new(Instant::now()));
+    // A button that is off gets no clicks, so the dialog has to see them first.
+    let clicks = GestureMultiPress::new(dialog);
+    clicks.set_propagation_phase(PropagationPhase::Capture);
+    // Every button counts.
+    clicks.set_button(0);
+    clicks.connect_pressed({
+        let last_click = last_click.clone();
+        move |_, _, _, _| last_click.set(Instant::now())
+    });
     let dialog = dialog.downgrade();
-    glib::timeout_add_local_once(TIME_TO_READ, move || {
-        if let Some(dialog) = dialog.upgrade() {
-            dialog.set_response_sensitive(ResponseType::Accept, true);
+    glib::timeout_add_local(INTERVAL, move || {
+        // GTK forgets a gesture that nothing refers to.
+        let _ = &clicks;
+        let Some(dialog) = dialog.upgrade() else {
+            return ControlFlow::Break;
+        };
+        if last_click.get().elapsed() < TIME_TO_READ {
+            return ControlFlow::Continue;
         }
+        dialog.set_response_sensitive(ResponseType::Accept, true);
+        ControlFlow::Break
     });
 }
 
