@@ -85,7 +85,7 @@ export function add_organization_page({organizations, settings}: Snapshot): Temp
                     .value=${live(address)}
                     aria-invalid=${ifDefined(has_failed ? "true" : undefined)}
                     aria-describedby="organization-url-description"
-                    ?disabled=${is_connecting}
+                    ?readonly=${is_connecting}
                     @input=${on_input}
                 />
                 <div id="organization-url-description">${description(organizations)}</div>

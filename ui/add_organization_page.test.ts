@@ -242,9 +242,13 @@ test("the server isn't asked twice", async () => {
 test("the user can stop while the app connects", async () => {
     answer_late();
     type_into(FIELD, "b.test");
+    field().focus();
     await submit();
     expect(button("Connecting…").disabled).toBe(true);
-    expect(field().disabled).toBe(true);
+    expect(field().readOnly).toBe(true);
+    // VoiceOver doesn't say an error while the focus comes back to the field.
+    expect(document.activeElement).toBe(field());
+    expect(field().disabled).toBe(false);
 
     button("Cancel").click();
     await vi.runAllTimersAsync();
@@ -273,7 +277,7 @@ test("a new user can stop too, and keeps the address", async () => {
     button("Cancel").click();
 
     expect(field().value).toBe("b.test");
-    expect(field().disabled).toBe(false);
+    expect(field().readOnly).toBe(false);
     expect(document.activeElement).toBe(field());
     expect(commands.show_view).not.toHaveBeenCalled();
 });
