@@ -146,13 +146,15 @@ test("the page gets the name of a custom emoji, which has no picture", async () 
     });
 });
 
-test.each(["<b>Hello</b>", '<img src="a.png"> and text', '<img src="a.png"><img src="b.png">'])(
-    "the web view pastes %s itself",
-    (html) => {
-        expect(paste({html})).toBe(true);
-        expect(read_pasted_picture).not.toHaveBeenCalled();
-    },
-);
+test.each([
+    "<b>Hello</b>",
+    '<img src="a.png"> and text',
+    '<img src="a.png"><img src="b.png">',
+    '<table><colgroup width="47"></colgroup></table><p>text</p>',
+])("the web view pastes %s itself", (html) => {
+    expect(paste({html})).toBe(true);
+    expect(read_pasted_picture).not.toHaveBeenCalled();
+});
 
 test("nothing more happens without a picture", async () => {
     read_pasted_picture.mockResolvedValue(new ArrayBuffer(0));

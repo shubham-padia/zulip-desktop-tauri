@@ -3,6 +3,7 @@ import {beforeAll, beforeEach, expect, test, vi} from "vitest";
 
 import * as commands from "./commands.ts";
 import {example_organization, example_snapshot} from "./example_state.ts";
+import {is_menu_open_from_key} from "./rail.ts";
 import {announcement, button, plain, press, start_shell, text} from "./test_shell.ts";
 
 vi.mock("./commands.ts");
@@ -125,6 +126,18 @@ test("a control loses the focus when the page takes the keyboard", () => {
     button("Settings").focus();
     window.dispatchEvent(new Event("blur"));
     expect(document.activeElement).toBe(button("Settings"));
+});
+
+test("a menu that a key opened doesn't matter anymore once it has closed", async () => {
+    vi.mocked(commands.open_organization_menu).mockResolvedValue();
+    button("a").focus();
+    button("a").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true}));
+    await vi.waitUntil(() => !is_menu_open_from_key());
+
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+
+    expect(document.activeElement).toBe(document.body);
 });
 
 test("the list has the keyboard again after a menu that a key opened", () => {

@@ -33,17 +33,17 @@ document.body.innerHTML = '<img /><p>text</p><div id="compose"></div><textarea><
 const picture = document.querySelector("img")!;
 Object.defineProperty(picture, "currentSrc", {value: "https://zulip.example.com/a/cat.png?b=c"});
 const compose = document.querySelector<HTMLElement>("#compose")!;
-const on_drop = vi.fn<(files: File[]) => void>();
+const on_drop = vi.fn<(files: File[], place: {x: number; y: number}) => void>();
 compose.addEventListener("drop", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    on_drop([...event.dataTransfer!.files]);
+    on_drop([...event.dataTransfer!.files], {x: event.clientX, y: event.clientY});
 });
 
 function drag(from: Element, to: Element, files: File[] = []): void {
     const dataTransfer = new FakeDataTransfer();
     dataTransfer.files.push(...files);
-    const init = {bubbles: true, cancelable: true, dataTransfer};
+    const init = {bubbles: true, cancelable: true, dataTransfer, clientX: 20, clientY: 30};
     from.dispatchEvent(new FakeDragEvent("dragstart", init));
     to.dispatchEvent(new FakeDragEvent("drop", init));
     from.dispatchEvent(new FakeDragEvent("dragend", init));
@@ -64,11 +64,23 @@ test("the page gets the file of its own picture", async () => {
     expect(on_drop.mock.lastCall![0]).toMatchObject([
         {name: "cat.png", type: "image/png", size: 3},
     ]);
+    expect(on_drop.mock.lastCall![1]).toEqual({x: 20, y: 30});
     expect(fetch).toHaveBeenCalledExactlyOnceWith("https://zulip.example.com/a/cat.png?b=c");
 });
 
 test("a text field that takes no files keeps the address", async () => {
     drag(picture, document.querySelector("textarea")!);
+    await fetch.mock.results[0]!.value;
+    await Promise.resolve();
+
+    expect(read).not.toHaveBeenCalled();
+});
+
+test("the page doesn't get the error of the server as a picture", async () => {
+    const response = Object.assign(new Response("", {status: 403}), {blob: read});
+    fetch.mockResolvedValue(response);
+
+    drag(picture, compose);
     await fetch.mock.results[0]!.value;
     await Promise.resolve();
 
