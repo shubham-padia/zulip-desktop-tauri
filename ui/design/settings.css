@@ -91,7 +91,7 @@
     color: var(--c-ink);
     user-select: none;
 
-    & h1 {
+    & header {
         display: flex;
         flex: none;
         gap: 9px;
@@ -610,7 +610,7 @@
     .settings > nav {
         width: 52px;
 
-        & :is(h1, li, footer) span,
+        & :is(h1, li span, footer span),
         & .settings-search {
             display: none;
         }

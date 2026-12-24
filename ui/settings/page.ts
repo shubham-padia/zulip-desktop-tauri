@@ -108,7 +108,7 @@ function navigation(
     active: OrganizationSnapshot | undefined,
 ): TemplateResult {
     return html`<nav aria-label=${$t({defaultMessage: "App settings"})}>
-        <h1>
+        <header>
             <button
                 type="button"
                 class="header-back"
@@ -116,9 +116,10 @@ function navigation(
                 title=${$t({defaultMessage: "Close settings (Esc)"})}
                 @click=${close_settings}
             >
-                ${settings_icon("arrow-left")}</button
-            ><span>${$t({defaultMessage: "App settings"})}</span>
-        </h1>
+                ${settings_icon("arrow-left")}
+            </button>
+            <h1>${$t({defaultMessage: "App settings"})}</h1>
+        </header>
         <label class="settings-search"
             >${settings_icon("search")}<span class="visually-hidden"
                 >${$t({defaultMessage: "Search settings"})}</span

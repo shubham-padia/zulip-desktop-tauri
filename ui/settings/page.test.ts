@@ -44,6 +44,11 @@ function headings(): (string | undefined)[] {
     return [...document.querySelectorAll("main h2")].map((each) => each.textContent.trim());
 }
 
+test("the heading doesn't include the button beside it", () => {
+    expect(text("nav h1")).toBe("App settings");
+    expect(button("Close settings").closest("h1")).toBeNull();
+});
+
 test("a button opens its section", () => {
     button("Organizations").click();
 
