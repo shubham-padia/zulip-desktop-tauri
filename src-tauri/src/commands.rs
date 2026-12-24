@@ -142,14 +142,10 @@ pub(crate) fn go_back(app: AppHandle, organization_id: OrganizationId) {
     pages::go_back(&app, organization_id);
 }
 
-/// Asks the server of an organization again now, or without an ID, that of
-/// every organization with a problem.
+/// Asks the server of every organization with a problem again now.
 #[tauri::command]
-pub(crate) fn retry_connection(app: AppHandle, organization_id: Option<OrganizationId>) {
-    match organization_id {
-        Some(organization_id) => pages::reload(&app, organization_id),
-        None => connections::check_failed(&app),
-    }
+pub(crate) fn retry_connections(app: AppHandle) {
+    connections::check_failed(&app);
 }
 
 #[tauri::command]

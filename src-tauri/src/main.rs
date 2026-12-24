@@ -160,7 +160,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             commands::reset_app,
             commands::restart,
             commands::restart_to_update,
-            commands::retry_connection,
+            commands::retry_connections,
             commands::retry_unsaved_change,
             commands::save_logs,
             commands::show_menu_bar,

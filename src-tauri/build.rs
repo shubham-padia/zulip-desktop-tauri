@@ -36,7 +36,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "reset_app",
     "restart",
     "restart_to_update",
-    "retry_connection",
+    "retry_connections",
     "retry_unsaved_change",
     "save_logs",
     "show_menu_bar",

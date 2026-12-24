@@ -93,9 +93,9 @@ export async function go_back(organization_id: OrganizationId): Promise<void> {
     await invoke("go_back", {organizationId: organization_id});
 }
 
-// Without an organization, this tries every one that has a problem.
-export async function retry_connection(organization_id: OrganizationId | null): Promise<void> {
-    await invoke("retry_connection", {organizationId: organization_id});
+// Tries every organization that has a problem.
+export async function retry_connections(): Promise<void> {
+    await invoke("retry_connections");
 }
 
 // Opens the settings that belong to the organization, and not to this app.

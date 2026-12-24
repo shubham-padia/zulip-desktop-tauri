@@ -318,7 +318,7 @@ test("the keyboard is at the organization after the rail is hidden", () => {
 test("organizations with a problem are tried again when the network is back", () => {
     window.dispatchEvent(new Event("online"));
 
-    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith(null);
+    expect(commands.retry_connections).toHaveBeenCalledOnce();
 });
 
 test("the app shows at once that the network is gone", () => {

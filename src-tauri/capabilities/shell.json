@@ -33,7 +33,7 @@
         "allow-reset-app",
         "allow-restart",
         "allow-restart-to-update",
-        "allow-retry-connection",
+        "allow-retry-connections",
         "allow-retry-unsaved-change",
         "allow-save-logs",
         "allow-show-menu-bar",
