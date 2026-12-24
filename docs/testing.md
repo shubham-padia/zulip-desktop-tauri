@@ -66,6 +66,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `login`              | Linux          | a login comes back from the browser                              |
 | `notification_click` | Linux          | a click on a notification shows the window                       |
 | `open_menu`          | Linux          | the app quits while a menu is open                               |
+| `page_background`    | Linux          | a page has the right color behind it in each theme               |
 | `reopen`             | Linux          | the app starts again if it is opened while it quits              |
 | `shortcuts`          | Linux          | the shortcuts of the menu work in a page                         |
 | `shown_page`         | Linux          | only the page of the open organization is on screen              |

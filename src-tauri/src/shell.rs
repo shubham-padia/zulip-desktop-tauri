@@ -1,6 +1,7 @@
 //! The app's window, and the page in it that shows the app's own controls.
 
 use std::{
+    collections::HashMap,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -54,9 +55,9 @@ const FOCUS_INTERVAL: Duration = Duration::from_secs(1);
 #[cfg(windows)]
 const FOCUS_MOVE: Duration = Duration::from_millis(100);
 
-/// Whether the window has the colors of the dark theme, once it has any.
+/// The color behind the window and behind each page, by label.
 #[derive(Default)]
-pub(crate) struct ShownColors(Mutex<Option<bool>>);
+pub(crate) struct ShownColors(Mutex<HashMap<String, Color>>);
 
 /// Opens the window.
 ///
@@ -142,7 +143,10 @@ pub(crate) fn open(app: &AppHandle, arguments: &Arguments) -> tauri::Result<()> 
         }
         #[cfg(windows)]
         WindowEvent::Focused(false) => take_keyboard_from_frame(&app),
-        WindowEvent::ThemeChanged(_) => show_colors(&app),
+        WindowEvent::ThemeChanged(_) => {
+            show_colors(&app);
+            pages::update_backgrounds(&app);
+        }
         _ => {}
     });
     Ok(())
@@ -277,34 +281,44 @@ pub(crate) fn update_title(app: &AppHandle) {
     }
 }
 
-/// Changes the colors behind the pages after a change of the theme.
+/// Changes the colors behind the pages to those of the theme, or of a page that
+/// has loaded.
 pub(crate) fn show_colors(app: &AppHandle) {
     let Some(window) = window(app) else { return };
+    // This can wait for the main thread, which can wait for the lock.
     let is_dark = is_dark(app, &window);
-    if lock(&app.state::<ShownColors>().0).replace(is_dark) == Some(is_dark) {
-        return;
-    }
+    let shown_colors = app.state::<ShownColors>();
+    let mut shown_colors = lock(&shown_colors.0);
+    let mut show = |label: &str, color, change: &dyn Fn(Option<Color>) -> tauri::Result<()>| {
+        if shown_colors.insert(label.to_owned(), color) != Some(color)
+            && let Err(error) = change(Some(color))
+        {
+            log::error!("Could not change a background color: {error}");
+        }
+    };
     let frame = choose(FRAME_COLORS, is_dark);
-    let mut results = Vec::new();
     // This would also color the title bar of macOS and the menu bar of Linux,
     // but not the text in them.
     if cfg!(windows) {
-        results.push(window.set_background_color(Some(frame)));
+        show(window.label(), frame, &|color| {
+            window.set_background_color(color)
+        });
     }
     for webview in window.webviews() {
-        let color = if webview.label() == WEBVIEW_LABEL {
-            frame
-        } else {
-            choose(PAGE_COLORS, is_dark)
+        let color = match pages::organization_id(webview.label()) {
+            None => frame,
+            Some(organization_id) => app
+                .state::<AppState>()
+                .read(|state| state.page(organization_id).background)
+                .map_or(choose(PAGE_COLORS, is_dark), Color::from),
         };
-        results.push(webview.set_background_color(Some(color)));
-    }
-    for error in results.into_iter().filter_map(Result::err) {
-        log::error!("Could not change a background color: {error}");
+        show(webview.label(), color, &|color| {
+            webview.set_background_color(color)
+        });
     }
 }
 
-/// The color behind the page of an organization.
+/// The color behind the page of an organization that hasn't loaded yet.
 pub(crate) fn page_background(app: &AppHandle, window: &Window) -> Color {
     choose(PAGE_COLORS, is_dark(app, window))
 }

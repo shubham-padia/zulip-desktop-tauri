@@ -111,6 +111,8 @@ pub struct PageState {
     has_user: bool,
     /// Whether the web view is loading, also if it still shows an old page.
     pub is_loading: bool,
+    /// The red, green and blue of the background, once the page has loaded.
+    pub background: Option<[u8; 3]>,
     can_go_back: bool,
     /// The number of unread messages that the page last told. This stays when
     /// the page loads again.
@@ -228,6 +230,7 @@ impl PageState {
         self.has_load_failed = false;
         self.has_started = true;
         self.has_user = false;
+        self.background = None;
         // The new page reports this if it is the web app.
         self.can_go_back = false;
         self.waiting_login_link = None;
@@ -388,6 +391,7 @@ impl PageState {
         self.waiting_login_link = None;
         self.is_unresponsive = false;
         self.is_loading = true;
+        self.background = None;
         self.can_go_back = false;
     }
 

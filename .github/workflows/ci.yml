@@ -65,7 +65,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libayatana-appindicator3-dev librsvg2-dev libssl-dev \
-            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev dbus mutter openbox xdotool xvfb
+            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev dbus imagemagick mutter openbox xdotool xvfb
       # The version is in rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -112,7 +112,7 @@ jobs:
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session sh -c '
             openbox &
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test closing --test code_shortcut --test copied_picture --test hidden_print --test links --test list_menu --test login --test shortcuts --test video_place -- --ignored
+            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test closing --test code_shortcut --test copied_picture --test hidden_print --test links --test list_menu --test login --test page_background --test shortcuts --test video_place -- --ignored
           '
       - name: Check that the end of the session keeps drafts
         if: runner.os == 'Windows'

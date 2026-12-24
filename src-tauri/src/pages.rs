@@ -857,12 +857,64 @@ fn follow_load(
             if cfg!(not(windows)) || content != PageContent::LoginElsewhere {
                 app_state::update_page(app, organization_id, |page| page.page_loaded(content));
             }
+            show_background(webview, organization_id);
             custom_css::apply(webview);
             if let Err(error) = spelling::apply(webview) {
                 log::error!("Could not turn spelling on or off: {error}");
             }
         }
     }
+}
+
+/// Puts the background of a page that has loaded behind it too. A page that sets
+/// none is on white in a browser, or on a dark color with `color-scheme: dark`.
+/// `WebKitGTK` shows what is behind any page for a moment while it scrolls fast.
+fn show_background(webview: &Webview, organization_id: OrganizationId) {
+    const SCRIPT: &str = r#"(() => {
+        const styles = [document.documentElement, document.body]
+            .filter((element) => element !== null)
+            .map((element) => getComputedStyle(element));
+        const own_color = styles
+            .map(({backgroundColor}) => backgroundColor)
+            .find((color) => !color.startsWith("rgba("));
+        const has_light_text = styles[0].color === "rgb(255, 255, 255)";
+        return own_color ?? (has_light_text ? "rgb(30, 30, 30)" : "rgb(255, 255, 255)");
+    })()"#;
+    let app = webview.app_handle().clone();
+    let result = webview.eval_with_callback(SCRIPT, move |answer| {
+        let background = parse_color(&answer);
+        app_state::update_page(&app, organization_id, |page| page.background = background);
+    });
+    if let Err(error) = result {
+        log::error!("Could not find out the background of a page: {error}");
+    }
+}
+
+/// Asks the pages that have loaded for their background again. It can change with
+/// the theme of the system.
+pub(crate) fn update_backgrounds(app: &AppHandle) {
+    for webview in shell::window(app).map_or_else(Vec::new, |window| window.webviews()) {
+        let Some(organization_id) = organization_id(webview.label()) else {
+            continue;
+        };
+        let has_loaded = app
+            .state::<AppState>()
+            .read(|state| state.page(organization_id).background.is_some());
+        if has_loaded {
+            show_background(&webview, organization_id);
+        }
+    }
+}
+
+/// Reads an opaque color as a page tells it, such as `"rgb(30, 30, 30)"`.
+fn parse_color(answer: &str) -> Option<[u8; 3]> {
+    let parts = answer.strip_prefix(r#""rgb("#)?.strip_suffix(r#")""#)?;
+    let parts: Vec<u8> = parts
+        .split(", ")
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    parts.try_into().ok()
 }
 
 /// WebView2 says of its own page for an error that it has loaded, and gives it the
@@ -1216,6 +1268,22 @@ mod tests {
         bottom: 0.0,
         left: 60.0,
     };
+
+    #[test]
+    fn only_an_opaque_color_of_a_page_goes_behind_it() {
+        assert_eq!(parse_color(r#""rgb(28, 0, 255)""#), Some([28, 0, 255]));
+        for answer in [
+            "",
+            "null",
+            r#""rgba(28, 28, 28, 0.5)""#,
+            r#""color(srgb 0.1 0.1 0.1)""#,
+            r#""rgb(1, 2)""#,
+            r#""rgb(1, 2, 3, 4)""#,
+            r#""rgb(1, 2, 256)""#,
+        ] {
+            assert_eq!(parse_color(answer), None, "{answer}");
+        }
+    }
 
     fn bounds(width: f64, height: f64) -> Rect {
         INSETS.bounds(LogicalSize::new(width, height))
