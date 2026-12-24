@@ -64,9 +64,13 @@
     height: 16px;
     fill: none;
     stroke: currentcolor;
-    stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+
+    /* With larger text, WebKitGTK makes this too wide for shapes that inherit it. */
+    & * {
+        stroke-width: 2;
+    }
 }
 
 .visually-hidden {
@@ -377,8 +381,11 @@
     & i .settings-icon {
         width: 12px;
         height: 12px;
-        stroke-width: 3;
         visibility: hidden;
+
+        & * {
+            stroke-width: 3;
+        }
     }
 
     & input:checked + i {
@@ -597,8 +604,9 @@
     }
 }
 
-/* In a narrow window the sidebar keeps only its icons */
-@container settings (width < 640px) {
+/* In a narrow window the sidebar keeps only its icons. With larger text, WebKitGTK gets this
+   wrong for px. */
+@container settings (width < 40em) {
     .settings > nav {
         width: 52px;
 
@@ -637,7 +645,7 @@
     }
 }
 
-@container settings (width < 460px) {
+@container settings (width < 28.75em) {
     .segments .settings-icon {
         display: none;
     }

@@ -17,8 +17,10 @@ Electron and Tauri apps.
   own, except for shades of black and white.
 - Define each color once, with `light-dark()`. Don't add a separate
   dark-theme override.
-- The shared styles use `px`. Check that nothing is cut off with large
-  text, at 200% scaling and with long words.
+- The shared styles use `px`, but container queries need `em`. WebKitGTK
+  compares `px` wrongly there if the text of the system is larger.
+- Check that nothing is cut off with large text, at 200% scaling and with
+  long words.
 - Select by class, in kebab-case (`.organization-button`). Select by tag
   only inside of a component's class, and never by ID.
 - Reuse an existing component before adding one. When you change shared
