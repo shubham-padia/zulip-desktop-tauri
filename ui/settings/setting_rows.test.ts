@@ -29,7 +29,7 @@ beforeAll(async () => {
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(commands.list_languages).mockResolvedValue([]);
-    vi.mocked(commands.list_spelling_languages).mockResolvedValue({available: [], chosen: []});
+    vi.mocked(commands.list_spelling_languages).mockResolvedValue({available: [], default: []});
 });
 
 function on_every_system(label: string): Labels {
@@ -136,7 +136,7 @@ describe.each(["macos", "windows", "linux"] as const)("on %s", (system) => {
         vi.mocked(get_platform).mockReturnValue(system);
         vi.mocked(commands.list_spelling_languages).mockResolvedValue({
             available: ["de", "fr"],
-            chosen: ["de"],
+            default: ["de"],
         });
         // The app asks for the languages each time that the settings open.
         shell.show(example_snapshot());

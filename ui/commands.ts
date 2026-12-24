@@ -176,8 +176,7 @@ export async function list_languages(): Promise<string[]> {
     return await invoke("list_languages");
 }
 
-// The languages for the setting `spelling_languages`. Call this again when that
-// setting changes.
+// The languages for the setting `spelling_languages`.
 export async function list_spelling_languages(): Promise<SpellingLanguages> {
     return await invoke("list_spelling_languages");
 }

@@ -163,20 +163,17 @@ fn dictionaries(app: &AppHandle) -> Vec<String> {
 pub(crate) struct SpellingLanguages {
     /// The languages that this computer has a dictionary for.
     available: Vec<String>,
-    /// The languages that the app checks now, also if the user chose none.
-    chosen: Vec<String>,
+    /// The languages that the app checks if the user hasn't chosen any.
+    default: Vec<String>,
 }
 
 impl SpellingLanguages {
     #[cfg(target_os = "linux")]
     pub(crate) fn new(app: &AppHandle) -> Self {
         let available = dictionaries(app);
-        let chosen = SpellingContent::new(app).languages.unwrap_or_else(|| {
-            let mut languages = default_languages(&available);
-            languages.retain(|language| available.contains(language));
-            languages
-        });
-        Self { available, chosen }
+        let mut default = default_languages(&available);
+        default.retain(|language| available.contains(language));
+        Self { available, default }
     }
 
     #[cfg(not(target_os = "linux"))]

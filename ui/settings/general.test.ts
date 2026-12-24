@@ -76,7 +76,7 @@ test("a language that the app has no translation for is still shown", async () =
 test("the user chooses up to three languages for spelling", async () => {
     vi.mocked(commands.list_spelling_languages).mockResolvedValue({
         available: ["en-US", "fr", "de", "not a code"],
-        chosen: ["en-US"],
+        default: ["en-US"],
     });
     const id = "setting-spelling_languages";
     // The app asks each time that the settings open.
@@ -109,7 +109,7 @@ test.each([
     ["windows", "Uses the languages chosen in Windows Settings."],
 ] as const)("%s has the languages for spelling in its own settings", async (system, hint) => {
     vi.mocked(get_platform).mockReturnValue(system);
-    vi.mocked(commands.list_spelling_languages).mockResolvedValue({available: [], chosen: []});
+    vi.mocked(commands.list_spelling_languages).mockResolvedValue({available: [], default: []});
     shell.show(example_snapshot());
     show({});
 

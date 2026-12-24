@@ -10,6 +10,6 @@ export type SpellingLanguages = {
  */
 available: Array<string>, 
 /**
- * The languages that the app checks now, also if the user chose none.
+ * The languages that the app checks if the user hasn't chosen any.
  */
-chosen: Array<string>, };
+default: Array<string>, };
