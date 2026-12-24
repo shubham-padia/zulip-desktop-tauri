@@ -55,6 +55,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `downloaded_file`    | Linux          | a click on its notification selects a downloaded file            |
 | `background_page`    | Linux, Windows | a hidden page leaves the keyboard alone                          |
 | `closing`            | Linux          | the app goes on without its window                               |
+| `code_shortcut`      | Linux          | a text gets Ctrl+Shift+C before the menu                         |
 | `copied_picture`     | Linux          | other programs get a picture that the user copies                |
 | `first_frame`        | Linux          | the window starts in the theme that the user chose               |
 | `go_back`            | Linux          | going back from an invitation opens the login page               |

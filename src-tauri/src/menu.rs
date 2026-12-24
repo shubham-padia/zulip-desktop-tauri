@@ -772,7 +772,11 @@ pub(crate) fn follow_shortcut(
 /// GTK only follows Ctrl+comma there.
 #[cfg(target_os = "linux")]
 pub(crate) fn listen_for_keys(app: &AppHandle, window: &Window) -> tauri::Result<()> {
-    use gtk::{gdk::EventKey, glib::Propagation, prelude::WidgetExt};
+    use gtk::{
+        gdk::EventKey,
+        glib::Propagation,
+        prelude::{GtkWindowExt, WidgetExt},
+    };
 
     let app = app.clone();
     let command_for_event = move |app: &AppHandle, event: &EventKey| {
@@ -787,7 +791,13 @@ pub(crate) fn listen_for_keys(app: &AppHandle, window: &Window) -> tauri::Result
     };
     window
         .gtk_window()?
-        .connect_key_press_event(move |_, event| {
+        .connect_key_press_event(move |window, event| {
+            // GTK sends other keys to the menu first. A web view that has no use
+            // for this one gives it back, and then the menu gets it.
+            if is_code_shortcut(event.keyval(), event.state()) && window.propagate_key_event(event)
+            {
+                return Propagation::Stop;
+            }
             let Some(command) = command_for_event(&app, event) else {
                 return Propagation::Proceed;
             };
@@ -797,6 +807,16 @@ pub(crate) fn listen_for_keys(app: &AppHandle, window: &Window) -> tauri::Result
             Propagation::Stop
         });
     Ok(())
+}
+
+/// While the user writes a message, the web app formats code with the shortcut of
+/// "Copy Zulip URL".
+#[cfg(target_os = "linux")]
+fn is_code_shortcut(key: gtk::gdk::keys::Key, state: gtk::gdk::ModifierType) -> bool {
+    use gtk::gdk::{ModifierType, keys::constants};
+
+    [constants::c, constants::C].contains(&key)
+        && pressed_modifiers(state) == ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK
 }
 
 /// Returns the digit of a key that the user pressed with only Control, if it
