@@ -9,7 +9,7 @@ use std::{
 use tauri::Webview;
 use tauri::{AppHandle, Manager};
 #[cfg(target_os = "linux")]
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{PrintOperation, PrintOperationExt, PrintOperationResponse, WebViewExt};
 use zulip_desktop_core::{OrganizationId, State};
 
 use crate::{
@@ -82,9 +82,28 @@ pub(crate) fn print(app: &AppHandle) -> tauri::Result<()> {
     if let (Some(webview), Some(organization_id)) = (pages::active(app), active)
         && may_print(app, organization_id)
     {
+        #[cfg(target_os = "linux")]
+        open_dialog(&webview)?;
+        #[cfg(not(target_os = "linux"))]
         webview.print()?;
     }
     Ok(())
+}
+
+/// Tells the page when the user cancels, because WebKitGTK only does so after it
+/// printed. The web app adds what it prints to the page, and takes it away then.
+/// Otherwise, the next print would have it twice.
+#[cfg(target_os = "linux")]
+fn open_dialog(webview: &Webview) -> tauri::Result<()> {
+    let page = webview.clone();
+    webview.with_webview(move |webview| {
+        let response = PrintOperation::new(&webview.inner()).run_dialog(gtk::Window::NONE);
+        if response == PrintOperationResponse::Cancel
+            && let Err(error) = page.eval(r#"window.dispatchEvent(new Event("afterprint"));"#)
+        {
+            log::error!("Could not tell the page that it was not printed: {error}");
+        }
+    })
 }
 
 /// Whether the dialog for a page may open now. The limit counts this as an
@@ -108,7 +127,8 @@ fn may_print(app: &AppHandle, organization_id: OrganizationId) -> bool {
 
 /// Keeps a page from opening the dialog by itself when it may not.
 ///
-/// On macOS, a web view ignores `window.print`, and the bridge replaces it.
+/// The bridge replaces `window.print` only in the page itself, not in a frame.
+/// On macOS, a web view ignores it there.
 #[cfg(target_os = "linux")]
 pub(crate) fn watch(webview: &Webview, organization_id: OrganizationId) -> tauri::Result<()> {
     let app = webview.app_handle().clone();

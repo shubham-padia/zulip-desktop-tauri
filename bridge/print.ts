@@ -5,8 +5,10 @@ import * as commands from "./commands.ts";
 // the paper.
 const STYLES = "@page { margin: 1.5cm; }";
 
-// On macOS, a web view ignores `print`. Tauri has a replacement, but its command
-// can print any page of the app, so this page may not use it.
+// On macOS, a web view ignores `print`. WebKitGTK waits until the page has no open
+// request, and the web app always has one, for new messages. Tauri has a
+// replacement, but its command can print any page of the app, so this page may not
+// use it.
 export function replace_print(): void {
     const style_sheet = new CSSStyleSheet();
     style_sheet.replaceSync(STYLES);

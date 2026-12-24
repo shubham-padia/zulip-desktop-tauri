@@ -73,7 +73,7 @@ test("the page of the organization gets the bridge", async () => {
 });
 
 test.each([
-    ["linux", {new_windows: [[false]], pastes: 1, dialogs: 0, print: 0}],
+    ["linux", {new_windows: [[false]], pastes: 1, dialogs: 0, print: 1}],
     ["macos", {new_windows: [[true]], pastes: 0, dialogs: 1, print: 1}],
     ["windows", {new_windows: [], pastes: 0, dialogs: 0, print: 0}],
 ] as const)("the page gets what the web view of %s lacks", async (system, calls) => {

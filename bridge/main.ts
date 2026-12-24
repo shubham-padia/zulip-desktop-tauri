@@ -50,11 +50,9 @@ if (window.top === window && window.location.origin === page_origin) {
     watch_sounds();
     watch_user();
     listen_for_shortcuts(is_macos);
-    if (is_macos) {
-        replace_print();
-    }
-    // WebView2 does this by itself.
+    // WebView2 does these by itself.
     if (!navigator.userAgent.includes("Windows")) {
+        replace_print();
         watch_new_window_clicks(is_macos);
     }
     if (navigator.userAgent.includes("Linux")) {

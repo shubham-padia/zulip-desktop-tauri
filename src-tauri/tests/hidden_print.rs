@@ -30,6 +30,7 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 /// The page that isn't open prints once the other one has the keyboard, because
 /// no page can print before that. Both are hidden while the app starts.
 const PAGE: &str = r#"<!DOCTYPE html>
+<iframe></iframe>
 <script>
     const ask = async (question) => await (await fetch(question)).text();
     // A timer would become slow in a hidden page.
@@ -39,6 +40,8 @@ const PAGE: &str = r#"<!DOCTYPE html>
                 await ask(document.hasFocus() ? "/shown/focus" : "/shown/no-focus");
             } else if ((await ask("/may-print")) === "yes") {
                 window.print();
+                // The app doesn't replace this one.
+                frames[0].print();
                 await ask("/printed");
             }
         }
