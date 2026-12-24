@@ -592,15 +592,14 @@ impl State {
     ///
     /// # Errors
     ///
-    /// Returns an error if this isn't a picture, or can't be written.
+    /// Returns an error if this isn't a small PNG, or can't be written.
     pub fn save_icon(&mut self, icon_url: &Url, content: &[u8]) -> Result<(), IconError> {
         self.icons.save(icon_url, content)
     }
 
-    /// Reads the copy of an icon by its name in the snapshot. Also returns its
-    /// type, such as `image/png`.
+    /// Reads the copy of an icon, a PNG, by its name in the snapshot.
     #[must_use]
-    pub fn read_icon(&self, name: &str) -> Option<(&'static str, Vec<u8>)> {
+    pub fn read_icon(&self, name: &str) -> Option<Vec<u8>> {
         self.icons.read(name)
     }
 
@@ -767,7 +766,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{ConnectionProblem, PageContent, ServerUrl};
+    use crate::{ConnectionProblem, PageContent, ServerUrl, organization_icons::tests::PNG};
 
     pub(super) struct Fixture {
         pub(super) folder: TempDir,
@@ -966,8 +965,8 @@ mod tests {
             OrganizationUpdate::IconUrl(icon_url.clone()),
         );
 
-        let snapshot = state.snapshot();
-        assert_eq!(snapshot.organizations[0].icon_url, Some(icon_url));
+        let organization = state.organizations().get(organization_id).unwrap();
+        assert_eq!(organization.icon_url, Some(icon_url));
     }
 
     #[test]
@@ -981,26 +980,43 @@ mod tests {
                 ..ServerInfo::not_yet_known("https://a.test".parse().unwrap())
             })
             .unwrap();
-        let shown = |state: &State| state.snapshot().organizations[0].icon_url.clone().unwrap();
+        let shown = |state: &State| state.snapshot().organizations[0].icon_url.clone();
         let now = Instant::now();
         let is_missing = |state: &mut State| !state.take_missing_icons(now).is_empty();
-        assert_eq!(shown(&state), icon_url);
+        assert_eq!(shown(&state), None);
         assert!(is_missing(&mut state));
         assert!(!is_missing(&mut state));
 
         state.retry_icon(organization_id);
         assert!(is_missing(&mut state));
 
-        state.save_icon(&icon_url, b"GIF89a").unwrap();
+        state.save_icon(&icon_url, PNG).unwrap();
         let mut state = fixture.load();
-        let copy_url = shown(&state);
-        assert_ne!(copy_url, icon_url);
+        let copy_url = shown(&state).unwrap();
         let name = copy_url.path().trim_start_matches('/');
-        assert_eq!(
-            state.read_icon(name),
-            Some(("image/gif", b"GIF89a".to_vec()))
-        );
+        assert_eq!(state.read_icon(name), Some(PNG.to_vec()));
         assert!(!is_missing(&mut state));
+    }
+
+    #[test]
+    fn only_a_web_view_can_load_an_icon_through_a_pac_script() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "config/settings.json",
+            &json!({"proxy_mode": "manual", "proxy_pac_url": "https://a.test/proxy.pac"}),
+        );
+        let mut state = fixture.load();
+        let organization_id = state.add_organization(info("a.test")).unwrap();
+        let icon_url: Url = "https://a.test/icon.png".parse().unwrap();
+
+        state.update_organization(
+            organization_id,
+            OrganizationUpdate::IconUrl(icon_url.clone()),
+        );
+
+        let shown = state.snapshot().organizations[0].icon_url.clone();
+        // Only the web views of Windows can use such a script.
+        assert_eq!(shown, cfg!(windows).then_some(icon_url));
     }
 
     #[test]
@@ -1016,7 +1032,7 @@ mod tests {
         let account_id = state.add_account(organization_id).unwrap();
         let now = Instant::now();
         state.take_missing_icons(now);
-        state.save_icon(&icon_url, b"GIF89a").unwrap();
+        state.save_icon(&icon_url, PNG).unwrap();
         let copy_url = state.snapshot().organizations[0].icon_url.clone().unwrap();
         let name = copy_url.path().trim_start_matches('/');
         let copy = fixture.folders.config.join("organization-icons").join(name);
@@ -1044,8 +1060,8 @@ mod tests {
         };
         let mut state = fixture.load();
         state.add_organization(info).unwrap();
+        assert_eq!(state.take_missing_icons(Instant::now()).len(), 1);
         let organization = &state.snapshot().organizations[0];
-        assert!(organization.icon_url.is_some());
         assert_eq!(organization.connection, Connection::Loading);
 
         state.change_setting("proxy_mode", json!("manual")).unwrap();

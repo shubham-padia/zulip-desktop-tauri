@@ -50,7 +50,7 @@ pub(crate) fn answer(
             state.read(|state| state.read_icon(name))
         })
         .flatten();
-    let Some((content_type, file)) = icon else {
+    let Some(file) = icon else {
         let mut response = Response::default();
         *response.status_mut() = StatusCode::NOT_FOUND;
         return response;
@@ -58,7 +58,7 @@ pub(crate) fn answer(
     let mut response = Response::new(file);
     response.headers_mut().insert(
         header::CONTENT_TYPE,
-        header::HeaderValue::from_static(content_type),
+        header::HeaderValue::from_static("image/png"),
     );
     response
 }

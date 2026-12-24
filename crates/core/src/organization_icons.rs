@@ -12,10 +12,14 @@ use url::Url;
 
 const TIME_BETWEEN_ATTEMPTS: Duration = Duration::from_mins(5);
 
+/// Zulip makes icons of 100 pixels. In memory, a picture has four bytes for each
+/// pixel, so a small file could take gigabytes.
+const LONGEST_SIDE: u32 = 2048;
+
 #[derive(Debug, Error)]
 pub enum IconError {
-    #[error("the file is not a picture that the app can show")]
-    UnknownType,
+    #[error("the file is not a small, still PNG picture")]
+    Unusable,
     #[error("the file could not be written: {0}")]
     NotSaved(#[from] io::Error),
 }
@@ -72,12 +76,12 @@ impl OrganizationIcons {
         Url::parse(&format!("{origin}/{name}")).ok()
     }
 
-    /// Reads a copy, and says which type of file it is.
-    pub(crate) fn read(&self, name: &str) -> Option<(&'static str, Vec<u8>)> {
+    /// Reads a copy, which is a PNG.
+    pub(crate) fn read(&self, name: &str) -> Option<Vec<u8>> {
         // A name that isn't known could lead to another file.
         let name = self.names.get(name)?;
         let content = fs::read(self.folder.join(name)).ok()?;
-        Some((content_type(&content)?, content))
+        is_small_png(&content).then_some(content)
     }
 
     /// Whether to load an icon now. It is not asked for again at once.
@@ -110,7 +114,9 @@ impl OrganizationIcons {
     }
 
     pub(crate) fn save(&mut self, icon_url: &Url, content: &[u8]) -> Result<(), IconError> {
-        content_type(content).ok_or(IconError::UnknownType)?;
+        if !is_small_png(content) {
+            return Err(IconError::Unusable);
+        }
         fs::create_dir_all(&self.folder)?;
         let name = file_name(icon_url);
         let mut file = NamedTempFile::new_in(&self.folder)?;
@@ -126,38 +132,30 @@ fn file_name(icon_url: &Url) -> String {
     hex::encode(Sha256::digest(icon_url.as_str()))
 }
 
-/// Leaves out SVG, which is a document that can contain scripts and links.
-fn content_type(content: &[u8]) -> Option<&'static str> {
-    match content {
-        [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => Some("image/png"),
-        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
-        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            ..,
-        ] => Some("image/webp"),
-        _ => None,
-    }
+/// Zulip makes a PNG of each icon. The start of another type can say one size while
+/// the web view shows a larger one. An SVG can contain scripts and links.
+fn is_small_png(content: &[u8]) -> bool {
+    let Some(size) = content.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR") else {
+        return false;
+    };
+    let [w0, w1, w2, w3, h0, h1, h2, h3, ..] = *size else {
+        return false;
+    };
+    let width = u32::from_be_bytes([w0, w1, w2, w3]);
+    let height = u32::from_be_bytes([h0, h1, h2, h3]);
+    // WebKit keeps every picture of an animation in memory.
+    let is_animated = content.windows(4).any(|name| name == b"acTL");
+    width.max(height) <= LONGEST_SIDE && !is_animated
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use tempfile::TempDir;
 
     use super::*;
 
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nicon";
+    /// The start of a file, up to the size of the picture.
+    pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x64\0\0\0\x64";
 
     fn icon_url(version: u32) -> Url {
         format!("https://a.test/icon.png?version={version}")
@@ -185,7 +183,7 @@ mod tests {
 
         for icons in [icons, load(&folder, &[&url])] {
             let name = name_of_copy(&icons, &url).unwrap();
-            assert_eq!(icons.read(&name), Some(("image/png", PNG.to_vec())));
+            assert_eq!(icons.read(&name), Some(PNG.to_vec()));
         }
     }
 
@@ -204,16 +202,46 @@ mod tests {
     }
 
     #[test]
-    fn only_pictures_are_saved() {
+    fn only_small_png_pictures_are_saved() {
         let folder = TempDir::new().unwrap();
         let mut icons = load(&folder, &[]);
-        for content in [b"<svg>".as_slice(), b"<html>", b""] {
+        let mut too_large = PNG.to_vec();
+        too_large[16..20].copy_from_slice(&20_000_u32.to_be_bytes());
+        let animated = [PNG, b"\x08\0\0\0\0\0\0\0\0\0\0\0\x08acTL"].concat();
+        for content in [
+            &b"<svg>"[..],
+            b"<html>",
+            b"",
+            &too_large,
+            &animated,
+            &PNG[..20],
+            b"GIF89a\x64\0\x64\0\0\0\0",
+            b"\xff\xd8\xff\xc0\0\x11\x08\0\x64\0\x64\x03",
+        ] {
             assert!(matches!(
                 icons.save(&icon_url(1), content),
-                Err(IconError::UnknownType)
+                Err(IconError::Unusable)
             ));
         }
         assert_eq!(icons.copy_url(&icon_url(1)), None);
+    }
+
+    #[test]
+    fn a_copy_of_another_type_is_not_shown() {
+        let folder = TempDir::new().unwrap();
+        let url = icon_url(1);
+        let icons = load(&folder, &[]);
+        fs::create_dir_all(&icons.folder).unwrap();
+        fs::write(
+            icons.folder.join(file_name(&url)),
+            b"GIF89a\x64\0\x64\0\0\0\0",
+        )
+        .unwrap();
+
+        let icons = load(&folder, &[&url]);
+
+        let name = name_of_copy(&icons, &url).unwrap();
+        assert_eq!(icons.read(&name), None);
     }
 
     #[test]
@@ -246,18 +274,5 @@ mod tests {
         icons.save(&url, PNG).unwrap();
         icons.forget_attempt(&url);
         assert!(!icons.start_attempt(&url, start));
-    }
-
-    #[test]
-    fn each_type_of_picture_is_recognized() {
-        for (content, name) in [
-            (PNG, "image/png"),
-            (b"\xff\xd8\xff\xe0", "image/jpeg"),
-            (b"GIF89a", "image/gif"),
-            (b"RIFF\x24\x00\x00\x00WEBPVP8 ", "image/webp"),
-        ] {
-            assert_eq!(content_type(content), Some(name));
-        }
-        assert_eq!(content_type(b"RIFF\x24\x00\x00\x00WAVEfmt "), None);
     }
 }

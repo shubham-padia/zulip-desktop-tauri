@@ -6,8 +6,8 @@ use url::Url;
 
 use super::{SaveError, State, View};
 use crate::{
-    Account, Connection, ConnectionProblem, EffectiveSettings, OrganizationId, Platform,
-    ProxyProblem, ServerUrl, UpdateStatus,
+    Account, ClientProxy, Connection, ConnectionProblem, EffectiveSettings, OrganizationId,
+    Platform, ProxyProblem, ServerUrl, UpdateStatus,
 };
 
 /// What the app's own page needs in order to draw itself.
@@ -60,6 +60,10 @@ impl State {
         let settings = self.settings();
         let new_proxy = settings.proxy();
         let may_connect = self.proxy().is_ok();
+        // Then the app can't get copies, but a web view can load the icons.
+        let has_web_view_proxy = self
+            .proxy()
+            .is_ok_and(|proxy| ClientProxy::new(proxy).is_none());
         let organizations = self
             .saved
             .organizations
@@ -73,9 +77,8 @@ impl State {
                     account: self.account(organization),
                     url: organization.url.clone(),
                     icon_url: organization.icon_url.as_ref().and_then(|url| {
-                        // The app's own page loads this.
                         let copy_url = self.icons.copy_url(url);
-                        copy_url.or_else(|| may_connect.then(|| url.clone()))
+                        copy_url.or_else(|| has_web_view_proxy.then(|| url.clone()))
                     }),
                     unread_count: self.unread_counts.get(organization_id),
                     connection: if may_connect {
