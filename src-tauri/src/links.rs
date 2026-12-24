@@ -9,10 +9,11 @@ use std::{
 
 use serde_json::json;
 use tauri::{AppHandle, Manager, Url, async_runtime};
+use tempfile::TempDir;
 use tokio::time;
 use zulip_desktop_core::{
     LinkAction, OrganizationId, PageContent, RateLimit, StateError, address_in,
-    is_for_another_page, link_page,
+    is_for_another_page, link_page, make_private_folder,
 };
 
 use crate::{
@@ -25,6 +26,7 @@ const MAXIMUM_LINKS: usize = 5;
 const LIMIT_SECONDS: u64 = 10;
 /// How long a browser can take to start and read a page.
 const BROWSER_START_TIME: Duration = Duration::from_secs(60);
+const LINK_PAGE: &str = "link.html";
 
 /// When pages opened the last links.
 #[derive(Default)]
@@ -206,15 +208,21 @@ fn show(app: &AppHandle, organization_id: OrganizationId, url: &Url) -> Result<(
 /// The address can be private, so the page is deleted once the browser has read
 /// it.
 fn offer_in_browser(url: &Url) -> Result<(), Box<dyn Error>> {
-    let folder = tempfile::Builder::new().prefix("zulip-link-").tempdir()?;
-    let path = folder.path().join("link.html");
-    fs::write(&path, link_page(url))?;
-    opener::open(path)?;
+    let folder = save_link_page(url)?;
+    opener::open(folder.path().join(LINK_PAGE))?;
     async_runtime::spawn(async move {
         time::sleep(BROWSER_START_TIME).await;
         drop(folder);
     });
     Ok(())
+}
+
+/// Saves the page where other users of the computer can't read it.
+fn save_link_page(url: &Url) -> io::Result<TempDir> {
+    let folder = tempfile::Builder::new().prefix("zulip-link-").tempdir()?;
+    make_private_folder(folder.path())?;
+    fs::write(folder.path().join(LINK_PAGE), link_page(url))?;
+    Ok(folder)
 }
 
 /// Lets the page download the file, because it has the login.
@@ -276,5 +284,17 @@ mod tests {
             answers([(0, login(IN_USE)), (1, login(AWAY)), (60, login(AWAY))]),
             [Answer::Follow, Answer::Ignore, Answer::Keep]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_users_cannot_read_a_link() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = save_link_page(&"zoommtg://example.com/".parse().unwrap()).unwrap();
+
+        let mode = fs::metadata(folder.path()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
+        assert!(folder.path().join(LINK_PAGE).is_file());
     }
 }
