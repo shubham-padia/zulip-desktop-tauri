@@ -81,3 +81,24 @@ fn saved_users(data: &Data) -> Result<BTreeSet<String>, Box<dyn Error>> {
         .map(ToOwned::to_owned)
         .collect())
 }
+
+/// Servers show an old app another login page, or refuse it.
+#[test]
+#[ignore = "it opens the app, so it needs a display"]
+fn a_page_says_that_it_is_in_a_new_desktop_app() {
+    let (sender, requests) = mpsc::channel();
+    let (listener, address) = app::listen().unwrap();
+    app::serve(listener, move |path| {
+        // The test stops listening when it has its result.
+        let _ = sender.send(path.to_owned());
+        (path == "/").then(|| "<script>fetch(`/${navigator.userAgent}`)</script>".to_owned())
+    });
+    let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
+    let _app = App::start(data.command(&["--hidden"])).unwrap();
+
+    while !requests
+        .recv_timeout(TIMEOUT)
+        .unwrap()
+        .starts_with("/ZulipElectron/5.")
+    {}
+}
