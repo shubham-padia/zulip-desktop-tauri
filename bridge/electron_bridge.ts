@@ -10,7 +10,7 @@ import * as sounds from "./sounds.ts";
 
 type Listener = () => void;
 
-export type ElectronBridge = {
+type ElectronBridge = {
     send_event: (event_name: string, ...args: unknown[]) => boolean;
     // The web app listens as soon as it starts.
     on_event: (event_name: string, listener: Listener) => void;
