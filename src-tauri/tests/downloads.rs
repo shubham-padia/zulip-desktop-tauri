@@ -53,6 +53,9 @@ const HIDDEN_FILE: &str = "/user_uploads/hidden/other.html";
 const CUT_FILE: &str = "/user_uploads/visible/cut.html";
 const LOGGED_OUT_FILE: &str = "/user_uploads/visible/private.html";
 const VISIBLE_FILE: &str = "/user_uploads/visible/report.html";
+const PROGRAM: &str = "/user_uploads/visible/setup.exe";
+/// Zulip also has each file here, where no browser shows it as a page.
+const PROGRAM_TO_SAVE: &str = "/user_uploads/download/visible/setup.exe";
 
 struct Server {
     address: String,
@@ -85,6 +88,7 @@ impl Server {
                 "/login/" | HIDDEN_FILE | CUT_FILE | LOGGED_OUT_FILE | VISIBLE_FILE => {
                     path.to_owned()
                 }
+                PROGRAM | PROGRAM_TO_SAVE => "program".to_owned(),
                 _ => {
                     let state = path.strip_prefix("/wanted/")?;
                     let file = next_file
@@ -99,6 +103,7 @@ impl Server {
                 CUT_FILE => page.length = 1000,
                 LOGGED_OUT_FILE => page.redirect = Some("/login/"),
                 VISIBLE_FILE => page = compress(&page.body)?,
+                PROGRAM_TO_SAVE => page.is_attachment = true,
                 _ => {}
             }
             Some(page)
@@ -142,6 +147,7 @@ fn compress(file: &[u8]) -> Option<Page> {
         body,
         encoding: Some("deflate"),
         redirect: None,
+        is_attachment: false,
     })
 }
 
@@ -175,19 +181,43 @@ fn read_files(folder: &Path) -> io::Result<BTreeMap<String, String>> {
     Ok(files)
 }
 
+/// Starts the app, and waits until it shows the page.
+fn start_app(server: &Server, downloads_folder: &Path) -> Result<(App, Data), Box<dyn Error>> {
+    let data = Data::new(&ServerUrl::from_user_input(&server.address)?)?;
+    fs::write(
+        data.folders[0].join("settings.json"),
+        json!({"downloads_folder": downloads_folder}).to_string(),
+    )?;
+    let app = App::start(data.command(&["--unfocused"]))?;
+    server.wait_for("/wanted/visible")?;
+    Ok((app, data))
+}
+
+/// Waits for the only file that the user gets.
+fn check_download(folder: &Path, name: &str, text: &str) -> io::Result<()> {
+    let start = Instant::now();
+    let mut files = BTreeMap::new();
+    while files.is_empty() {
+        assert!(start.elapsed() < TIMEOUT, "no file came");
+        thread::sleep(Duration::from_millis(100));
+        files = read_files(folder)?;
+    }
+    assert_eq!(files, [(name.to_owned(), text.to_owned())].into());
+    let file = folder.join(name);
+    // Windows adds the mark after the text.
+    while !is_marked_as_downloaded(&file)? {
+        assert!(start.elapsed() < TIMEOUT, "the file has no mark");
+        thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn only_complete_files_of_the_page_on_the_screen_are_saved() {
     let folder = tempfile::tempdir().unwrap();
     let server = Server::start().unwrap();
-    let data = Data::new(&ServerUrl::from_user_input(&server.address).unwrap()).unwrap();
-    fs::write(
-        data.folders[0].join("settings.json"),
-        json!({"downloads_folder": folder.path()}).to_string(),
-    )
-    .unwrap();
-    let _app = App::start(data.command(&["--unfocused"])).unwrap();
-    server.wait_for("/wanted/visible").unwrap();
+    let _app = start_app(&server, folder.path()).unwrap();
 
     server.download(HIDDEN_FILE).unwrap();
     // Without a click, WebView2 lets a page download only one file. It notices by
@@ -199,19 +229,20 @@ fn only_complete_files_of_the_page_on_the_screen_are_saved() {
     }
     server.download(VISIBLE_FILE).unwrap();
 
-    let start = Instant::now();
-    let mut files = BTreeMap::new();
-    while files.is_empty() {
-        assert!(start.elapsed() < TIMEOUT, "no file came");
-        thread::sleep(Duration::from_millis(100));
-        files = read_files(folder.path()).unwrap();
-    }
-    let expected = [("report.html".to_owned(), VISIBLE_FILE.to_owned())];
-    assert_eq!(files, expected.into());
-    let file = folder.path().join("report.html");
-    // Windows adds the mark after the text.
-    while !is_marked_as_downloaded(&file).unwrap() {
-        assert!(start.elapsed() < TIMEOUT, "the file has no mark");
-        thread::sleep(Duration::from_millis(100));
-    }
+    check_download(folder.path(), "report.html", VISIBLE_FILE).unwrap();
+}
+
+/// On the first day with an organization, `WebView2` wants to ask the user about
+/// a program. The other systems have no such question.
+#[cfg(windows)]
+#[test]
+#[ignore = "it opens the app, so it needs a display"]
+fn a_program_is_saved_on_the_first_day() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = Server::start().unwrap();
+    let _app = start_app(&server, folder.path()).unwrap();
+
+    server.download(PROGRAM).unwrap();
+
+    check_download(folder.path(), "setup.exe", "program").unwrap();
 }

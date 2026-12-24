@@ -142,6 +142,8 @@ pub(crate) struct Page {
     pub(crate) encoding: Option<&'static str>,
     /// Where the server sends the web view instead.
     pub(crate) redirect: Option<&'static str>,
+    /// Whether a web view has to save this instead of showing it.
+    pub(crate) is_attachment: bool,
 }
 
 impl From<String> for Page {
@@ -153,6 +155,7 @@ impl From<String> for Page {
             length,
             encoding: None,
             redirect: None,
+            is_attachment: false,
         }
     }
 }
@@ -209,13 +212,19 @@ pub(crate) fn respond(mut stream: &TcpStream, page: Option<impl Into<Page>>) -> 
         length,
         encoding,
         redirect,
+        is_attachment,
     } = page;
     let encoding = encoding.map_or_default(|encoding| format!("Content-Encoding: {encoding}\r\n"));
     let location = redirect.map_or_default(|path| format!("Location: {path}\r\n"));
+    let disposition = if is_attachment {
+        "Content-Disposition: attachment\r\n"
+    } else {
+        ""
+    };
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {length}\r\n\
-         {encoding}{location}Connection: close\r\n\r\n"
+         {encoding}{location}{disposition}Connection: close\r\n\r\n"
     )?;
     stream.write_all(&body)
 }

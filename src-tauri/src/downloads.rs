@@ -30,7 +30,7 @@ use crate::{
     notifications::{self, Notification, Outcome, Topic},
     opener,
     pages::PageLayout,
-    temporary, unsaved,
+    questioned_downloads, temporary, unsaved,
 };
 
 const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(3);
@@ -130,6 +130,29 @@ pub(crate) async fn choose_folder(app: &AppHandle) -> Result<(), StateError> {
 
 /// Handles a download in the page of an organization. Returns whether the web
 /// view may go on with it.
+pub(crate) fn handle_in_page(
+    app: &AppHandle,
+    organization_id: OrganizationId,
+    event: DownloadEvent<'_>,
+) -> bool {
+    if let DownloadEvent::Requested { url, destination } = &event
+        && app
+            .state::<PageLayout>()
+            .is_or_was_just_shown(organization_id, Instant::now())
+    {
+        let source = DownloadSource {
+            organization_id,
+            url: url.clone(),
+        };
+        if questioned_downloads::take_over(app, &source, &file_name(destination)) {
+            lock(&app.state::<DownloadsState>().downloads).refuse(source);
+            return false;
+        }
+    }
+    handle(app, organization_id, event)
+}
+
+/// Handles a download with the login of an organization.
 pub(crate) fn handle(
     app: &AppHandle,
     organization_id: OrganizationId,
@@ -217,7 +240,7 @@ fn explain_refusal(app: &AppHandle, source: &DownloadSource, file_name: &str) {
 ///
 /// A page can cause this at any time, also while the user is elsewhere. So this
 /// is no dialog, which would cover the screen.
-fn report_failure(app: &AppHandle, organization_id: OrganizationId, file_name: &str) {
+pub(crate) fn report_failure(app: &AppHandle, organization_id: OrganizationId, file_name: &str) {
     let state = app.state::<DownloadsState>();
     let now = Instant::now();
     let last = lock(&state.last_notices).insert(organization_id, now);

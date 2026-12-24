@@ -69,6 +69,7 @@ const fn hang_up() -> Page {
         length: 1,
         encoding: None,
         redirect: None,
+        is_attachment: false,
     }
 }
 

@@ -49,6 +49,7 @@ mod pasted_picture;
 mod platform;
 mod print;
 mod proxy;
+mod questioned_downloads;
 mod reset;
 mod restart;
 #[cfg(target_os = "linux")]
@@ -67,7 +68,7 @@ mod updates;
 mod window_place;
 mod zoom;
 
-use std::{env, error::Error};
+use std::{env, error::Error, sync::Mutex};
 
 use tauri::{App, AppHandle, Context, Manager, RunEvent};
 use zulip_desktop_core::{AppInfo, ServerClient, State};
@@ -88,6 +89,7 @@ use crate::{
     notifications::PageNotifications,
     pages::{ArrivedPages, Opening, PageLayout, WaitingMoves},
     print::PrintLimit,
+    questioned_downloads::QuestionedDownloads,
     restart::{Reopened, SavedDrafts},
     save_logs::SavedLogs,
     spelling::Spelling,
@@ -318,6 +320,7 @@ fn try_to_set_up(app: &App, arguments: &Arguments) -> Result<(), Box<dyn Error>>
     app.manage(UnsavedChange::default());
     app.manage(SavedPlace::load(app.handle(), &folders)?);
     app.manage(DownloadsState::default());
+    app.manage(Mutex::<QuestionedDownloads>::default());
     app.manage(ZoomLevels::load(&folders.config));
     if let Err(error) = temporary::delete_all(app.handle()) {
         log::warn!("Could not delete temporary files: {error}");

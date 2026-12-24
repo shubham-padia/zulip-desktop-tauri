@@ -44,7 +44,7 @@ use crate::{
     custom_css, downloads, links,
     login::Logins,
     notifications::PageNotifications,
-    platform, proxy, shell, spelling,
+    platform, proxy, questioned_downloads, shell, spelling,
     zoom::{self, ZoomLevels},
 };
 
@@ -520,6 +520,7 @@ fn close_webview(app: &AppHandle, organization_id: OrganizationId) {
         log::error!("Could not close the page of an organization: {error}");
     }
     app.state::<Crashes>().forget(organization_id);
+    questioned_downloads::close_all(app, organization_id);
     downloads::cancel(app, organization_id);
     app.state::<Logins>().stop(organization_id);
     app.state::<PageConnections>().forget(organization_id);
@@ -564,7 +565,7 @@ fn add_webview(app: &AppHandle, organization: &Organization) -> tauri::Result<()
         })
         .on_download({
             let app = app.clone();
-            move |_, event| downloads::handle(&app, organization_id, event)
+            move |_, event| downloads::handle_in_page(&app, organization_id, event)
         })
         .on_permission_request(move |webview, permission| {
             let is_at_home = is_at_home(webview.app_handle(), organization_id);
