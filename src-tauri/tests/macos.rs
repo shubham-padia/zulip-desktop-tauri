@@ -360,3 +360,69 @@ fn type_until(user: &mut Enigo, events: &Receiver<String>, expected: &str) {
         }
     }
 }
+
+const PROBE_PAGE: &str = r#"<!DOCTYPE html>
+<title>Zulip</title>
+<video controls></video>
+<script>
+    const tell = (text) => fetch(`/key/probe/${encodeURIComponent(text)}`);
+    const state = () => `${Math.round(performance.now())}ms focus=${document.hasFocus()} visible=${document.visibilityState} active=${navigator.userActivation?.isActive} size=${innerWidth}x${innerHeight}/${screen.width}x${screen.height}`;
+    addEventListener("fullscreenchange", () => {
+        tell(`change ${document.fullscreenElement !== null} ${state()}`);
+        if (document.fullscreenElement !== null) fetch("/video_starts");
+    });
+    addEventListener("fullscreenerror", () => tell(`fullscreenerror ${state()}`));
+    for (const name of ["focus", "blur"]) addEventListener(name, () => tell(`${name} ${state()}`));
+    addEventListener("keydown", ({key}) => {
+        if (key === "v") {
+            tell(`v ${state()}`);
+            document.querySelector("video").requestFullscreen().then(
+                () => tell(`resolved ${state()}`),
+                (error) => tell(`rejected ${error} ${state()}`),
+            );
+        } else fetch(`/key/${key}`);
+    });
+</script>
+"#;
+
+#[test]
+#[ignore = "probe"]
+fn probe_video() {
+    let mut failures = 0;
+    for round in 0..40 {
+        let (_data, _app, events) = start(|| PROBE_PAGE.to_owned()).unwrap();
+        let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
+        type_until(&mut user, &events, "/key/q");
+        let pressed = Instant::now();
+        user.key(Key::Unicode('v'), Direction::Click).unwrap();
+        let mut log = Vec::new();
+        let mut is_started = false;
+        while pressed.elapsed() < Duration::from_secs(12) {
+            if let Ok(event) = events.recv_timeout(Duration::from_millis(200)) {
+                log.push(format!("{:?} {event}", pressed.elapsed()));
+                if event == "/video_starts" {
+                    is_started = true;
+                    break;
+                }
+            }
+        }
+        println!("PROBE {round} started={is_started} {:?}", pressed.elapsed());
+        if !is_started {
+            failures += 1;
+            for line in &log {
+                println!("PROBE   {line}");
+            }
+            let _ = Command::new("screencapture").args(["-x", "/tmp/failed.png"]).status();
+            for key in ['q', 'v', 'q'] {
+                user.key(Key::Unicode(key), Direction::Click).unwrap();
+                let since = Instant::now();
+                while since.elapsed() < Duration::from_secs(4) {
+                    if let Ok(event) = events.recv_timeout(Duration::from_millis(200)) {
+                        println!("PROBE   after {key}: {event}");
+                    }
+                }
+            }
+        }
+    }
+    println!("PROBE failures {failures}");
+}

@@ -1,141 +1,20 @@
-name: CI
-
+name: Video probe
 on:
   push:
-    # Push to a branch work/NAME to test it on each system without a pull request.
-    branches: [main, work/**]
-  pull_request: {}
-
-permissions: {}
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
+    branches: [work/video-probe]
+permissions:
+  contents: read
 defaults:
   run:
     shell: bash
-
 jobs:
-  ui:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          run_install: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: pnpm install --frozen-lockfile
-      - run: tools/check ui scripts
-      - run: pnpm build:ui
-
-  rust:
+  probe:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        copy: [1, 2, 3]
+    runs-on: macos-latest
     timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          run_install: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Install the libraries that Tauri needs
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            libayatana-appindicator3-dev librsvg2-dev libssl-dev \
-            libwebkit2gtk-4.1-dev libxdo-dev libxss-dev dbus imagemagick mutter openbox xdotool xvfb
-      # The version is in rust-toolchain.toml.
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          # Other branches read this cache. GitHub has little space for more.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: tools/check rust
-      # Only a release needs this file, which is too late to find a mistake.
-      - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
-      # On Linux this needs a display, and a session bus to find another copy
-      # of the app. Between two tests, the display must not start again.
-      - name: Check what depends on the web view of the system
-        run: |
-          ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --test isolation --test custom_css --test electron_bridge --test log_file --test hostile_page --test arriving_page --test moved_server --test outage --test proxy --test zoom \
-            --test private_folders --test notification_text --test silent_desktop --test reopen --test tray -- --ignored
-      - name: Check which page can save a file
-        run: |
-          pnpm --silent build:ui
-          ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum dbus-run-session' || '' }} \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test downloads --test downloaded_file -- --ignored
-      # Mutter is the part of GNOME that shows windows. Under X11, the mistake
-      # that `shown_page` looks for doesn't show every time.
-      - name: Check how the window comes to the front under Wayland
-        if: runner.os == 'Linux'
-        run: |
-          pnpm --silent build:ui
-          dbus-run-session mutter --headless --wayland --no-x11 --virtual-monitor 1280x1024 -- \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol \
-            --test notification_click --test shown_page -- --ignored
-      - name: Check what the keyboard and an open menu do
-        if: runner.os == 'Linux'
-        run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test open_menu --test go_back --test hung_page --test larger_text -- --ignored --test-threads=1
-      - name: Check the colors of the window while the app starts
-        if: runner.os == 'Linux'
-        run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session \
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test first_frame -- --ignored
-      # Openbox gives the window the keyboard, and lets a video cover the screen.
-      - name: Check closing, pictures, printing, links, logins, shortcuts, the keyboard after a menu, and the full screen
-        if: runner.os == 'Linux'
-        run: |
-          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24 -noreset" dbus-run-session sh -c '
-            openbox &
-            cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test closing --test code_shortcut --test copied_picture --test hidden_print --test links --test list_menu --test login --test page_background --test print --test shortcuts --test video_place -- --ignored
-          '
-      - name: Check that the end of the session keeps drafts
-        if: runner.os == 'Windows'
-        run: cargo test --locked -p zulip-desktop --test end_of_session -- --ignored
-      - name: Check that the first window fits on the screen
-        if: runner.os == 'Windows'
-        run: cargo test --locked -p zulip-desktop --test first_window -- --ignored
-      - name: Check that the keyboard reaches the page
-        if: runner.os == 'Windows'
-        run: |
-          pnpm --silent build:ui
-          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test background_page --test switching --test keyboard -- --ignored
-      - name: Check the full screen of macOS
-        if: runner.os == 'macOS'
-        run: |
-          pnpm --silent build:ui
-          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test macos -- --ignored --test-threads=1
-
-  windows-installers:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,35 +30,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Other branches read this cache. GitHub has little space for more.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Every package contains this file.
-      - run: node tools/release.ts write-licenses "$(rustc --print host-tuple)"
-      - run: pnpm tauri build --ci -- --locked
-      - name: Install, start and remove the app with each installer
-        shell: pwsh
-        run: |
-          foreach ($installer in Get-Item target/release/bundle/nsis/*.exe, target/release/bundle/msi/*.msi) {
-            tools/check-windows-installer.ps1 $installer -Name "Zulip Tauri" `
-              -AppId org.zulip.desktop.tauri -AppArguments "--profile=installer"
-          }
-
-  commits:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Check the commit messages
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          uvx --from gitlint-core==0.19.1 --with sh==1.14.3 gitlint \
-            --commits "$BASE..HEAD"
+          save-if: false
+      - run: |
+          pnpm build:bridge
+          pnpm --silent build:ui
+          cargo test --locked -p zulip-desktop --features tauri/custom-protocol --test macos -- --ignored --test-threads=1 --nocapture probe_video 2>&1 | tee /tmp/log | grep -E "PROBE|panicked|test result|^error"
