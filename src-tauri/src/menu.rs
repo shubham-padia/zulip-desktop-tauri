@@ -1139,6 +1139,8 @@ fn switch(
         None => Ok(()),
     })?;
     shell::show(app);
+    // It can be the one that is already open, while the list has the keyboard.
+    pages::focus(app);
     Ok(())
 }
 

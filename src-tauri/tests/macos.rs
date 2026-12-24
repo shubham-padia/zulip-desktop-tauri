@@ -110,6 +110,20 @@ fn a_page_keeps_its_place_with_developer_tools() {
     type_until(&mut user, &events, "/key/q");
 }
 
+/// The user can be in the list of organizations before that.
+#[test]
+#[ignore = "it opens the app, and takes the focus"]
+fn the_shortcut_of_the_open_organization_gives_its_page_the_keyboard() {
+    let (_data, _app, events) = start(|| TOOLS_PAGE.to_owned()).unwrap();
+    let mut user = Enigo::new(&enigo::Settings::default()).unwrap();
+
+    type_until(&mut user, &events, "/key/q");
+    user.key(Key::F6, Direction::Click).unwrap();
+    while events.recv_timeout(TIMEOUT).unwrap() != "/blur" {}
+    press_with_command(&mut user, '1').unwrap();
+    type_until(&mut user, &events, "/key/q");
+}
+
 fn toggle_developer_tools(user: &mut Enigo) -> InputResult<()> {
     user.key(Key::Alt, Direction::Press)?;
     press_with_command(user, 'u')?;
