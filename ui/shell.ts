@@ -52,7 +52,7 @@ export async function initialize(): Promise<void> {
     follow_pixel_ratio();
     set_draw(draw);
     window.addEventListener("online", () => {
-        actions.run_in_background(commands.retry_connection(null));
+        actions.run_in_background(commands.retry_connections());
         organization_ui.forget_broken_icons();
         draw();
     });

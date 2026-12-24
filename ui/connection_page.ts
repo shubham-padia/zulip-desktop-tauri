@@ -183,7 +183,7 @@ export function render_connection_problem_page(
                     @click=${() => {
                         if (!is_trying) {
                             actions.run_in_background(
-                                commands.retry_connection(organization.organization_id),
+                                commands.reload_page(organization.organization_id),
                             );
                         }
                     }}

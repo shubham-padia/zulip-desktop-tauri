@@ -196,7 +196,7 @@ test.each<ConnectionProblem>(["unresponsive", {login_site: {unreachable: {is_ret
         expect(reload.ariaDisabled).toBeNull();
         reload.click();
 
-        expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+        expect(commands.reload_page).toHaveBeenCalledExactlyOnceWith("id-of-a");
     },
 );
 
@@ -210,7 +210,7 @@ test("a site to log in is tried again, and the user can also begin again", () =>
     const reload = document.querySelector<HTMLButtonElement>("main button")!;
     expect(reload.textContent.trim()).toBe("Reload");
     reload.click();
-    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    expect(commands.reload_page).toHaveBeenCalledExactlyOnceWith("id-of-a");
 });
 
 test("a screen reader says that the page has a problem", () => {
@@ -273,14 +273,14 @@ test("the user doesn't have to wait for the next attempt", () => {
     show_problem("unreachable");
     button("Try now").focus();
     button("Try now").click();
-    expect(commands.retry_connection).toHaveBeenCalledExactlyOnceWith("id-of-a");
+    expect(commands.reload_page).toHaveBeenCalledExactlyOnceWith("id-of-a");
 
     show_problem("unreachable", null);
     expect(text(".retry")).toBe("Connecting…");
     expect(is_turned_off("Try now")).toBe(true);
     expect(document.activeElement).toBe(button("Try now"));
     button("Try now").click();
-    expect(commands.retry_connection).toHaveBeenCalledOnce();
+    expect(commands.reload_page).toHaveBeenCalledOnce();
 });
 
 test("only a problem that a proxy could solve offers the network settings", () => {
