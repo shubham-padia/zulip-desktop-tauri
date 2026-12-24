@@ -8,6 +8,9 @@ node_modules/
 # Written by tauri-build
 /src-tauri/gen/
 
+# Written by Python
+__pycache__/
+
 # Editors and operating systems
 .DS_Store
 .idea/
