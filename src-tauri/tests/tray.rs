@@ -14,6 +14,7 @@ mod xdotool;
 use std::{
     collections::HashMap,
     error::Error,
+    fs,
     sync::{
         Arc, Barrier,
         mpsc::{self, Receiver, Sender},
@@ -22,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde_json::json;
 use zbus::{
     Message,
     blocking::{Connection, MessageIterator, Proxy, proxy::Builder},
@@ -83,7 +85,7 @@ struct RunningApp {
 }
 
 impl RunningApp {
-    fn start() -> Result<Self, Box<dyn Error>> {
+    fn start(settings: &serde_json::Value) -> Result<Self, Box<dyn Error>> {
         let (listener, address) = app::listen()?;
         let new_messages = Arc::new(Barrier::new(3));
         let waiting_pages = new_messages.clone();
@@ -103,6 +105,7 @@ impl RunningApp {
         let desktop = bus.serve("/StatusNotifierWatcher", tray)?;
         let counts = listen_to_dock(&desktop)?;
         let data = Data::new(&ServerUrl::from_user_input(&address)?)?;
+        fs::write(data.folders[0].join("settings.json"), settings.to_string())?;
         let mut command = data.command(&["--hidden"]);
         bus.connect(&mut command);
         let app = App::start(command)?;
@@ -129,7 +132,7 @@ impl RunningApp {
 #[test]
 #[ignore = "it opens the app, so it needs a display"]
 fn the_tray_icon_counts_the_messages_and_opens_the_window() {
-    let mut running = RunningApp::start().unwrap();
+    let mut running = RunningApp::start(&json!({})).unwrap();
     let icon = running.icon.clone();
     wait_until(|| tooltip(&icon).unwrap() == "No unread messages");
     let picture = || icon.get_property::<Picture>("IconPixmap").unwrap();
@@ -149,6 +152,22 @@ fn the_tray_icon_counts_the_messages_and_opens_the_window() {
         let status = running.app.process.try_wait().unwrap();
         status.is_some_and(|status| status.success())
     });
+}
+
+/// The tray icon has a setting of its own.
+#[test]
+#[ignore = "it opens the app, so it needs a display"]
+fn the_dock_gets_no_number_if_the_user_turned_it_off() {
+    let settings = json!({"show_unread_badge": false});
+    let mut running = RunningApp::start(&settings).unwrap();
+
+    running.new_messages.wait();
+    wait_until(|| tooltip(&running.icon).unwrap() == "42 unread messages");
+    running.app.process.kill().unwrap();
+    running.app.process.wait().unwrap();
+
+    let counts: Vec<i64> = running.counts.try_iter().collect();
+    assert_eq!(counts, [0]);
 }
 
 /// Returns the numbers that the app gives the dock from now on.
