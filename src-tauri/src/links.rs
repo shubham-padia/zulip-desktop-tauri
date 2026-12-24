@@ -3,6 +3,7 @@
 use std::{
     error::Error,
     fs, io,
+    path::Path,
     sync::Mutex,
     time::{Duration, Instant, SystemTime},
 };
@@ -18,7 +19,7 @@ use zulip_desktop_core::{
 
 use crate::{
     app_state::{self, AppState, lock},
-    opener, pages,
+    opener, pages, temporary,
 };
 
 /// Nobody clicks this many links in this time, but a script can.
@@ -156,7 +157,7 @@ fn follow_now(app: &AppHandle, organization_id: OrganizationId, url: &Url) {
     let result = match action {
         Some(LinkAction::Show(target_id)) => show(app, target_id, url),
         Some(LinkAction::OpenExternally) => open_externally(url).map_err(Into::into),
-        Some(LinkAction::OfferInBrowser) => offer_in_browser(url),
+        Some(LinkAction::OfferInBrowser) => offer_in_browser(app, url),
         Some(LinkAction::Download) => download(app, organization_id, url),
         Some(LinkAction::Ignore) | None => Ok(()),
     };
@@ -207,8 +208,8 @@ fn show(app: &AppHandle, organization_id: OrganizationId, url: &Url) -> Result<(
 
 /// The address can be private, so the page is deleted once the browser has read
 /// it.
-fn offer_in_browser(url: &Url) -> Result<(), Box<dyn Error>> {
-    let folder = save_link_page(url)?;
+fn offer_in_browser(app: &AppHandle, url: &Url) -> Result<(), Box<dyn Error>> {
+    let folder = save_link_page(&temporary::folder(app, "links")?, url)?;
     opener::open(folder.path().join(LINK_PAGE))?;
     async_runtime::spawn(async move {
         time::sleep(BROWSER_START_TIME).await;
@@ -218,8 +219,8 @@ fn offer_in_browser(url: &Url) -> Result<(), Box<dyn Error>> {
 }
 
 /// Saves the page where other users of the computer can't read it.
-fn save_link_page(url: &Url) -> io::Result<TempDir> {
-    let folder = tempfile::Builder::new().prefix("zulip-link-").tempdir()?;
+fn save_link_page(parent: &Path, url: &Url) -> io::Result<TempDir> {
+    let folder = TempDir::new_in(parent)?;
     make_private_folder(folder.path())?;
     fs::write(folder.path().join(LINK_PAGE), link_page(url))?;
     Ok(folder)
@@ -291,7 +292,9 @@ mod tests {
     fn other_users_cannot_read_a_link() {
         use std::os::unix::fs::PermissionsExt;
 
-        let folder = save_link_page(&"zoommtg://example.com/".parse().unwrap()).unwrap();
+        let parent = tempfile::tempdir().unwrap();
+        let url = "zoommtg://example.com/".parse().unwrap();
+        let folder = save_link_page(parent.path(), &url).unwrap();
 
         let mode = fs::metadata(folder.path()).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
