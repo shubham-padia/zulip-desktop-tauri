@@ -486,8 +486,7 @@ impl State {
 
     /// The organizations that the user used last come first. The others follow in
     /// the order of the list.
-    #[must_use]
-    pub fn organizations_by_use(&self) -> Vec<&Organization> {
+    fn organizations_by_use(&self) -> Vec<&Organization> {
         let used_ids = &self.used_organization_ids;
         let unused = self
             .organizations()
@@ -499,6 +498,17 @@ impl State {
             .filter_map(|used_id| self.organizations().get(*used_id))
             .chain(unused)
             .collect()
+    }
+
+    /// Like `organizations_by_use`, but the ones where the user is logged out come
+    /// last. A link can't show its message there.
+    #[must_use]
+    pub fn organizations_for_links(&self) -> Vec<&Organization> {
+        let mut organizations = self.organizations_by_use();
+        organizations.sort_by_key(|organization| {
+            self.page(organization.organization_id).connection() == Connection::LoggedOut
+        });
+        organizations
     }
 
     /// Whether the window covers the whole screen. The system decides that.
@@ -1557,6 +1567,30 @@ mod tests {
 
         state.remove_organization(c).unwrap();
         assert_eq!(ids_by_use(&state), [b, a]);
+    }
+
+    #[test]
+    fn a_link_opens_where_the_user_is_logged_in() {
+        fn ids_for_links(state: &State) -> Vec<OrganizationId> {
+            state
+                .organizations_for_links()
+                .iter()
+                .map(|organization| organization.organization_id)
+                .collect()
+        }
+        let mut state = Fixture::new().load();
+        let [a, b, c] = add(&mut state, &["a.test", "b.test", "c.test"])[..] else {
+            panic!("there are three organizations");
+        };
+        assert_eq!(ids_for_links(&state), [c, b, a]);
+
+        for (logged_out_id, order) in [(c, [b, a, c]), (a, [b, c, a]), (b, [c, b, a])] {
+            state.update_page(logged_out_id, |page| {
+                page.server_answered();
+                page.page_loaded(PageContent::Login);
+            });
+            assert_eq!(ids_for_links(&state), order);
+        }
     }
 
     #[test]

@@ -148,7 +148,7 @@ fn follow_now(app: &AppHandle, organization_id: OrganizationId, url: &Url) {
     let action = app.state::<AppState>().read(|state| {
         let organization = state.organizations().get(organization_id)?;
         Some(LinkAction::for_new_window(
-            state.organizations_by_use(),
+            state.organizations_for_links(),
             organization,
             url,
         ))
