@@ -57,6 +57,7 @@
         "windows": {
             "minimumWebview2Version": "123.0.2420.53",
             "nsis": {
+                "installerHooks": "installer_hooks.nsh",
                 "languages": [
                     "English",
                     "Arabic",

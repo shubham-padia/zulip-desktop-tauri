@@ -64,7 +64,8 @@ if (@(Get-InstalledApp).Count -ne 0) {
 $installer_path = (Resolve-Path $Installer).Path
 $is_msi = $installer_path.EndsWith(".msi")
 if ($is_msi) {
-    Invoke-Program "msiexec.exe" "/i `"$installer_path`" /qn /norestart"
+    # Administrators install it like this, for everybody who uses the computer.
+    Invoke-Program "msiexec.exe" "/i `"$installer_path`" /qn /norestart ALLUSERS=1"
 } else {
     Invoke-Program $installer_path "/S"
 }
@@ -78,6 +79,9 @@ if ($shortcut_app_id -ne $AppId) {
 }
 $executable = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut.FullName).TargetPath
 Write-Host "Installed $($installed.DisplayName) as $executable"
+if ($is_msi -and -not $executable.StartsWith("$env:ProgramFiles\")) {
+    throw "Other users can't open $executable."
+}
 
 $app = Start-Process $executable $AppArguments -PassThru
 Wait-Until "the app opens its window" {
