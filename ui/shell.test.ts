@@ -102,6 +102,12 @@ test("settings that the menu opens have the focus", () => {
     shell.show({...example_snapshot(a), view: "settings"});
     expect(document.activeElement).toBe(document.querySelector("main"));
 
+    // Another control in the rail has nothing to do with them.
+    shell.show(example_snapshot(a));
+    button("a").focus();
+    shell.show({...example_snapshot(a), view: "settings"});
+    expect(document.activeElement).toBe(document.querySelector("main"));
+
     // The button in the rail keeps it.
     shell.show(example_snapshot(a));
     const settings_button = button("Settings");
@@ -128,9 +134,9 @@ test("F6 moves the keyboard between the rail and the page", () => {
 
     shell.show({...example_snapshot(a), view: "settings"});
     press("F6");
-    expect(document.activeElement).toBe(document.querySelector("main"));
-    press("F6");
     expect(document.activeElement).toBe(button("Settings"));
+    press("F6");
+    expect(document.activeElement).toBe(document.querySelector("main"));
 });
 
 test("a control loses the focus when the page takes the keyboard", () => {

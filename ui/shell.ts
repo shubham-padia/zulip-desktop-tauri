@@ -183,8 +183,8 @@ function prepare_view(view: ShellView, view_before: ShellView | undefined): void
 function focus_view(view: ShellView): void {
     if (view === "add_organization" || view === "welcome") {
         focus_address();
-    } else if (view === "settings" && document.activeElement === document.body) {
-        // The user came from the menu.
+    } else if (view === "settings" && document.activeElement?.ariaCurrent !== "page") {
+        // The user came from the menu, and not with the button in the rail.
         pane.querySelector("main")!.focus();
     }
 }
