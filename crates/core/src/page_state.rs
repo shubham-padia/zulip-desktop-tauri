@@ -472,6 +472,21 @@ mod tests {
         assert!(!page.is_usable());
     }
 
+    /// The app shows a dark color in a dark theme until it knows the new one.
+    #[test]
+    fn the_next_page_does_not_get_the_background_of_this_one() {
+        let mut page = PageState {
+            background: Some([255, 255, 255]),
+            ..PageState::default()
+        };
+        page.loading_started();
+        assert_eq!(page.background, None);
+
+        page.background = Some([255, 255, 255]);
+        page.crashed();
+        assert_eq!(page.background, None);
+    }
+
     #[test]
     fn the_app_asks_the_server_again_if_a_page_that_worked_loads_again() {
         let mut page = PageState::default();

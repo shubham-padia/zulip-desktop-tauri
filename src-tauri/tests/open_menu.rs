@@ -28,8 +28,11 @@ const MOST_QUIT_TIME: Duration = Duration::from_secs(15);
 /// How long the menu is open before the app has to quit. The app tries to reach
 /// the server again in this time.
 const OPEN_TIME: Duration = Duration::from_secs(15);
-/// Where the first organization is in the window, at a scale of 100 %.
-const ORGANIZATION: [&str; 2] = ["30", "53"];
+/// How much larger the user has made the text. The pixels of the list are larger
+/// than those of the window then.
+const TEXT_SCALE: &str = "2";
+/// Where the first organization is in the window with that.
+const ORGANIZATION: [&str; 2] = ["60", "106"];
 
 #[test]
 #[ignore = "it opens the app, and takes the mouse"]
@@ -37,7 +40,9 @@ fn the_app_quits_while_the_menu_of_an_organization_is_open() {
     let (listener, address) = app::listen().unwrap();
     app::serve(listener, |_| Some(hang_up()));
     let data = Data::new(&ServerUrl::from_user_input(&address).unwrap()).unwrap();
-    let mut app = App::start(data.command(&["--unfocused"])).unwrap();
+    let mut command = data.command(&["--unfocused"]);
+    command.env("GDK_DPI_SCALE", TEXT_SCALE);
+    let mut app = App::start(command).unwrap();
     let has_window = wait_until(TIMEOUT, || Ok(windows(&app)?.len() == 1)).unwrap();
     assert!(has_window, "the app shows no window");
     open_menu(&app).unwrap();
@@ -80,7 +85,10 @@ fn open_menu(app: &App) -> io::Result<()> {
         let pointer = place(&xdotool::run(&["getmouselocation", "--shell"])?);
         for window in self::windows(app)? {
             // The other new window is the name of the organization.
-            if place(&xdotool::run(&["getwindowgeometry", "--shell", &window])?) == pointer {
+            let place = place(&xdotool::run(&["getwindowgeometry", "--shell", &window])?);
+            // The list only knows the place in its own, larger pixels.
+            let is_near = |(a, b): (&i32, &i32)| a.abs_diff(*b) <= 2;
+            if place.iter().zip(&pointer).all(is_near) {
                 return Ok(true);
             }
         }
@@ -93,12 +101,12 @@ fn open_menu(app: &App) -> io::Result<()> {
     }
 }
 
-/// The lines with the place in what xdotool says.
-fn place(output: &str) -> Vec<String> {
-    output
-        .lines()
-        .filter(|line| line.starts_with("X=") || line.starts_with("Y="))
-        .map(str::to_owned)
+/// Reads the place in what xdotool says, from left and from above.
+fn place(output: &str) -> Vec<i32> {
+    ["X=", "Y="]
+        .into_iter()
+        .filter_map(|name| output.lines().find_map(|line| line.strip_prefix(name)))
+        .filter_map(|value| value.parse().ok())
         .collect()
 }
 

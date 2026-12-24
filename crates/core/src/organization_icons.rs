@@ -207,12 +207,15 @@ pub(crate) mod tests {
         let mut icons = load(&folder, &[]);
         let mut too_large = PNG.to_vec();
         too_large[16..20].copy_from_slice(&20_000_u32.to_be_bytes());
+        let mut too_tall = PNG.to_vec();
+        too_tall[20..24].copy_from_slice(&20_000_u32.to_be_bytes());
         let animated = [PNG, b"\x08\0\0\0\0\0\0\0\0\0\0\0\x08acTL"].concat();
         for content in [
             &b"<svg>"[..],
             b"<html>",
             b"",
             &too_large,
+            &too_tall,
             &animated,
             &PNG[..20],
             b"GIF89a\x64\0\x64\0\0\0\0",

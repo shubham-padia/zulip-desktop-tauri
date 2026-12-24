@@ -66,7 +66,7 @@ cargo test --features tauri/custom-protocol --test background_page -- --ignored
 | `list_menu`          | Linux          | the list keeps the keyboard after its menu                       |
 | `login`              | Linux          | a login comes back from the browser                              |
 | `notification_click` | Linux          | a click on a notification shows the window                       |
-| `open_menu`          | Linux          | the app quits while a menu is open                               |
+| `open_menu`          | Linux          | a menu opens in the right place, and the app quits meanwhile     |
 | `page_background`    | Linux          | a page has the right color behind it in each theme               |
 | `print`              | Linux          | the web app can print while it waits for messages                |
 | `reopen`             | Linux          | the app starts again if it is opened while it quits              |

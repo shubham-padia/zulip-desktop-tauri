@@ -20,6 +20,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     shell.show(example_snapshot(a, b));
     vi.clearAllMocks();
@@ -176,18 +177,25 @@ test("a right-click opens the menu of an organization at the mouse pointer", () 
 });
 
 test("the menu that a key opens is at the organization", () => {
-    button("b").dispatchEvent(
-        new MouseEvent("contextmenu", {bubbles: true, button: 2, clientX: 30, clientY: 90}),
-    );
+    vi.stubGlobal("devicePixelRatio", 1.5);
+    const user_agent = vi.spyOn(navigator, "userAgent", "get");
+    for (const system of ["X11; Linux x86_64", "Macintosh"]) {
+        user_agent.mockReturnValue(`Mozilla/5.0 (${system})`);
+        vi.clearAllMocks();
 
-    expect(commands.open_organization_menu).toHaveBeenCalledExactlyOnceWith(
-        "id-of-b",
-        false,
-        1,
-        [30, 90],
-    );
-    // The user goes on there after the menu.
-    expect(document.activeElement).toBe(button("b"));
+        button("b").dispatchEvent(
+            new MouseEvent("contextmenu", {bubbles: true, button: 2, clientX: 30, clientY: 90}),
+        );
+
+        expect(commands.open_organization_menu).toHaveBeenCalledExactlyOnceWith(
+            "id-of-b",
+            false,
+            1.5,
+            [30, 90],
+        );
+        // The user goes on there after the menu.
+        expect(document.activeElement).toBe(button("b"));
+    }
 });
 
 test("a right-click on Windows is not a key", () => {

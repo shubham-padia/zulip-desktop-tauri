@@ -95,6 +95,16 @@ fn the_list_keeps_the_keyboard_after_a_menu_that_a_key_opened() {
         Ok(first_organization(&saved)? != first)
     })
     .unwrap();
+
+    // The organization that is open is the second one now. The page gets the
+    // keyboard although nothing else changes.
+    while keys.try_recv().is_ok() {}
+    act(&app, &["key", "ctrl+2"]).unwrap();
+    wait_until("the page has no keyboard after its shortcut", || {
+        act(&app, &["key", "q"])?;
+        Ok(keys.recv_timeout(INTERVAL).is_ok())
+    })
+    .unwrap();
 }
 
 fn first_organization(saved: &Path) -> io::Result<Value> {
