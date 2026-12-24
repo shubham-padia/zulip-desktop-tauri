@@ -362,7 +362,6 @@ impl State {
             return Err(StateError::Managed);
         }
 
-        let icon_url = organization.icon_url.clone();
         let mut saved = self.saved.clone();
         let position = saved.organizations.position(organization_id);
         saved.organizations.remove(organization_id);
@@ -374,14 +373,6 @@ impl State {
         }
         self.save_organizations(saved)?;
         self.forget_page(organization_id);
-        // Another account on the same server has the same icon.
-        let is_used = |url: &Url| {
-            let mut organizations = self.saved.organizations.iter();
-            organizations.any(|organization| organization.icon_url.as_ref() == Some(url))
-        };
-        if let Some(url) = icon_url.filter(|url| !is_used(url)) {
-            self.icons.remove(&url);
-        }
         self.remember_use();
         Ok(())
     }
@@ -568,15 +559,23 @@ impl State {
     }
 
     /// The icons to load and save now. Each is only given again after a while.
+    ///
+    /// This also deletes the copies of icons that no organization has now. A page
+    /// can give its organization any number of them.
     pub fn take_missing_icons(&mut self, now: Instant) -> Vec<Url> {
+        let mut icon_urls = self.icon_urls();
+        self.icons.keep_only(&icon_urls);
         if self.proxy().is_err() {
             return Vec::new();
         }
-        let icon_urls = self.saved.organizations.iter();
+        icon_urls.retain(|url| self.icons.start_attempt(url, now));
         icon_urls
-            .filter_map(|organization| organization.icon_url.as_ref())
-            .filter(|url| self.icons.start_attempt(url, now))
-            .cloned()
+    }
+
+    fn icon_urls(&self) -> Vec<Url> {
+        let organizations = self.organizations().iter();
+        organizations
+            .filter_map(|organization| organization.icon_url.clone())
             .collect()
     }
 
@@ -588,13 +587,18 @@ impl State {
         }
     }
 
-    /// Keeps a copy of an icon, to show it while the server is down.
+    /// Keeps a copy of an icon, to show it while the server is down. The
+    /// organization can have another one by now, and then this does nothing.
     ///
     /// # Errors
     ///
     /// Returns an error if this isn't a small PNG, or can't be written.
     pub fn save_icon(&mut self, icon_url: &Url, content: &[u8]) -> Result<(), IconError> {
-        self.icons.save(icon_url, content)
+        if self.icon_urls().contains(icon_url) {
+            self.icons.save(icon_url, content)
+        } else {
+            Ok(())
+        }
     }
 
     /// Reads the copy of an icon, a PNG, by its name in the snapshot.
@@ -1038,14 +1042,40 @@ mod tests {
         let copy = fixture.folders.config.join("organization-icons").join(name);
 
         state.remove_organization(organization_id).unwrap();
+        state.take_missing_icons(now);
         assert!(copy.exists());
         state.remove_organization(account_id).unwrap();
+        state.take_missing_icons(now);
         assert!(!copy.exists());
         assert_eq!(state.read_icon(name), None);
 
         // It is needed at once if the user connects again.
         state.add_organization(info).unwrap();
         assert_eq!(state.take_missing_icons(now), [icon_url]);
+    }
+
+    #[test]
+    fn an_organization_has_one_copy_however_often_its_icon_changes() {
+        let fixture = Fixture::new();
+        let mut state = fixture.load();
+        let organization_id = state.add_organization(info("a.test")).unwrap();
+        let [first, second] = [1, 2].map(|version| {
+            let url = format!("https://a.test/icon.png?version={version}");
+            url.parse::<Url>().unwrap()
+        });
+        let mut change_icon = |url: &Url| {
+            state.update_organization(organization_id, OrganizationUpdate::IconUrl(url.clone()));
+            state.take_missing_icons(Instant::now());
+            // The first one can still arrive after the change.
+            state.save_icon(&first, PNG).unwrap();
+            state.save_icon(url, PNG).unwrap();
+        };
+        change_icon(&first);
+        change_icon(&second);
+
+        let folder = fixture.folders.config.join("organization-icons");
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+        assert!(state.snapshot().organizations[0].icon_url.is_some());
     }
 
     #[test]
