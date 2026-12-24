@@ -153,9 +153,10 @@ jobs:
           merge-multiple: true
       - name: Sign the updates
         env:
+          PUBLIC_KEY: ${{ vars.UPDATER_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATER_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_PRIVATE_KEY_PASSWORD }}
-        run: node tools/release.ts sign release
+        run: node tools/release.ts sign release "$PUBLIC_KEY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signatures

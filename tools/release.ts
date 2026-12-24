@@ -4,7 +4,7 @@
 //   node tools/release.ts configure REPOSITORY PUBLIC_KEY OUTPUT_FILE
 //   node tools/release.ts write-licenses TARGET
 //   node tools/release.ts collect BUNDLE_FOLDER ARCHITECTURE OUTPUT_FOLDER
-//   node tools/release.ts sign RELEASE_FOLDER
+//   node tools/release.ts sign RELEASE_FOLDER PUBLIC_KEY
 //   node tools/release.ts write-manifest RELEASE_FOLDER REPOSITORY
 //
 // .github/workflows/offer-update.yml runs this:
@@ -24,6 +24,7 @@ import {
     read_version,
     release_config,
     update_manifest,
+    updater_key_id,
 } from "./lib/release_files.ts";
 
 const commands: Record<string, (...arguments_: string[]) => void> = {
@@ -75,8 +76,8 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
         }
     },
 
-    // The key comes from the environment.
-    sign(release_folder) {
+    // The private key comes from the environment.
+    sign(release_folder, public_key) {
         const files = fs.readdirSync(release_folder).filter((name) => is_update(name));
         for (const file of files) {
             execFileSync(
@@ -91,6 +92,10 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
                 ],
                 {stdio: "inherit"},
             );
+            const signature = fs.readFileSync(path.join(release_folder, `${file}.sig`), "utf8");
+            if (updater_key_id(signature) !== updater_key_id(public_key)) {
+                throw new Error("The app has the public key of another private key.");
+            }
         }
     },
 

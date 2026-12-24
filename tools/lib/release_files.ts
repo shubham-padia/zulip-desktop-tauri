@@ -38,6 +38,19 @@ export function is_update(name: string): boolean {
     return Object.values(UPDATE_FILES).some((pattern) => pattern.test(name));
 }
 
+/**
+ * Returns the ID that a public key and its signatures share. It is in the second
+ * line, after two bytes that name the algorithm.
+ */
+export function updater_key_id(key_or_signature: string): string {
+    const text = Buffer.from(key_or_signature, "base64").toString();
+    const id = Buffer.from(text.split("\n", 2)[1] ?? "", "base64").subarray(2, 10);
+    if (id.length < 8) {
+        throw new Error("This is neither a key nor a signature of the updater.");
+    }
+    return id.toString("hex");
+}
+
 const resources = {
     // The keys are relative to src-tauri.
     "../LICENSE": "LICENSE.txt",

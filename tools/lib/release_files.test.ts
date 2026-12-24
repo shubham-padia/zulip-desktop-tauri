@@ -6,6 +6,7 @@ import {
     lists_to_update,
     release_config,
     update_manifest,
+    updater_key_id,
 } from "./release_files.ts";
 
 const files = [
@@ -68,6 +69,19 @@ test("the files of a release have names that GitHub keeps", () => {
 test("every file that the updater needs is signed", () => {
     expect(files.filter((file) => !is_update(file))).toEqual([]);
     expect(is_update("Zulip_1.2.3_aarch64.dmg")).toBe(false);
+});
+
+test("a signature belongs to one key", () => {
+    // Made with `pnpm tauri signer`, for this test.
+    const public_key =
+        "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxM0E5QTI5QTM4QkRDNjYKUldSbTNJdWpLWm82c2F1V1kzdWhUU0lqZjR6U2ZjTEg5djh4dGZURUIxcjBSNk5xYkFTOEh1ZkEK";
+    const signature =
+        "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbTNJdWpLWm82c1JFQkY4WkFydEZyZGp0ejdMWXAyN3RVWHM3RG0zLzIzaGRQL3pqbm5LbHJBUDZLdWlUSXhHdTZ5cUgzYWx5WlpxVWd4VzJGcm14d0R0STNPek56RlFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDc3MzA2CWZpbGU6Zi56aXAJdmVyc2lvbjoxLjAuMAp6RkdPZXdhenJXVFJYc2RObWlxc2FzSGpVMW5UbWlvdXlSOVVQZDZXOEF3YmFaN21pbENmckc0dytsTCsySFI0UWVteWpoalA2TVhMMWpWekJHZ0JEQT09Cg==";
+    const other_key = Buffer.from(`untrusted comment\n${btoa("Ed another key")}`);
+
+    expect(updater_key_id(signature)).toBe(updater_key_id(public_key));
+    expect(updater_key_id(other_key.toString("base64"))).not.toBe(updater_key_id(public_key));
+    expect(() => updater_key_id("")).toThrow("neither a key nor a signature");
 });
 
 test("the app follows its channel and refuses an old version with a new number", () => {
