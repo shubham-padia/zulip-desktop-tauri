@@ -187,13 +187,13 @@ function build_spelling_rows(settings: EffectiveSettings): Row[] {
 
 function build_spelling_languages_row(
     {settings, locked}: EffectiveSettings,
-    {available, chosen: used_by_default}: SpellingLanguages,
+    {available, default: default_languages}: SpellingLanguages,
 ): Row {
     const id = "setting-spelling_languages";
     const hint = $t({defaultMessage: "Up to three."});
     const is_locked = locked.includes("spelling_languages");
     const is_off = is_locked || !settings.check_spelling;
-    const chosen = settings.spelling_languages ?? used_by_default;
+    const chosen = settings.spelling_languages ?? default_languages;
     const is_full = chosen.length >= MAX_SPELLING_LANGUAGES;
 
     const chips = chosen.map((locale) => {
