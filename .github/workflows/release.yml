@@ -42,6 +42,8 @@ jobs:
             container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
+    # Holds what signs the app for macOS, once the repository has that.
+    environment: ${{ github.event_name == 'push' && startsWith(matrix.os, 'macos') && vars.APPLE_SIGNING_IDENTITY != '' && 'apple' || '' }}
     permissions:
       contents: read
     timeout-minutes: 60
@@ -98,16 +100,32 @@ jobs:
         run: |
           node tools/release.ts configure "$GITHUB_REPOSITORY" "$PUBLIC_KEY" release.json
           node tools/release.ts write-licenses "$TARGET"
-          # A build runs code from every dependency, so it must not see the real
-          # key. Tauri needs one to make the files for the updater. The job
-          # "sign" makes the signatures that count.
+          pnpm tauri build --ci --no-bundle --target "$TARGET" --config release.json -- --locked
+      # A build runs code from every dependency, so only this step sees the
+      # certificate from Apple. Without one, the app has no signature that macOS
+      # trusts.
+      - name: Make the packages
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          # Tauri would try to sign with an empty certificate.
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            unset "${!APPLE_@}"
+          fi
+          # Tauri needs a key to make the files for the updater, but this is not
+          # the real one. The job "sign" makes the signatures that count.
           pnpm tauri signer generate --ci --password "" --write-keys unused.key
           TAURI_SIGNING_PRIVATE_KEY="$(cat unused.key)"
           export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-          pnpm tauri build --ci --target "$TARGET" --config release.json -- --locked
-      # Without this, macOS would refuse to open the app.
+          pnpm tauri bundle --ci --target "$TARGET" --config release.json
       - name: Check that the app is signed and notarized
-        if: github.event_name == 'push' && runner.os == 'macOS'
+        if: github.event_name == 'push' && runner.os == 'macOS' && vars.APPLE_SIGNING_IDENTITY != ''
         env:
           TARGET: ${{ matrix.target }}
         run: |

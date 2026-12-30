@@ -93,17 +93,33 @@ Make the key with `pnpm tauri signer generate`, and keep a copy of it
 somewhere safe. **If the key is lost, installed copies of the app can never
 update again.** If it leaks, whoever has it can sign updates.
 
+### Sign the app for macOS
+
+Until you set this up, releases work, but macOS
+[warns people about the app](installing.md#macos). You need a "Developer ID
+Application" certificate from Apple. Make an environment named `apple` that
+only tags named `v*` can use, with these secrets:
+
+| Secret                       | Value                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | The certificate with its key, exported as a `.p12` file and encoded with `base64` |
+| `APPLE_CERTIFICATE_PASSWORD` | The password of that file                                                         |
+| `APPLE_ID`                   | The email address of the Apple account                                            |
+| `APPLE_PASSWORD`             | An [app-specific password](https://support.apple.com/102654) of that account      |
+| `APPLE_TEAM_ID`              | The ID of the team that the certificate belongs to                                |
+
+Then set the variable `APPLE_SIGNING_IDENTITY` of the repository to the name of
+the certificate, such as `Developer ID Application: Example (ABCDE12345)`. From
+then on, Apple also checks each release, and the workflow stops if the app isn't
+signed and notarized. See
+[Tauri's guide](https://v2.tauri.app/distribute/sign/macos/) for the details.
+
 ## Not set up yet
 
-- **Signing for macOS and Windows.** Without it, both systems warn people
-  not to open the app. macOS needs a Developer ID certificate and
-  notarization, and Windows needs a code signing certificate or Azure
-  Artifact Signing. See Tauri's guides for
-  [macOS](https://v2.tauri.app/distribute/sign/macos/) and
-  [Windows](https://v2.tauri.app/distribute/sign/windows/).
-
-  Until the app for macOS is signed and notarized, the release workflow
-  stops, and only trial builds work.
+- **Signing for Windows.** Windows warns people about the installers, and
+  [some computers refuse them](installing.md#windows). It needs a code signing
+  certificate or Azure Artifact Signing. See
+  [Tauri's guide](https://v2.tauri.app/distribute/sign/windows/).
 
 - **Signing for Fedora.** Since Fedora 45, `rpm` refuses a package without a
   signature. `dnf install` still takes one that the user has downloaded. Tauri
