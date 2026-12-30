@@ -1,16 +1,37 @@
 # Zulip desktop, built on Tauri
 
-A desktop app for [Zulip](https://zulip.com), the organized team chat.
-It shows each of your Zulip organizations in one window, and adds what a
-browser tab can't: native notifications, unread counts in the dock,
-taskbar and tray, and a menu with keyboard shortcuts.
+[![Build status](https://github.com/shubham-padia/zulip-desktop-tauri/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shubham-padia/zulip-desktop-tauri/actions/workflows/ci.yml?query=branch%3Amain)
+[![Zulip community chat](https://img.shields.io/badge/zulip-join_chat-brightgreen.svg)](https://chat.zulip.org/#narrow/channel/16-desktop)
 
-Like [zulip-desktop](https://github.com/zulip/zulip-desktop), this app
-wraps the web app that each Zulip server provides. It uses
-[Tauri](https://tauri.app) and the operating system's own web view
-instead of shipping a copy of Chromium.
+An experimental rewrite of the
+[Zulip desktop app](https://github.com/zulip/zulip-desktop) for macOS, Windows and
+Linux. Like that app, it shows the web app of each of your
+[Zulip](https://zulip.com) organizations. But it is built on
+[Tauri](https://tauri.app), and uses the operating system's own web view instead of
+shipping a copy of Chromium.
+[zulip-desktop-electron-experimental](https://github.com/shubham-padia/zulip-desktop-electron-experimental)
+is the same app, built on Electron.
 
-This app is under development and is not ready for daily use.
+This app is under development and is not ready for daily use. Until it is, use
+the released app. Zulip's
+[installation guide](https://zulip.com/help/desktop-app-install-guide) explains how
+to get it.
+
+An installed copy leaves the released app alone. It
+[copies its organizations and settings](docs/architecture.md#people-who-come-from-zulip-desktop)
+at the first start.
+
+## Features
+
+- Several organizations in one window, and several accounts on the same server
+- Desktop notifications
+- Unread counts in the tray, dock and taskbar
+- Spell checker
+- Automatic updates on macOS and Windows
+- Settings that an [administrator](docs/managed-installations.md) can choose for
+  everybody who uses a computer
+
+[Known limits](docs/known-limits.md) lists what the app can't do.
 
 ## Run the app from source
 
@@ -40,25 +61,27 @@ of Zulip.
 With `--profile`, the app has its own data. Without it, the app imports the
 organizations of an installed zulip-desktop.
 
-## Documentation
+## Reporting issues
+
+Most of what you see in the app is the Zulip web app. If a problem also happens in
+a browser, report it in the
+[Zulip server and web app project](https://github.com/zulip/zulip/issues/new/choose).
+Report other problems [in this project](https://github.com/shubham-padia/zulip-desktop-tauri/issues/new/choose).
+
+## Contributing
+
+Start with the [contributing guide](CONTRIBUTING.md). For questions, there is the
+[#desktop channel](https://chat.zulip.org/#narrow/channel/16-desktop) of the
+[Zulip community](https://zulip.com/development-community/).
+
+These pages explain more:
 
 - [Architecture](docs/architecture.md): how the parts of the app work together.
 - [Managed installations](docs/managed-installations.md): choose organizations
   and settings for everybody who uses a computer.
-- [Known limits](docs/known-limits.md): what the app can't do.
 - [Testing](docs/testing.md): run the tests, and understand why one fails.
 - [Releasing](docs/releasing.md): make a release.
 
-## Contributing
-
-[AGENTS.md](AGENTS.md) explains how the code is organized, the checks, the rules
-for the code and what a commit should look like. They follow
-[Zulip's contributor guide](https://zulip.readthedocs.io/en/latest/contributing/contributing.html).
-
-For questions, there is the
-[#desktop channel](https://chat.zulip.org/#narrow/channel/16-desktop) of the Zulip
-community.
-
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Released under the [Apache 2.0 license](LICENSE).
