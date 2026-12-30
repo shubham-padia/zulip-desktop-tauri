@@ -6,6 +6,7 @@
 //   node tools/release.ts collect BUNDLE_FOLDER ARCHITECTURE OUTPUT_FOLDER
 //   node tools/release.ts sign RELEASE_FOLDER
 //   node tools/release.ts write-manifest RELEASE_FOLDER REPOSITORY
+//   node tools/release.ts write-notes TAG REPOSITORY OUTPUT_FILE
 //
 // .github/workflows/offer-update.yml runs this:
 //
@@ -23,6 +24,7 @@ import {
     lists_to_update,
     read_version,
     release_config,
+    release_notes,
     update_manifest,
 } from "./lib/release_files.ts";
 
@@ -32,6 +34,7 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
         if (tag !== `v${version}`) {
             throw new Error(`The tag is ${tag}, but the version is ${version}.`);
         }
+        release_notes(read_changelog(), tag);
     },
 
     configure(repository, public_key, output_file) {
@@ -116,6 +119,12 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
         );
     },
 
+    "write-notes"(tag, repository, output_file) {
+        const guide = `https://github.com/${repository}/blob/${tag}/docs/installing.md`;
+        const notes = release_notes(read_changelog(), tag);
+        fs.writeFileSync(output_file, `[How to install the app](${guide})\n\n${notes}\n`);
+    },
+
     offer(manifest_file, folder) {
         const version = listed_version(manifest_file);
         if (version === undefined) {
@@ -131,6 +140,10 @@ const commands: Record<string, (...arguments_: string[]) => void> = {
         }
     },
 };
+
+function read_changelog(): string {
+    return fs.readFileSync("changelog.md", "utf8");
+}
 
 /** Reads which version a manifest names. */
 function listed_version(file: string): string | undefined {

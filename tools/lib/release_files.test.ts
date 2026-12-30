@@ -5,6 +5,7 @@ import {
     is_update,
     lists_to_update,
     release_config,
+    release_notes,
     update_manifest,
 } from "./release_files.ts";
 
@@ -126,4 +127,25 @@ test("a release can be offered again after its files changed", () => {
 
 test("a version with another form is refused", () => {
     expect(() => publish("1.2.0-beta")).toThrow("1.2.0-beta is not a version");
+});
+
+test("a release gets its notes from the changelog", () => {
+    const changelog = `# Version history
+
+### v1.10.0 --unreleased
+
+- Third.
+
+### v1.1.0 --2027-02-01
+
+- Second.
+- More.
+
+### v1.0.0 --2027-01-01
+`;
+
+    expect(release_notes(changelog, "v1.1.0")).toBe("- Second.\n- More.");
+    for (const tag of ["v1.10.0", "v1.1", "v1.0.0"]) {
+        expect(() => release_notes(changelog, tag)).toThrow(`for ${tag}`);
+    }
 });

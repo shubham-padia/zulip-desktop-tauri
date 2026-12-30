@@ -10,8 +10,8 @@
 2. Merge that, then push a tag with the same version, such as `v1.2.0`.
 3. The [release workflow](../.github/workflows/release.yml) builds the app
    for each system and makes a draft of the release on GitHub.
-4. Install the app from the draft and try it on each system. Replace the
-   notes that GitHub wrote with those from `changelog.md`.
+4. Install the app from the draft and try it on each system. Its notes
+   come from `changelog.md`.
 5. Publish the draft. This also
    [offers the release as an update](../.github/workflows/offer-update.yml).
    If its version is that of a beta, only people who chose beta updates get

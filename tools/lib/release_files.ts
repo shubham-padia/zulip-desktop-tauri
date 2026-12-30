@@ -86,6 +86,18 @@ export function bundle_file_name(
         .replaceAll(" ", "-");
 }
 
+/** Returns what the changelog says about a version. */
+export function release_notes(changelog: string, tag: string): string {
+    const sections = changelog.split(/^### /m);
+    const section = sections.find((text) => text.startsWith(`${tag} --`)) ?? "";
+    const [heading = "", ...lines] = section.split("\n");
+    const notes = lines.join("\n").trim();
+    if (!/ --\d{4}-\d{2}-\d{2}$/.test(heading) || notes === "") {
+        throw new Error(`changelog.md has no date or no notes for ${tag}.`);
+    }
+    return notes;
+}
+
 /** Describes a release to the copies of the app that can update to it. */
 export function update_manifest(release: {
     version: string;

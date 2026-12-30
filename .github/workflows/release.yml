@@ -197,5 +197,6 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             options+=(--prerelease)
           fi
+          node tools/release.ts write-notes "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "$GITHUB_REF_NAME" --generate-notes "${options[@]}" release/*
+            --title "$GITHUB_REF_NAME" --notes-file notes.md "${options[@]}" release/*
