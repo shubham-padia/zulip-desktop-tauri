@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problem that also happens in a browser
+    url: https://github.com/zulip/zulip/issues/new/choose
+    about: Report it to the Zulip server and web app project.
+  - name: Problem in the released Zulip desktop app
+    url: https://github.com/zulip/zulip-desktop/issues/new/choose
+    about: Report it to zulip-desktop.
+  - name: Not sure?
+    url: https://zulip.com/development-community/
+    about: Ask in the #desktop channel of the Zulip community.
