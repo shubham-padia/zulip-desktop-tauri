@@ -5,12 +5,13 @@
 1. Set the new version in `Cargo.toml` and `package.json`, and run
    `cargo check` to update `Cargo.lock`. A beta has a number after a
    hyphen, such as `1.2.0-1`. The installer for Windows accepts no other
-   form.
+   form. Add the notes to `changelog.md` in the same commit, under a heading
+   such as `### v1.2.0 --2027-01-31`.
 2. Merge that, then push a tag with the same version, such as `v1.2.0`.
 3. The [release workflow](../.github/workflows/release.yml) builds the app
    for each system and makes a draft of the release on GitHub.
-4. Install the app from the draft and try it on each system. Edit the
-   release notes.
+4. Install the app from the draft and try it on each system. Replace the
+   notes that GitHub wrote with those from `changelog.md`.
 5. Publish the draft. This also
    [offers the release as an update](../.github/workflows/offer-update.yml).
    If its version is that of a beta, only people who chose beta updates get
